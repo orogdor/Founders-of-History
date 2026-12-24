@@ -39,6 +39,7 @@ func build(model:Node3D,plan:Dictionary,geometry:Dictionary,period:int,variant:i
 	age=period
 	metre=scale_of(plan)
 	upper=plan.get("upperLevel",false)
+	m.grounded=not upper
 	spec=Types.resolve(plan,period,variant)
 	height=storey*metre
 	if spec.has("eaves") and not upper:height=float(spec.eaves)
@@ -778,7 +779,10 @@ func terrace(t:Dictionary)->void:
 		var half:float=Walls.KINDS[w.kind].thick*.5
 		var a:=w.at(-w.ends[0]-.06,y+.18+high*.5,half-.05)
 		var b:=w.at(w.length()+w.ends[2]+.06,y+.18+high*.5,half-.05)
-		m.beam(a,b,Vector3.UP,high,.26,Walls.KINDS[w.kind].outer if age>0 else "claydeck",walls.infill)
+		var facing:String=Walls.KINDS[w.kind].outer if age>0 else "claydeck"
+		if facing in Walls.SOFT:m.kerb(a,b,Vector3(w.out.x,0,w.out.y),high,.28,facing,walls.infill,int(w.a.x*7.+w.a.y*3.))
+		else:m.beam(a,b,Vector3.UP,high,.26,facing,walls.infill)
+		drains(w,y+.10)
 	# Round joists seen from the room below.
 	if t.poly.size()==4 and not upper:
 		m.group="ceiling"
@@ -789,6 +793,22 @@ func terrace(t:Dictionary)->void:
 			var p:=poly[a].lerp(poly[(a+3)%4],float(i)/n)
 			var q:=poly[a+1].lerp(poly[a+2],float(i)/n)
 			m.pole(Vector3(p.x,y-.07,p.y),Vector3(q.x,y-.07,q.y),.075,.07,"timber",walls.timber,6,false)
+
+## Hollowed half logs that throw the rain clear of an earth roof.
+func drains(w:Walls.Wall,y:float)->void:
+	if w.length()<2.4 or absf(w.out.x)<.4 and w.out.y>0.:return
+	var stage:=m.group
+	m.group="detail"
+	var half:float=Walls.KINDS[w.kind].thick*.5
+	var out:=Vector3(w.out.x,0,w.out.y)
+	var n:=maxi(1,roundi(w.length()/3.6))
+	for i in n:
+		var from:=w.at(w.length()*(i+.5)/n,y,half-.12)
+		var tip:=from+out*.68+Vector3.DOWN*.07
+		var side:=out.cross(Vector3.UP)
+		for sgn:float in [-1.,1.]:m.beam(from+side*sgn*.055,tip+side*sgn*.055,Vector3.UP,.10,.028,"timber",walls.timber)
+		m.beam(from+Vector3.DOWN*.045,tip+Vector3.DOWN*.045,side,.12,.028,"timber",walls.timber.darkened(.2))
+	m.group=stage
 
 func ceilings(_level:Dictionary)->void:
 	pass
@@ -1008,9 +1028,10 @@ func trade(ground:Dictionary,level:Dictionary)->void:
 			return above==upper)
 		if not upper:marks.peak=rooms[0].plate*2.+edge_min(rooms[0].poly)*.5*tan(deg_to_rad(float(spec.get("pitch",45.))))
 	marks.run(list)
+	if age<3:marks.roof_life()
 	# One old house in four carries ivy on a side the sun leaves alone.
-	if not upper and age>=2 and posmod(walls.seed_/7+int(rooms[0].area),4)==1:
+	if not upper and posmod(walls.seed_/7+int(rooms[0].area),4 if age>=2 else 3)==1:
 		var green:=marks.sides.filter(func(w):return not w.plain and w.length()>2.5 and Dictionary(Walls.KINDS[w.kind]).frame!="logs")
 		if not green.is_empty():
 			var w:Walls.Wall=green[0]
-			walls.ivy(w,w.length()*(.22 if posmod(walls.seed_,2)==0 else .78),minf(w.top,3.6),210)
+			walls.ivy(w,w.length()*(.22 if posmod(walls.seed_,2)==0 else .78),minf(w.top,4.2) if age>=2 else minf(w.top,2.),420 if age>=2 else 170)

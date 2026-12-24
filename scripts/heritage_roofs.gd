@@ -101,6 +101,7 @@ func build(r:Span,hang:Array=[])->void:
 		if gable_kind(r.ends[end]) in ["hip","half"]:hip(r,end)
 		elif gable_kind(r.ends[end])=="gable":bargeboard(r,end)
 	ridge(r)
+	weights(r)
 	underside(r)
 	rafters(r)
 
@@ -115,8 +116,14 @@ func loose(a:Vector3,b:Vector3,up:Vector3,row:int,key:int)->void:
 	if z.y<0.:z=-z
 	var names:Array=cover.piece
 	if cover.get("soft",false):
-		if row>0:return
-		var n:=int(length/.115)
+		if row>0:
+			# Every course ends in cut straw that lies over the one below.
+			var few:=int(length/.20)
+			for i in few:
+				var p:=a.lerp(b,(i+.5+.35*jitter(i,row*5+key))/few)+z*(-.030+.03*jitter(i,row+key))-up*(.03+.05*jitter(i+7,row))
+				m.place(names[(i+row)%names.size()],Mesh_.seat(p,(z+Vector3(-up.x,0,-up.z)*.55),up,Vector3(1.15,.95+.5*absf(jitter(i,row+key)),.75),jitter(i,key+row*3)*.34),tint*(.97+jitter(i,row*11+key)*.34))
+			return
+		var n:=int(length/.085)
 		for i in n:
 			var p:=a.lerp(b,(i+.5)/n)+Vector3.DOWN*(float(cover.thick)*(.35+.55*(i%3)*.5))+Vector3(-up.x,0,-up.z)*.03
 			m.place(names[i%names.size()],Mesh_.seat(p,Vector3(-up.x,.15,-up.z),up,Vector3(1.1,1.+.5*absf(jitter(i,key)),1.1),jitter(i,key+3)*.3),tint*(1.+jitter(i,key+5)*.28))
@@ -124,7 +131,7 @@ func loose(a:Vector3,b:Vector3,up:Vector3,row:int,key:int)->void:
 	var wide:float=cover.wide
 	var n:=int(length/wide)
 	for i in n:
-		if row>0 and jitter(i+key,row*7)+.5>.055:continue
+		if row>0 and jitter(i+key,row*7)+.5>.16:continue
 		var p:=a.lerp(b,(i+.5)/n)+z*(.004 if row==0 else .007)-up*(.022 if row==0 else .03*(jitter(i,row)+.5))
 		var pose:=Mesh_.seat(p,z,up,Vector3.ONE,jitter(i+key,row+3)*(.05 if row==0 else .16))
 		var c:=shade(tint,i+key,row,.34)
@@ -144,6 +151,54 @@ func ridge_tiles(a:Vector3,b:Vector3,size:float)->void:
 func shade(base:Color,i:int,j:int,span:=.10)->Color:
 	return base*(1.+jitter(i,j)*span)
 
+## Straw is renewed piece by piece: pale new patches, grey old ones.
+func mended(tone:Color,along:float,up:float)->Color:
+	var field:=sin(along*.83+noise)*sin(up*1.21+noise*1.7)+.55*sin(along*2.1-up*1.3+noise*.6)
+	if field>.55:return tone.lerp(Color(1.42,1.22,.80)*tone.get_luminance()/tint.get_luminance(),.62)
+	if field<-.75:return tone.lerp(Color(.62,.60,.54),.45)
+	return tone
+
+## Poles laid on the straw against the wind, tied across, with stones at the eaves.
+func weights(r:Span)->void:
+	if not cover.get("soft",false) or cover.ridge!="straw" or r.length<3.:return
+	var many:=posmod(noise,3)!=2
+	var lift:float=cover.thick+.055
+	m.group="roof"
+	for side in 2:
+		var eave:float=r.over[side]
+		var sgn:=-1. if side==0 else 1.
+		var total:=r.width*.5+eave
+		var lay:=func(along:float,d:float)->Vector3:
+			return r.point(along,sgn*(total-d),r.plate+(d-eave)*r.slope+lift)
+		var span:=func(d:float)->Vector2:
+			var y:=r.plate+(d-eave)*r.slope
+			return Vector2(r.inset(0,d,y,eave),r.length-r.inset(1,d,y,eave))
+		# Rods along the slope.
+		for share:float in ([.20,.50,.80] if many else [.80]):
+			var d:=total*share
+			var reach:Vector2=span.call(d)
+			var from:=reach.x+.12;var to:=reach.y-.12
+			var n:=maxi(1,ceili((to-from)/2.2))
+			for i in n:
+				var a:=lerpf(from,to,float(i)/n)-.12;var b:=lerpf(from,to,float(i+1)/n)+.12
+				var mid:=(a+b)*.5
+				if r.notches.any(func(c):return c.side==side and mid>c.from-1.1 and mid<c.to+1.1):continue
+				m.pole(lay.call(maxf(a,from),d+.03*jitter(i,side)),lay.call(minf(b,to),d+.03*jitter(i+5,side)),.030,.024,"timber",timber.darkened(.12),5,false)
+		if not many:continue
+		# Poles down it, crossing over the ridge.
+		var count:=maxi(2,roundi(r.length/1.55))
+		for i in count:
+			var along:=lerpf(.35,r.length-.35,(i+.5+.25*jitter(i,side+3))/count)
+			if r.notches.any(func(c):return c.side==side and along>c.from-.2 and along<c.to+.2):continue
+			var top:=total*.98
+			var low:=total*.06
+			var ends:Vector2=span.call(top)
+			if along<ends.x or along>ends.y:top=total*.55
+			ends=span.call(top)
+			if along<ends.x or along>ends.y:continue
+			m.pole(lay.call(along,low)+Vector3.UP*.03,lay.call(along+.10*jitter(i,9),top)+Vector3.UP*.07,.038,.026,"timber",timber,6)
+			m.place("foot",Mesh_.seat(lay.call(along,low)+Vector3.DOWN*.05,Vector3(lay.call(along,0.)-lay.call(along,.5)),Vector3.UP,Vector3.ONE*(.42+.2*jitter(i,side+7)),jitter(i,4)),Color(.82,.80,.76))
+
 ## The courses of one slope from eave to ridge.
 func slope(r:Span,side:int)->void:
 	var eave:float=r.over[side]
@@ -155,7 +210,7 @@ func slope(r:Span,side:int)->void:
 	var lip:float=cover.thick
 	var tilt:=0. if cover.get("soft",false) else minf(.028,lip*.55)
 	var away:=r.point(0.,sgn,0.)-r.point(0.,0.,0.)
-	var n:=maxi(1,ceili(r.length/(1.7 if r.sag>0. or cover.get("soft",false) else 6.)))
+	var n:=maxi(1,ceili(r.length/(.8 if r.sag>0. or cover.get("soft",false) else 6.)))
 	var soft:bool=cover.get("soft",false)
 	for k in rows:
 		var d0:=float(k)*step/climb
@@ -184,7 +239,7 @@ func slope(r:Span,side:int)->void:
 			if cover.has("piece"):
 				var up:=(r.point(s[0],sgn*x1,y1)-r.point(s[0],sgn*x0,y0)).normalized()
 				loose(r.point(s[0],sgn*x0,y0+lip+tilt),r.point(s[1],sgn*x0,y0+lip+tilt),up,k,side*100)
-			var pieces:=clampi(ceili(n*(s[1]-s[0])/r.length),1,24)
+			var pieces:=clampi(ceili(n*(s[1]-s[0])/r.length),1,40)
 			for i in pieces:
 				var t0:=float(i)/pieces
 				var t1:=float(i+1)/pieces
@@ -193,15 +248,22 @@ func slope(r:Span,side:int)->void:
 				var u0:=lerpf(s[2],s[3],t0)
 				var u1:=lerpf(s[2],s[3],t1)
 				# Each course lies on the one below: lifted at its lower edge.
-				var wave0:=jitter(int(l0*3.),k)*.022 if soft else 0.
-				var wave1:=jitter(int(l1*3.),k)*.022 if soft else 0.
+				var wave0:=jitter(int(l0*3.),k)*.045 if soft else 0.
+				var wave1:=jitter(int(l1*3.),k)*.045 if soft else 0.
 				var p:=[r.point(l0,sgn*x0,y0+lip+tilt+wave0),r.point(l1,sgn*x0,y0+lip+tilt+wave1),r.point(u1,sgn*x1,y1+lip),r.point(u0,sgn*x1,y1+lip)]
 				var uv:=[Vector2(l0,-k*step),Vector2(l1,-k*step),Vector2(u1,-(k*step+(d1-d0)*climb)),Vector2(u0,-(k*step+(d1-d0)*climb))]
 				var tone:=shade(tint,int(l0*2.)+side*31,k,.13)
+				if soft:tone=mended(tone,l0+side*13.,float(k)*step)
 				tone=tone.darkened(.16*(1.-minf(1.,d0/1.1))) if soft else tone
-				plate(p,uv,Vector3.UP,tone)
-				if tilt>0. or k==0:
-					var drop:=Vector3.DOWN*(lip if k==0 else tilt)
+				if soft:
+					# The butts of a course are beaten to a round nose.
+					var nose:=[Vector3(p[0]).lerp(p[3],.20)+Vector3.UP*.034,Vector3(p[1]).lerp(p[2],.20)+Vector3.UP*.034]
+					var seam:=[Vector2(uv[0]).lerp(uv[3],.20),Vector2(uv[1]).lerp(uv[2],.20)]
+					plate([p[0],p[1],nose[1],nose[0]],[uv[0],uv[1],seam[1],seam[0]],Vector3.UP,tone.darkened(.07))
+					plate([nose[0],nose[1],p[2],p[3]],[seam[0],seam[1],uv[2],uv[3]],Vector3.UP,tone)
+				else:plate(p,uv,Vector3.UP,tone)
+				if tilt>0. or k==0 or soft:
+					var drop:=Vector3.DOWN*(lip if k==0 else .085 if soft else tilt)
 					plate([p[0]+drop,p[1]+drop,p[1],p[0]],[Vector2(l0,.0),Vector2(l1,.0),Vector2(l1,-drop.length()),Vector2(l0,-drop.length())],away,tone.darkened(.24 if soft else .35))
 		if cover.mat=="romantile" and k==0:imbrices(r,side,eave,total,climb)
 	if cover.ridge=="poles" and lip<.05:return
@@ -374,7 +436,7 @@ func ridge(r:Span)->void:
 			# Liggers: split hazel pinned across the roll.
 			m.group="detail"
 			var span:float=(line[n]-line[0]).length()
-			var count:=maxi(2,roundi(span/.62))
+			var count:=maxi(3,roundi(span/.31))
 			for i in count:
 				var a:Vector3=line[0].lerp(line[n],(i+.5)/count)
 				for sgn:float in [1.,-1.]:

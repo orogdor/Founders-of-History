@@ -18,6 +18,14 @@ var pose:=Transform3D.IDENTITY
 
 ## Instances of the modelled fittings: kind -> [[pose, colour], ...]
 var near:Dictionary={}
+## False for a storey that stands on another building: its foot is not on the ground.
+var grounded:=true
+## Faces that look into a room; no rain or mud gets there.
+var indoors:=false
+const SPLASH:=.75
+
+## Vertex alpha carries two things for the shader: 0 under a roof, otherwise .5 at the
+## ground rising to 1 at SPLASH metres, where thrown-up earth and damp no longer reach.
 
 func place(kind:String,at:Transform3D,color:=Color.WHITE)->void:
 	if not near.has(kind):near[kind]=[]
@@ -41,10 +49,11 @@ func batch(mat:String)->Batch:
 func face(points:PackedVector3Array,uvs:PackedVector2Array,mat:String,color:=Color.WHITE,normals:=PackedVector3Array(),shades:=PackedColorArray())->void:
 	var b:=batch(mat)
 	var scale:float=Materials.density(mat)
-	var p:=PackedVector3Array()
-	for q in points:p.append(pose*q)
-	# Alpha tells the surface shader whether rain and snow reach this face.
-	var open:=0. if group=="ceiling" else 1.
+	var p:=pose*points if pose!=Transform3D.IDENTITY else points
+	var roofed:=indoors or group=="ceiling"
+	var smooth:=normals.size()>0
+	var shaded:=shades.size()>0
+	var turn:=pose.basis
 	for i in range(1,p.size()-1):
 		var e1:=p[i]-p[0]
 		var e2:=p[i+1]-p[0]
@@ -56,16 +65,22 @@ func face(points:PackedVector3Array,uvs:PackedVector2Array,mat:String,color:=Col
 		var det:=d1.x*d2.y-d2.x*d1.y
 		var along:Vector3=(e1*d2.y-e2*d1.y)/det if absf(det)>1e-9 else e1
 		var up:Vector3=(e1*d2.x-e2*d1.x)/det if absf(det)>1e-9 else Vector3.UP
-		for k:int in [0,i+1,i]:
-			var normal:=(pose.basis*normals[k]).normalized() if normals.size()>0 else flat
-			var tangent:=(along-normal*along.dot(normal)).normalized()
-			b.v.append(p[k])
+		var normal:=flat
+		var tangent:=(along-flat*along.dot(flat)).normalized()
+		var hand:=1. if flat.cross(tangent).dot(up)>0. else -1.
+		for j in 3:
+			var k:=0 if j==0 else i+1 if j==1 else i
+			if smooth:
+				normal=(turn*normals[k]).normalized()
+				tangent=(along-normal*along.dot(normal)).normalized()
+			var at:=p[k]
+			b.v.append(at)
 			b.n.append(normal)
 			b.uv.append(uvs[k]*scale)
-			var tone:=shades[k] if shades.size()>0 else color
-			tone.a=open
+			var tone:=shades[k] if shaded else color
+			tone.a=0. if roofed else (.5+.5*clampf(at.y/SPLASH,0.,1.) if grounded else 1.)
 			b.c.append(tone)
-			b.t.append_array([tangent.x,tangent.y,tangent.z,1. if normal.cross(tangent).dot(up)>0. else -1.])
+			b.t.append(tangent.x);b.t.append(tangent.y);b.t.append(tangent.z);b.t.append(hand)
 
 func quad(a:Vector3,b:Vector3,c:Vector3,d:Vector3,mat:String,color:=Color.WHITE,uv_from:=Vector2.ZERO,shades:=PackedColorArray())->void:
 	var w:=a.distance_to(b)
@@ -86,6 +101,26 @@ func beam(a:Vector3,b:Vector3,side:Vector3,width:float,depth:float,mat:="timber"
 	var out:=axis.cross(side).normalized()*depth*.5
 	var ring:=[side+out,-side+out,-side-out,side-out]
 	var shift:=Vector2(absf(a.x*3.1+a.z*5.7+a.y),absf(a.y*2.3+b.x+b.z*1.7))
+	if minf(width,depth)>=(.075 if mat=="timber" else .115) and mat!="paint":
+		# Worn arrises: no edge of a hewn timber or dressed stone stays sharp.
+		var c:=clampf(minf(width,depth)*.16,.008,.026)
+		var s1:=side.normalized()*c;var o1:=out.normalized()*c
+		var p:=[side+out-o1,side+out-s1,-side+out+s1,-side+out-o1,-side-out+o1,-side-out+s1,side-out-s1,side-out+o1]
+		var v:=0.
+		for i in 8:
+			var q0:Vector3=p[i];var q1:Vector3=p[(i+1)%8]
+			var w:=q0.distance_to(q1)
+			face(PackedVector3Array([a+q0,a+q1,b+q1,b+q0]),PackedVector2Array([shift+Vector2(0,v),shift+Vector2(0,v+w),shift+Vector2(length,v+w),shift+Vector2(length,v)]),mat,color.lightened(.06) if i%2==0 else color)
+			v+=w
+		if ends:
+			for end in 2:
+				var cap:=PackedVector3Array();var uv:=PackedVector2Array()
+				for i in 8:
+					var q:Vector3=p[7-i] if end==0 else p[i]
+					cap.append((a if end==0 else b)+q)
+					uv.append(Vector2(q.dot(side)/maxf(.001,side.length())+width*.5,q.dot(out)/maxf(.001,out.length())+depth*.5))
+				face(cap,uv,mat,color.darkened(.18))
+		return
 	for i in 4:
 		var p:Vector3=ring[i]
 		var q:Vector3=ring[(i+1)%4]
@@ -155,14 +190,35 @@ func pole(a:Vector3,b:Vector3,ra:float,rb:float,mat:="timber",color:=Color.WHITE
 	var shift:=absf(a.x*2.3+a.z*1.9+a.y)
 	var first:=PackedVector3Array()
 	var last:=PackedVector3Array()
-	for i in sides:
-		var p:=x*cos(i*turns)+y*sin(i*turns)
-		var q:=x*cos((i+1)*turns)+y*sin((i+1)*turns)
-		first.append(a+p*ra)
-		last.append(b+p*rb)
-		var g:=i*girth
-		face(PackedVector3Array([a+p*ra,a+q*ra,b+q*rb,b+p*rb]),
-			PackedVector2Array([Vector2(shift,g),Vector2(shift,g+girth),Vector2(shift+length,g+girth),Vector2(shift+length,g)]),mat,color,PackedVector3Array([p,q,q,p]))
+	# Round wood grows: a longer pole bends a little and swells at its knots.
+	if mat=="timber" and length>.8 and minf(ra,rb)>.03 and minf(ra,rb)<.16:
+		var n:=clampi(ceili(length/.7),2,5)
+		var key:=a.x*3.7+a.z*2.9+b.x
+		var seams:=[]
+		for k in n+1:
+			var t:=float(k)/n
+			var ease_:=sin(t*PI)
+			var c:=a.lerp(b,t)+(x*sin(key+t*3.1)+y*cos(key*1.7+t*4.3))*ease_*minf(ra,rb)*.22
+			var radius:=lerpf(ra,rb,t)*(1.+.09*ease_*sin(key*2.3+k*2.4))
+			seams.append([c,radius,length*t])
+		for i in sides:
+			var p:=x*cos(i*turns)+y*sin(i*turns)
+			var q:=x*cos((i+1)*turns)+y*sin((i+1)*turns)
+			first.append(a+p*ra);last.append(b+p*rb)
+			var g:=i*girth
+			for k in n:
+				var s0:Array=seams[k];var s1:Array=seams[k+1]
+				face(PackedVector3Array([s0[0]+p*s0[1],s0[0]+q*s0[1],s1[0]+q*s1[1],s1[0]+p*s1[1]]),
+					PackedVector2Array([Vector2(shift+s0[2],g),Vector2(shift+s0[2],g+girth),Vector2(shift+s1[2],g+girth),Vector2(shift+s1[2],g)]),mat,color,PackedVector3Array([p,q,q,p]))
+	else:
+		for i in sides:
+			var p:=x*cos(i*turns)+y*sin(i*turns)
+			var q:=x*cos((i+1)*turns)+y*sin((i+1)*turns)
+			first.append(a+p*ra)
+			last.append(b+p*rb)
+			var g:=i*girth
+			face(PackedVector3Array([a+p*ra,a+q*ra,b+q*rb,b+p*rb]),
+				PackedVector2Array([Vector2(shift,g),Vector2(shift,g+girth),Vector2(shift+length,g+girth),Vector2(shift+length,g)]),mat,color,PackedVector3Array([p,q,q,p]))
 	if caps:
 		var uv:=PackedVector2Array()
 		for i in sides:uv.append(Vector2(cos(i*turns),sin(i*turns))*ra)
@@ -188,6 +244,44 @@ func turned(at:Vector3,profile:Array,mat:String,color:=Color.WHITE,sides:=12,fro
 			face(PackedVector3Array([at+p*r0+Vector3.UP*y0,at+q*r0+Vector3.UP*y0,at+q*r1+Vector3.UP*y1,at+p*r1+Vector3.UP*y1]),
 				PackedVector2Array([Vector2(i*m,-y0),Vector2((i+1)*m,-y0),Vector2((i+1)*m,-y1-absf(r0-r1)),Vector2(i*m,-y1-absf(r0-r1))]),mat,color,
 				PackedVector3Array([p*lean.x+Vector3.UP*lean.y,q*lean.x+Vector3.UP*lean.y,q*lean.x+Vector3.UP*lean.y,p*lean.x+Vector3.UP*lean.y]))
+
+## A plastered kerb laid by hand: rounded top, slightly uneven line.
+func kerb(a:Vector3,b:Vector3,out:Vector3,high:float,deep:float,mat:String,color:Color,seed_:=0)->void:
+	var length:=a.distance_to(b)
+	if length<.05:return
+	var n:=maxi(1,ceili(length/.42))
+	var section:=[[.5,-.5],[.5,.12],[.40,.36],[.16,.5],[-.16,.5],[-.40,.36],[-.5,.12],[-.5,-.5]]
+	var last:=[];var last_n:=[]
+	var run:=0.
+	for k in n+1:
+		var t:=float(k)/n
+		var edge:=0. if k==0 or k==n else 1.
+		var lift:=(sin(seed_*1.3+t*length*1.7)+.6*sin(seed_*2.1+t*length*3.9))*.016*edge
+		var sway:=sin(seed_*.7+t*length*2.3)*.012*edge
+		var c:=a.lerp(b,t)+out*sway
+		var row:=[];var row_n:=[]
+		for i in section.size():
+			row.append(c+out*float(section[i][0])*deep+Vector3.UP*(float(section[i][1])*high+(lift if i>0 and i<7 else 0.)))
+			row_n.append((out*float(section[i][0])*1.1+Vector3.UP*maxf(0.,float(section[i][1]))*1.7).normalized())
+		if k>0:
+			var u0:=length*(k-1)/n;var u1:=length*t
+			run=0.
+			for i in section.size()-1:
+				var wide:=Vector3(row[i]).distance_to(row[i+1])
+				var p:=PackedVector3Array([last[i],row[i],row[i+1],last[i+1]])
+				var uv:=PackedVector2Array([Vector2(u0,-run),Vector2(u1,-run),Vector2(u1,-run-wide),Vector2(u0,-run-wide)])
+				var ways:=PackedVector3Array([last_n[i],row_n[i],row_n[i+1],last_n[i+1]])
+				if (p[1]-p[0]).cross(p[2]-p[0]).dot(ways[0]+ways[2])<0.:
+					p.reverse();uv.reverse();ways.reverse()
+				face(p,uv,mat,color,ways)
+				run+=wide
+		if k==0 or k==n:
+			var cap:=PackedVector3Array(row);var uv:=PackedVector2Array()
+			for q:Vector3 in row:uv.append(Vector2((q-c).dot(out),-(q-c).y))
+			if (cap[2]-cap[0]).cross(cap[5]-cap[0]).dot((b-a)*(1. if k==n else -1.))<0.:
+				cap.reverse();uv.reverse()
+			face(cap,uv,mat,color)
+		last=row;last_n=row_n
 
 func triangles()->int:
 	var sum:=0
@@ -228,13 +322,13 @@ func install(parent:Node3D,unit:float)->void:
 		# widen the plot a house needs.
 		if g in ["signs","detail","near"]:node.set_meta("wall_sculpt",0)
 		if g=="near":
-			node.visibility_range_end=48.
-			node.visibility_range_end_margin=4.
+			node.visibility_range_end=90.
+			node.visibility_range_end_margin=6.
 			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		elif g=="detail":
 			# Pegs, rafters' ends and lashings are invisible from the overview.
-			node.visibility_range_end=70.
-			node.visibility_range_end_margin=6.
+			node.visibility_range_end=130.
+			node.visibility_range_end_margin=8.
 			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		elif g in ["roof","walls","upper"]:node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
 		parent.add_child(node)

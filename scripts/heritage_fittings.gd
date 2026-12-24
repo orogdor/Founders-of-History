@@ -39,10 +39,21 @@ static func mesh(kind:String)->ArrayMesh:
 	var tool:=SurfaceTool.new()
 	tool.create_from(raw,0)
 	tool.generate_tangents()
-	var result:=tool.commit()
+	var result:=lighter(tool.commit())
 	result.surface_set_material(0,Materials.surface(name))
 	meshes[kind]=result
 	return result
+
+## Twice as many pieces reach twice as far, so each keeps simpler versions of itself.
+static func lighter(source_:ArrayMesh)->ArrayMesh:
+	var work:=ImporterMesh.new()
+	work.add_surface(Mesh.PRIMITIVE_TRIANGLES,source_.surface_get_arrays(0))
+	work.generate_lods(60.,25.,[])
+	var made:=work.get_mesh()
+	return made if made!=null and made.get_surface_count()==1 else source_
+
+static func reach(kind:String)->float:
+	return maxf(float(PARTS[kind][1]),minf(80.,float(PARTS[kind][1])*2.))
 
 static func install(parent:Node3D,lists:Dictionary,unit:float)->void:
 	for kind:String in lists:
@@ -66,8 +77,8 @@ static func install(parent:Node3D,lists:Dictionary,unit:float)->void:
 		var node:=MultiMeshInstance3D.new()
 		node.name="HeritageNear_"+kind.to_pascal_case()
 		node.multimesh=many
-		node.visibility_range_end=PARTS[kind][1]
-		node.visibility_range_end_margin=float(PARTS[kind][1])*.08
+		node.visibility_range_end=reach(kind)
+		node.visibility_range_end_margin=reach(kind)*.08
 		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if kind.begins_with("ivy") or kind in ["bracket","skull"] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.set_meta("early_stage",3)
 		node.set_meta("wall_sculpt",0)

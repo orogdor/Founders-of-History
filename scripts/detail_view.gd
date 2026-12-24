@@ -5,6 +5,7 @@ const RiverCrossing = preload("res://scripts/period_river_crossing.gd")
 const Landscape = preload("res://scripts/detail_landscape.gd")
 const GroundMaterial = preload("res://scripts/detail_ground_material.gd")
 const DetailOcean = preload("res://scripts/detail_ocean.gd")
+const GroundBlend = preload("res://scripts/house_ground_blend.gd")
 const NearMeadow = preload("res://scripts/near_meadow.gd")
 const GroundCover = preload("res://scripts/detail_ground_cover.gd")
 const FieldTerrain = preload("res://scripts/field_terrain.gd")
@@ -1161,6 +1162,7 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 	var cover_areas: Array=[]
 	var worn_shapes:=[]
 	var worn_plots:={}
+	var foot:=GroundBlend.new(self,age)
 	var shade:=SurfaceTool.new()
 	shade.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var fort_models:Dictionary={}
@@ -1205,6 +1207,7 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 			if note_worn_ground(hall_model,hall_design,worn_shapes):worn_plots[Vector2(b.x,b.z)]=true
 			register_stair_surfaces(hall_model)
 			shade_count+=ContactShades.add_building(shade,self,hall_model,b,hall_design)
+			foot.add(hall_model,b,hall_design)
 		if b.get("virtual",false) or float(b.get("hp",0))<=0 or b.type=="hall":continue
 		if b.type=="bridge" and b.get("ready",false):
 			for crossing in river_crossings:
@@ -1248,6 +1251,7 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 		add_period_building_ground(model,design)
 		if b.type not in Fortifications.WALLS and note_worn_ground(model,design,worn_shapes):worn_plots[Vector2(b.x,b.z)]=true
 		shade_count+=ContactShades.add_building(shade,self,model,b,design)
+		foot.add(model,b,design)
 		model.set_meta("building_index",building_index)
 		var ready: bool=b.get("ready",false)
 		if ready and b.type in ["story_circle","theater"]:
@@ -1285,6 +1289,7 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 	ramparts.rebuild(city.economy.buildings,fort_models,age,display_height)
 	patrol_revision=-1
 	if shade_count>0:ContactShades.install(building_root,shade)
+	foot.install(building_root)
 	if ground_cover!=null:
 		ground_cover.set_worn_shapes(worn_shapes,worn_plots)
 		ground_cover.set_areas(cover_areas)

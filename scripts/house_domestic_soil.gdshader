@@ -29,7 +29,7 @@ void fragment() {
 	detail *= (1.-.73*founders_snow)*(1.-.25*founders_rain);
 	if (painted_yard) {
 		vec4 pigment = texture(earth, UV * 0.456 + tile_offset);
-		ALBEDO = soil.rgb * pigment.rgb * (bed_layer < 0.5 ? vec3(0.46, 0.66, 0.36) : vec3(0.74, 0.68, 0.62));
+		ALBEDO = soil.rgb * pigment.rgb * (bed_layer < 0.5 ? vec3(0.34, 0.60, 0.25) : vec3(0.74, 0.68, 0.62));
 		ALPHA = soil.a * pigment.a * COLOR.a;
 		grain = pigment.r;
 	} else {
@@ -66,7 +66,7 @@ void fragment() {
 	ALPHA = min(ALPHA * (1.0 + broken * (1.0 - COLOR.a)) + 0.45 * ragged, 1.0) * ragged * smoothstep(0.0, 0.10, COLOR.a);
 	ALBEDO *= (0.945 + 0.11 * clump) * (1.0 - 0.28 * founders_rain);
 	// Trampled earth is darker than plaster; full sun used to bleach it to white.
-	ALBEDO = mix(ALBEDO, ALBEDO.ggg * vec3(1.20, 1.0, 0.76), 0.35) * (bed_layer > 0.5 ? 0.66 + 0.16 * weather_patch(world_ground * 0.37 + 4.0) : 1.0);
+	ALBEDO = mix(ALBEDO, ALBEDO.ggg * vec3(1.20, 1.0, 0.76), 0.35) * (bed_layer > 0.5 ? 0.45 + 0.15 * weather_patch(world_ground * 0.37 + 4.0) : 1.0);
 	ROUGHNESS = 1.0 - 0.39 * founders_rain;
 	ALBEDO = worn_tint(ALBEDO,detail,1.62);
 	ALBEDO = mix(ALBEDO,ALBEDO.ggg*vec3(1.18,1.10,1.03),rock*.55);

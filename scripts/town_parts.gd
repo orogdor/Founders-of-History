@@ -29,6 +29,7 @@ static func material(variant:int)->Material:
 		var m:=ShaderMaterial.new()
 		m.shader=Paint
 		m.set_shader_parameter("town",TownAtlas)
+		m.set_shader_parameter("masonry",preload("res://assets/heritage/rubble.webp"))
 		m.set_shader_parameter("stain",Color(Wood[v]))
 		m.set_shader_parameter("wash",Color(Stones[v]))
 		materials[v]=m

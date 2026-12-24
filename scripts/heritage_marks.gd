@@ -24,6 +24,8 @@ var deck:=-1.
 var raised:=false
 ## Terrace in front of a set-back storey: [outline, height].
 var terrace_low:Array=[]
+## Ground plans of what already stands on an earth roof.
+var busy:Array=[]
 var outline:=PackedVector2Array()
 var make_roof:Callable
 ## Mouths of the stacks, for smoke.
@@ -653,6 +655,7 @@ func cabin(e:Dictionary)->void:
 		var mid:=w.length()*.5
 		w.openings=[{"from":mid-.4,"to":mid+.4,"sill":deck+.75,"head":deck+1.6,"type":"window","style":"shutter"}]
 		walls.build(w)
+	busy.append(q)
 	terrace(q,deck+high,.16,float(e.get("over",.12)))
 	if e.get("horns",false):horns({"q":q,"y":deck+high+.2,"size":.55})
 
@@ -661,6 +664,16 @@ func terrace(q:PackedVector2Array,y:float,lip:float,over:float)->void:
 	var grown:=Geometry2D.offset_polygon(q,over+.18,Geometry2D.JOIN_MITER)
 	var edge:PackedVector2Array=grown[0]
 	slab(edge,y,y+lip,"claydeck",Color(1.02,.98,.93))
+	# Brush and reed under the clay stick out all round.
+	for i in edge.size():
+		var a:=edge[i];var b:=edge[(i+1)%edge.size()]
+		var d:=(b-a).normalized();var out:=Vector2(d.y,-d.x)
+		if Geometry2D.is_point_in_polygon((a+b)*.5+out*.03,edge):out=-out
+		var n:=int(a.distance_to(b)/.125)
+		for k in n:
+			var p:=a.lerp(b,(k+.5)/n)-out*.045
+			var turn:=fposmod(sin(k*12.9898+i*78.233)*43758.5453,1.)-.5
+			m.place("sedge_a" if k%2==0 else "sedge_b",Walls.Mesh_.seat(Vector3(p.x,y-.015,p.y),Vector3(out.x*.35,-1.,out.y*.35),Vector3(-out.x,0,-out.y),Vector3(1.05,.62+.3*absf(turn),.5),turn*.5),Color(.93,.86,.72)*(1.+turn*.3))
 	m.group="marks"
 
 func slab(edge:PackedVector2Array,y0:float,y1:float,mat:String,color:Color)->void:
@@ -742,6 +755,7 @@ func loggia(e:Dictionary)->void:
 	var w:=minf(ax.length()*.5,float(e.get("w",2.6)))
 	var d:=minf(ay.length()*.42,float(e.get("d",2.2)))
 	var q:=PackedVector2Array([c-ax.normalized()*w*.5-ay.normalized()*d*.5,c+ax.normalized()*w*.5-ay.normalized()*d*.5,c+ax.normalized()*w*.5+ay.normalized()*d*.5,c-ax.normalized()*w*.5+ay.normalized()*d*.5])
+	busy.append(q)
 	for p in q:
 		if e.get("columns",false):column(Vector3(p.x,deck,p.y),2.05,"minoan",.12)
 		else:m.pole(Vector3(p.x,deck,p.y),Vector3(p.x,deck+2.05,p.y),.06,.05,"timber",walls.timber,6)
@@ -749,6 +763,87 @@ func loggia(e:Dictionary)->void:
 	m.group="roof"
 	slab(edge,deck+2.05,deck+2.15,str(e.get("mat","oldreed")),Color(e.get("tint","ffffff")))
 	m.group="marks"
+
+## An earth roof is a room without a ceiling: people dry, store and mend there.
+func roof_life()->void:
+	var tops:=[]
+	if deck>=0. and outline.size()>=3:tops.append([outline,deck])
+	if not terrace_low.is_empty():tops.append(terrace_low)
+	m.group="marks"
+	for t:int in tops.size():
+		var poly:PackedVector2Array=tops[t][0]
+		var y:float=tops[t][1]+.012
+		var box:=Rect2(poly[0],Vector2.ZERO)
+		for p in poly:box=box.expand(p)
+		var spots:=[]
+		for i in 90:
+			var p:=box.position+box.size*Vector2(chance(i*2+t*31),chance(i*2+1+t*31))
+			if not clear_spot(p,.72,poly,spots):continue
+			spots.append(p)
+			if spots.size()>=clampi(int(box.get_area()/5.),2,8):break
+		for i in spots.size():
+			var at:=Vector3(spots[i].x,y,spots[i].y)
+			var turn:=float(int(chance(i+300)*4.))*PI*.5+(chance(i+310)-.5)*.5
+			match (i+seed_+t)%5:
+				0:drying(at,turn,i)
+				1:jars(at,i)
+				2:bundle(at,turn)
+				3:mend(at,i)
+				4:roller(at,turn)
+
+func chance(i:int)->float:
+	return fposmod(sin(float(i)*12.9898+float(seed_)*4.1414)*43758.5453,1.)
+
+func clear_spot(p:Vector2,room:float,poly:PackedVector2Array,others:Array)->bool:
+	if not Geometry2D.is_point_in_polygon(p,poly):return false
+	for i in poly.size():
+		if Geometry2D.get_closest_point_to_segment(p,poly[i],poly[(i+1)%poly.size()]).distance_to(p)<room:return false
+	for q:PackedVector2Array in busy:
+		if Geometry2D.is_point_in_polygon(p,q):return false
+		for i in q.size():
+			if Geometry2D.get_closest_point_to_segment(p,q[i],q[(i+1)%q.size()]).distance_to(p)<room*.8:return false
+	return not others.any(func(o):return Vector2(o).distance_to(p)<room*1.75)
+
+## Grain, figs or herbs spread on a mat.
+func drying(at:Vector3,turn:float,i:int)->void:
+	m.box(at+Vector3.UP*.012,Vector3(1.35,.024,.92),"wattle",Color(1.08,.98,.78),turn)
+	var what:Color=[Color(1.25,1.02,.55),Color(.74,.42,.30),Color(.62,.68,.36)][(seed_+i)%3]
+	for k in 3:
+		var p:=at+Vector3((k-1)*.38,.02,(chance(k+i*7)-.5)*.24).rotated(Vector3.UP,turn)
+		m.turned(p,[[.25,0.],[.19,.045],[.08,.085],[0.,.095]],"thatch",what,9)
+
+func jars(at:Vector3,i:int)->void:
+	for k in 3:
+		var a:=TAU*k/3.+chance(i+k)*1.2
+		var s:=.75+.5*chance(i*3+k)
+		var shape:=[]
+		for q:Array in [[.09,0.],[.17,.10],[.21,.24],[.17,.39],[.09,.47],[.115,.53],[.075,.53]]:shape.append([q[0]*s,q[1]*s])
+		m.turned(at+Vector3(cos(a),0,sin(a))*.27,shape,"claytile",Color(1.02,.86,.70)*(.85+.3*chance(k+i)),12)
+
+func bundle(at:Vector3,turn:float)->void:
+	for k in 9:
+		var row:=0 if k<5 else 1
+		var off:=Vector3(0.,.055+row*.085,((k if row==0 else k-5)-(2. if row==0 else 1.5))*.105)
+		var half:=Vector3(.78+.12*chance(k+40),0,.03*(chance(k+50)-.5))
+		m.pole(at+(off-half).rotated(Vector3.UP,turn),at+(off+half).rotated(Vector3.UP,turn),.052,.044,"oldreed",Color(1.05,.98,.80)*(.9+.2*chance(k)),6)
+
+## Fresh clay trodden into a leak.
+func mend(at:Vector3,i:int)->void:
+	var p:=PackedVector3Array();var uv:=PackedVector2Array()
+	for k in 11:
+		var a:=-TAU*k/11.
+		var far:=.62*(.72+.45*chance(k+i*13))
+		p.append(at+Vector3(cos(a)*far*1.25,.004,sin(a)*far));uv.append(Vector2(cos(a),sin(a))*far)
+	if (p[1]-p[0]).cross(p[2]-p[0]).y<0.:
+		p.reverse();uv.reverse()
+	m.face(p,uv,"claydeck",Color(.70,.60,.50))
+	m.box(at+Vector3(.35,.10,.2),Vector3(.30,.20,.22),"wattle",Color(.95,.85,.7),.6)
+
+## The stone that rolls the clay tight after rain.
+func roller(at:Vector3,turn:float)->void:
+	var x:=Vector3(1,0,0).rotated(Vector3.UP,turn);var z:=Vector3(0,0,1).rotated(Vector3.UP,turn)
+	m.pole(at-x*.36+Vector3.UP*.15,at+x*.36+Vector3.UP*.15,.15,.15,"rubble",Color(.92,.90,.86),12)
+	for s:float in [-1.,1.]:m.pole(at+x*s*.40+Vector3.UP*.15,at+x*s*.12+z*.95+Vector3.UP*.05,.026,.022,"timber",walls.timber,6)
 
 func ladder(_e:Dictionary)->void:
 	if deck<0. or sides.is_empty():return

@@ -39,14 +39,26 @@ The houses are made for a computer; there is no mobile variant. The agreed level
 | Distance from the camera | What is drawn |
 | --- | --- |
 | whole town | shell, roof courses, trade marks, map colours |
-| under about 60 m | jetty brackets, ridge tiles |
-| under about 40 m | hinges, foot stones, antefixes, loose tiles, straw fringe, lashings, ivy (70 m) |
-| under 26 m | pegs, studs, latches, nails (16 m) |
-| under 17 m | relief traced through the height map, close grain |
+| under about 80 m | jetty brackets, ridge tiles, hinges, foot stones, antefixes, loose tiles, straw fringe on every course, brush ends under clay roofs, lashings, ivy |
+| under about 50 m | pegs, studs, latches, nails (32 m) |
+| under 34 m | relief traced through the height map |
+| under 12 m | close grain, twice over |
+
+Each fitting makes simpler versions of itself (`heritage_fittings.gd`, `lighter`), so the far ones cost little.
+
+Seen from above, straw shows old and new patches under poles and stones against the wind, and earth roofs carry what a household dries, stores and mends (`heritage_marks.gd`, `roof_life`).
+
+Edges and faces are not machine-made: beams and dressed stones have worn arrises, long poles bend and swell, plaster lies unevenly between corners and openings (`heritage_walls.gd`, `swell`), kerbs of clay roofs are rounded, a course of thatch ends in a round nose. Clay roofs drain through hollowed logs.
 
 Every covering has three 2048 px maps for one repeat, which is 2 m for most of them: colour, normal, and a surface map with height, roughness and shade in red, green and blue. `surfaces.json` holds the measured relief in metres. The tests refuse smaller maps and fittings without a distance limit.
 
 New maps need `compress/mode=2` and mipmaps in their `.import` file, and normal maps `compress/normal_map=1`.
+
+## Where a house meets the ground
+
+- Vertex alpha of the shell is 0 inside a room or under a roof, .5 at the ground and 1 from .75 m up. The surface shader uses it for splashed earth and algae. A drawn upper storey has 1 everywhere.
+- `house_ground_blend.gd` adds bare earth under the eaves, a trodden patch at each outer door, and rank grass, nettles, ferns, mallows and stones along walls, yard walls and palisades. It works in every age. Doorsteps, roads and footways stay clear, and the biome sets how much grows.
+- Plants are drawn in cells of 28 m and sink into the turf before 105 m. They are appearance only: no resources, navigation or saves.
 
 ## Types and evidence
 

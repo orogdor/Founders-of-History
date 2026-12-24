@@ -41,6 +41,8 @@ var seed_:=0
 var joint:=0
 
 const IRON:=Color("4a4644")
+## Facings spread by hand: their face is never a true plane.
+const SOFT:=["daub","limewash","mudplaster","claydeck","mudbrick"]
 
 class Wall:
 	var a:Vector2
@@ -143,16 +145,16 @@ func surface_detail(w:Wall,half:float,recess:float,base:float,k:Dictionary)->voi
 	var outer:String=k.outer
 	var length:=w.length()
 	if outer in ["rubble","fieldstone"]:
-		pebbles(w,base,w.top,half,outer,2.7)
+		pebbles(w,base,w.top,half,outer,5.4)
 	if w.ground:
-		if k.get("base","") in ["rubble","fieldstone"]:pebbles(w,w.low,base,half+.045,str(k.base),5.5)
+		if k.get("base","") in ["rubble","fieldstone"]:pebbles(w,w.low,base,half+.045,str(k.base),11.)
 		# Loose stones and earth-fast boulders along the foot.
 		if k.frame!="logs" or age<4:
-			var n:=int(length/.62)
+			var n:=int(length/.34)
 			for i in n:
 				var s:=lerpf(.1,length-.1,(i+.2+.6*roll(i+40))/maxf(1.,n))
-				if roll(i+90)<.36 or w.openings.any(func(o):return o.type=="door" and s>o.from-.3 and s<o.to+.3):continue
-				var size:=lerpf(.45,1.05,roll(i+140))
+				if roll(i+90)<.30 or w.openings.any(func(o):return o.type=="door" and s>o.from-.3 and s<o.to+.3):continue
+				var size:=lerpf(.32,1.05,roll(i+140)*roll(i+141))
 				m.place("foot",Mesh_.seat(w.at(s,w.low-.02,half+(.05 if k.has("socle") else .0)),out,Vector3.UP,Vector3(size,size*.8,size*.75),roll(i+7)*.6-.3),stone*lerpf(.78,1.02,roll(i+60)))
 	if k.has("anchor") or (age==3 and outer in ["brick","limewash"] and k.frame=="none" and not w.ground):
 		var n:=int(length/2.7)
@@ -161,9 +163,11 @@ func surface_detail(w:Wall,half:float,recess:float,base:float,k:Dictionary)->voi
 			if clear_of(w,s,w.low+.12,.2):m.place("anchor",Mesh_.seat(w.at(s,w.low+.12,half),out),IRON)
 	if outer in ["limewash","daub","mudplaster"] and k.frame in ["none","posts","lacing"]:
 		var under:String={"daub":"wattle","mudplaster":"mudbrick"}.get(outer,"mudbrick" if age==1 else "romanbrick" if age==2 else "rubble")
-		for i in int(length*(w.top-base)/11.+roll(1)*1.4):
+		for i in int(length*(w.top-base)/6.+roll(1)*1.6):
 			var s:=length*(.12+.76*roll(i+11))
-			var y:=lerpf(base+.35,w.top-.45,pow(roll(i+23),1.6))
+			var from:=maxf(base,base+1.05 if k.has("skirt") and w.ground else base)
+			if w.top-from<.95:continue
+			var y:=lerpf(from+.35,w.top-.45,pow(roll(i+23),1.6))
 			var size:=lerpf(.16,.44,roll(i+31))
 			if clear_of(w,s,y,size+.08):chip(w,s,y,size,half-recess,under)
 
@@ -257,10 +261,50 @@ func panel(w:Wall,y0:float,y1:float,depth:float,mat:String,color:Color,outside:b
 				if o.head<band[1]:next.append([maxf(band[0],o.head),band[1]])
 			bands=next.filter(func(x):return x[1]-x[0]>.004)
 			if o.get("arch",0.)>0.:arch=o
+		m.indoors=not outside
 		for band:Array in bands:rect(w,s0,s1,band[0],band[1],depth,mat,color,outside)
 		if not arch.is_empty():spandrels(w,arch,y0,y1,depth,mat,color,outside)
+		m.indoors=false
+
+## How far a hand-spread face lies behind its plane. Quiet at ends and openings, so that
+## frames, corners and neighbouring panels still meet.
+func swell(w:Wall,s:float,y:float,y0:float)->float:
+	var calm:=smoothstep(0.,.30,s+w.ends[0])*smoothstep(0.,.30,w.length()+w.ends[2]-s)*smoothstep(0.,.22,y-y0)*smoothstep(0.,.25,w.top-y)
+	for o:Dictionary in w.openings:
+		calm*=smoothstep(0.,.24,absf(s-o.from))*smoothstep(0.,.24,absf(s-o.to))
+		if s>o.from and s<o.to:calm*=smoothstep(0.,.2,absf(y-o.sill))*smoothstep(0.,.2,absf(y-o.head))
+	var k:=w.a.x*1.7+w.a.y*2.9+seed_
+	var wave:=sin(s*1.9+k)*sin(y*1.6+k*.7)+.55*sin(s*4.3+y*2.2+k*1.9)+.35*sin(s*7.1-y*6.3+k)
+	return -(.016+.0085*wave)*calm
+
+func spread(w:Wall,s0:float,s1:float,y0:float,y1:float,depth:float,mat:String,color:Color)->void:
+	var nx:=maxi(1,ceili((s1-s0)/.40));var ny:=maxi(1,ceili((y1-y0)/.36))
+	var u:=w.a.x*.7+w.a.y*.9
+	var out:=Vector3(w.out.x,0,w.out.y)
+	var along:=(w.at(1.,0.)-w.at(0.,0.))
+	var foot:=w.low if y0-w.low<.02 else y0
+	var rows:=[]
+	for j in ny+1:
+		var row:=[]
+		for i in nx+1:
+			var s:=lerpf(s0,s1,float(i)/nx);var y:=lerpf(y0,y1,float(j)/ny)
+			var d:=swell(w,s,y,foot)
+			var ds:=(swell(w,s+.06,y,foot)-swell(w,s-.06,y,foot))/.12
+			var dy:=(swell(w,s,y+.06,foot)-swell(w,s,y-.06,foot))/.12
+			var tone_:=color*lerpf(.70,1.,clampf(y/.7,0.,1.))*(1.+d*1.6)
+			tone_.a=1.
+			row.append([w.at(s,y,depth+d),(out-along*ds*1.9-Vector3.UP*dy*1.9).normalized(),Vector2(u+s,-y),tone_])
+		rows.append(row)
+	for j in ny:
+		for i in nx:
+			var c:=[rows[j][i],rows[j][i+1],rows[j+1][i+1],rows[j+1][i]]
+			if (Vector3(c[1][0])-c[0][0]).cross(Vector3(c[2][0])-c[0][0]).dot(out)<0.:c.reverse()
+			m.face(PackedVector3Array([c[0][0],c[1][0],c[2][0],c[3][0]]),PackedVector2Array([c[0][2],c[1][2],c[2][2],c[3][2]]),mat,Color.WHITE,PackedVector3Array([c[0][1],c[1][1],c[2][1],c[3][1]]),PackedColorArray([c[0][3],c[1][3],c[2][3],c[3][3]]))
 
 func rect(w:Wall,s0:float,s1:float,y0:float,y1:float,depth:float,mat:String,color:Color,outside:bool)->void:
+	if outside and mat in SOFT and not w.plain and w.length()>1. and str(profile(w).frame) in ["none","posts","lacing","palisade"]:
+		spread(w,s0,s1,y0,y1,depth,mat,color)
+		return
 	var a:=w.at(s0,y0,depth)
 	var b:=w.at(s1,y0,depth)
 	var c:=w.at(s1,y1,depth)
