@@ -45,6 +45,27 @@ void fragment() {
 	}
 	pigment *= tint;
 	vec3 pos = (INV_VIEW_MATRIX * vec4(VERTEX,1.)).xyz;
+	if (wood) {
+		// Oak goes grey where sun and rain reach it and stays brown under cover. The far
+		// model has no carving, so its boards and shingles are drawn here.
+		float sun_side = clamp(axis.y * 1.1, 0., 1.);
+		float stain = texture(relief, p.xz * .093 + vec2(p.y * .071, offset)).r;
+		float grey = dot(pigment, vec3(.30, .58, .12));
+		float bleached = clamp(.46 + .24 * sun_side + .55 * (stain - .5), 0., .82);
+		pigment = mix(pigment, vec3(grey) * vec3(1.06, 1.02, .93), bleached);
+		if (overview) {
+			vec2 board = sun_side > .45 ? vec2(p.x / .27, p.z / .36) : vec2(uv.x / 1.9, uv.y / .24);
+			float row = floor(board.y);
+			board.x += .5 * mod(row, 2.) + offset;
+			vec2 cell = vec2(floor(board.x), row);
+			float tone = fract(sin(dot(cell, vec2(12.99, 78.23))) * 43758.55);
+			vec2 seam = abs(fract(board) - .5);
+			float blur = 1. - smoothstep(.35, 1.1, max(fwidth(board.x) * .5, fwidth(board.y)));
+			pigment *= mix(1., .74 + .46 * tone, .35 + .65 * blur);
+			pigment *= 1. - .42 * blur * smoothstep(.40, .49, seam.y) - .22 * blur * smoothstep(.42, .49, seam.x);
+			pigment *= .82 + .36 * texture(relief, uv * vec2(.51, .21) + offset).b;
+		}
+	}
 	float up = (INV_VIEW_MATRIX * vec4(NORMAL,0.)).y;
 	float dark = 1.-smoothstep(-.05, .86 + .18*sin(2.7*pos.x+pos.z),p.y);
 	float texture_h = .5;

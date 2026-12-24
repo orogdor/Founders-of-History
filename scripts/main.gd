@@ -9732,10 +9732,22 @@ func update_offer_markers(city: Dictionary) -> void:
 	detail_root.add_child(layer)
 	var material:=StandardMaterial3D.new()
 	material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.albedo_color=Color(.93,.68,.23,.3)
+	# A plot for sale is pegged out with a line; a full wash of gold would hide its land.
+	material.albedo_color=Color(.95,.74,.32,.055)
 	material.cull_mode=BaseMaterial3D.CULL_DISABLED
+	var line:=material.duplicate() as StandardMaterial3D
+	line.albedo_color=Color(.95,.78,.42,.62)
 	for lot:Dictionary in lots:
 		var marker:=MeshInstance3D.new()
 		marker.mesh=DetailView.FieldTerrain.surface(LandMarket.polygon(lot),detail_root.display_height,.13)
 		marker.material_override=material
 		layer.add_child(marker)
+		var ring:PackedVector2Array=LandMarket.polygon(lot)
+		for i in ring.size():
+			var a:=ring[i];var b:=ring[(i+1)%ring.size()]
+			if a.distance_to(b)<.3:continue
+			var side:=(b-a).normalized().orthogonal()*.09
+			var rope:=MeshInstance3D.new()
+			rope.mesh=DetailView.FieldTerrain.surface(PackedVector2Array([a-side,b-side,b+side,a+side]),detail_root.display_height,.16)
+			rope.material_override=line;rope.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			marker.add_child(rope)

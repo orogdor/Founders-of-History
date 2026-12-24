@@ -14,6 +14,12 @@ void fragment() {
 	vec3 world=(INV_VIEW_MATRIX*vec4(VERTEX,1.)).xyz;
 	float near=1.-smoothstep(8.,40.,length(VERTEX));
 	float soil=1.-smoothstep(-.1,.58+sin(world.x*3.+world.z)*.07,world.y);
+	if(id<3.){
+		// Fences, racks and landings go grey in the open; only fresh ends stay ruddy.
+		float grey=dot(d.rgb,vec3(.30,.58,.12));
+		float turn=.5+.5*sin(world.x*.83+1.7*sin(world.z*.61));
+		d.rgb=mix(d.rgb,vec3(grey)*vec3(1.10,1.02,.88),.46+.22*turn);
+	}
 	vec3 base=roof_weather(tint*d.rgb,d.a,(INV_VIEW_MATRIX*vec4(n,0.)).y,world.xz);
 	ALBEDO=base*mix(vec3(1.),vec3(.73,.735,.60),soil*.72);
 	ROUGHNESS=id==14.? .45 : .89;

@@ -77,11 +77,14 @@ static func paint(image: Image,base: Vector2i,cells: Dictionary,point: Vector2,s
 			cells[cell]=minf(cells.get(cell,1.),relative.distance_squared_to(foot)/(RADIUS*RADIUS))
 
 static func softened_mask(occupancy: Image) -> Image:
-	# Average the finished union once per layout. Leave the full-density
-	# occupancy mask intact for contains() and ground cover. Both layers
-	# sample the same softened edge, including where streets overlap.
-	var mask:Image=occupancy.duplicate()
-	mask.resize(ceili(mask.get_width()*.5),ceili(mask.get_height()*.5),Image.INTERPOLATE_BILINEAR)
+	# People walk on a one-metre grid, so the union has 45-degree corners. Averaging it
+	# over some 1.3 m turns every bend and fork into a curve: .5 is the edge of the
+	# street and 1 its middle. Leave the full-density occupancy intact for contains().
+	var wide:=ceili(occupancy.get_width()/8.)*8;var deep:=ceili(occupancy.get_height()/8.)*8
+	var mask:=Image.create_empty(wide,deep,false,Image.FORMAT_RGBA8)
+	mask.blit_rect(occupancy,Rect2i(Vector2i.ZERO,occupancy.get_size()),Vector2i.ZERO)
+	for i in 3:mask.resize(mask.get_width()/2,mask.get_height()/2,Image.INTERPOLATE_BILINEAR)
+	mask.resize(wide/3,deep/3,Image.INTERPOLATE_CUBIC)
 	return mask
 
 static func attach_mask(material: ShaderMaterial,road: Dictionary,offset: Vector2) -> void:
@@ -89,7 +92,8 @@ static func attach_mask(material: ShaderMaterial,road: Dictionary,offset: Vector
 		road.texture=ImageTexture.create_from_image(softened_mask(road.image))
 	material.set_shader_parameter("paving_mask",road.texture)
 	var origin: Vector2=road.position+offset
-	material.set_shader_parameter("paving_rect",Vector4(origin.x,origin.y,road.size.x,road.size.y))
+	var size:=(Vector2(road.image.get_size())/8.).ceil()*8./SAMPLES_PER_METRE
+	material.set_shader_parameter("paving_rect",Vector4(origin.x,origin.y,size.x,size.y))
 
 static func contains(road: Dictionary,point: Vector2) -> bool:
 	if road.is_empty() or not Rect2(road.position,road.size).has_point(point):

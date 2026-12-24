@@ -11,6 +11,16 @@ const STEPS:=6
 const FULL:=[12.0,20.0]
 const THIN:=[4.4,46.0]
 const MAX_HEIGHT:=34.0
+## The sward: broad tufts and flowers that carry the meadow through the usual height of
+## the town view. It is planted around the point the camera looks at.
+const SWARD_CELL:=15.0
+const SWARD:=2.1
+const SWARD_REACH:=78.0
+const SWARD_HEIGHT:=82.0
+const BLOOMS:=[Color("f3efe0"),Color("f0cf52"),Color("b79ad8"),Color("e88fa6"),Color("9fb7ea")]
+var sward:Dictionary={}
+var sward_waiting:Array[Vector2i]=[]
+var sward_centre:=Vector2i(9999,9999)
 static var meshes:Dictionary={}
 static var paints:Dictionary={}
 var view:Node3D
@@ -18,7 +28,7 @@ var cells:Dictionary={}
 var waiting:Array[Vector2i]=[]
 var centre:=Vector2i(9999,9999)
 var cover_id:=0
-var clear_stamp:=0
+var close_up:=true
 
 ## One tuft of bent blades. Kinds: turf, tall (seed heads), herb (broad leaves).
 static func mesh(name_:String)->ArrayMesh:
@@ -30,21 +40,26 @@ static func mesh(name_:String)->ArrayMesh:
 	var lite:=kind.ends_with("_lite")
 	kind=kind.trim_suffix("_lite")
 	var v:=PackedVector3Array();var n:=PackedVector3Array();var c:=PackedColorArray();var ix:=PackedInt32Array()
+	if kind=="bloom":
+		meshes[name_]=bloom_mesh(r)
+		return meshes[name_]
 	var herb:=kind=="herb"
+	var broad:=kind=="sward"
 	var tall:=kind=="tall"
-	for b in (6 if lite else 9 if herb else 13 if tall else 15):
+	for b in (9 if broad else 6 if lite else 9 if herb else 13 if tall else 15):
 		var a:=TAU*b*.382+r.randf()*.6
 		var ray:=Vector3(cos(a),0,sin(a))
 		var side:=Vector3(-ray.z,0,ray.x).rotated(Vector3.UP,r.randf_range(-.5,.5))
 		var high:=r.randf_range(.30,.62) if tall else r.randf_range(.05,.12) if herb else r.randf_range(.09,.23)
 		var out:=high*(r.randf_range(.15,.55) if tall else r.randf_range(.7,1.4) if herb else r.randf_range(.25,.85))
-		var wide:=(1.9 if lite else 1.)*(.0045 if tall else r.randf_range(.012,.020) if herb else r.randf_range(.0045,.0075))
-		var root:=ray*r.randf_range(.005,.10)+side*r.randf_range(-.05,.05)
+		if broad:high=r.randf_range(.16,.40);out=high*r.randf_range(.35,.95)
+		var wide:=r.randf_range(.016,.026) if broad else (1.9 if lite else 1.)*(.0045 if tall else r.randf_range(.012,.020) if herb else r.randf_range(.0045,.0075))
+		var root:=ray*r.randf_range(.02,.19 if broad else .10)+side*r.randf_range(-.05,.05)
 		var tone:=Color("7f9440").lerp(Color("a9ad5e"),r.randf()) if not herb else Color("6d8a3c").lerp(Color("86984c"),r.randf())
 		if r.randf()<(.30 if tall else .10):tone=Color("aba474")
 		tone=tone.srgb_to_linear()
 		var first:=v.size()
-		var parts:=2 if lite else 3
+		var parts:=2 if lite or broad else 3
 		for k in parts+1:
 			var t:=float(k)/parts
 			var p:=root+ray*out*t*t+Vector3.UP*high*(t-.18*t*t)/.82
@@ -75,11 +90,39 @@ static func mesh(name_:String)->ArrayMesh:
 	meshes[name_]=result
 	return result
 
-static func paint(reach:float)->ShaderMaterial:
+## Five blossoms on thin stalks. White in the mesh; the instance carries the hue.
+static func bloom_mesh(r:RandomNumberGenerator)->ArrayMesh:
+	var v:=PackedVector3Array();var n:=PackedVector3Array();var c:=PackedColorArray();var ix:=PackedInt32Array()
+	var stalk:=Color("6d8a3c").srgb_to_linear()
+	for b in 6:
+		var foot:=Vector3(r.randf_range(-.24,.24),0,r.randf_range(-.24,.24))
+		var head:=foot+Vector3(r.randf_range(-.05,.05),r.randf_range(.20,.38),r.randf_range(-.05,.05))
+		var q:=v.size()
+		for p:Vector3 in [foot-Vector3(.005,0,0),foot+Vector3(.005,0,0),head]:
+			var tone:=stalk;tone.a=0. if p.y<=0. else .8
+			v.append(p);n.append(Vector3.UP);c.append(tone)
+		ix.append_array([q,q+1,q+2])
+		var wide:=r.randf_range(.030,.048);var lean:=Basis(Vector3(r.randf()-.5,0,r.randf()-.5).normalized(),r.randf_range(.1,.6))
+		q=v.size();v.append(head);n.append(Vector3.UP);c.append(Color(.75,.68,.42,.9))
+		for k in 6:
+			v.append(head+lean*Vector3(cos(TAU*k/6.)*wide,.012,sin(TAU*k/6.)*wide));n.append(Vector3.UP);c.append(Color(1,1,1,1))
+		for k in 6:ix.append_array([q,q+1+(k+1)%6,q+1+k])
+	var arrays:=[];arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX]=v;arrays[Mesh.ARRAY_NORMAL]=n;arrays[Mesh.ARRAY_COLOR]=c;arrays[Mesh.ARRAY_INDEX]=ix
+	var result:=ArrayMesh.new();result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	return result
+
+## Turf reaches down onto the upper beach in tongues. The land shader draws the same field.
+static func beach_turf(world:Vector2,sea:float)->float:
+	var field:=sin(world.x*.083+1.9*sin(world.y*.051))*sin(world.y*.097+1.7*sin(world.x*.043))
+	return smoothstep(-.10,.26,field*.55+(.27-sea)*5.)
+
+static func paint(reach:float,hand_over:=0.)->ShaderMaterial:
 	if not paints.has(reach):
 		var m:=ShaderMaterial.new()
 		m.shader=PAINT
 		m.set_shader_parameter("reach",reach)
+		m.set_shader_parameter("hand_over",hand_over)
 		paints[reach]=m
 	return paints[reach]
 
@@ -107,7 +150,7 @@ func _process(_delta:float)->void:
 		hide();return
 	var eye:=view.to_local(camera.global_position)
 	var above:=eye.y-float(view.display_height(clampf(eye.x,-112.,112.),clampf(eye.z,-97.,97.)))
-	if above>MAX_HEIGHT:
+	if above>SWARD_HEIGHT:
 		if visible:hide()
 		return
 	show()
@@ -115,11 +158,28 @@ func _process(_delta:float)->void:
 		cover_id=cover.get_instance_id()
 		reset()
 		cover.clearance_changed.connect(reset)
+	var ahead:=view.to_local(camera.global_position-camera.global_basis.z)-eye
+	var far:=minf(above/maxf(.05,-ahead.y),42.+above*.9)
+	var look:=Vector2(eye.x,eye.z)+Vector2(ahead.x,ahead.z)*far
+	var focus:=Vector2i((look/SWARD_CELL).floor())
+	if focus!=sward_centre:
+		sward_centre=focus
+		plan_sward()
+	var close:=above<=MAX_HEIGHT
+	if close!=close_up:
+		close_up=close
+		for key:Vector2i in cells:
+			for node:Node3D in cells[key]:node.visible=close
+	var until:=Time.get_ticks_usec()+2200
+	while not sward_waiting.is_empty():
+		grow_sward(sward_waiting.pop_front(),cover)
+		if Time.get_ticks_usec()>until:break
+	if not close:return
 	var at:=Vector2i((Vector2(eye.x,eye.z)/CELL).floor())
 	if at!=centre:
 		centre=at
 		plan()
-	var until:=Time.get_ticks_usec()+2600
+	until=Time.get_ticks_usec()+2600
 	while not waiting.is_empty():
 		grow(waiting.pop_front(),cover)
 		if Time.get_ticks_usec()>until:break
@@ -129,6 +189,10 @@ func reset()->void:
 		for node:Node in cells[key]:node.queue_free()
 	cells.clear()
 	centre=Vector2i(9999,9999)
+	for key:Vector2i in sward:
+		for node:Node in sward[key]:node.queue_free()
+	sward.clear()
+	sward_centre=Vector2i(9999,9999)
 
 func plan()->void:
 	var far:=ceili((float(THIN[1])+CELL)/CELL)
@@ -145,6 +209,69 @@ func plan()->void:
 			waiting.append(key)
 	waiting.sort_custom(func(a:Vector2i,b:Vector2i)->bool:return (a-centre).length_squared()<(b-centre).length_squared())
 
+func plan_sward()->void:
+	var far:=ceili(SWARD_REACH/SWARD_CELL)
+	for key:Vector2i in sward.keys():
+		if (key-sward_centre).length()>far+1.5:
+			for node:Node in sward[key]:node.queue_free()
+			sward.erase(key)
+	sward_waiting.clear()
+	for z in range(-far,far+1):
+		for x in range(-far,far+1):
+			var key:=sward_centre+Vector2i(x,z)
+			if Vector2(x,z).length()>far or sward.has(key):continue
+			if absf((key.x+.5)*SWARD_CELL)>112. or absf((key.y+.5)*SWARD_CELL)>97.:continue
+			sward_waiting.append(key)
+	sward_waiting.sort_custom(func(a:Vector2i,b:Vector2i)->bool:return (a-sward_centre).length_squared()<(b-sward_centre).length_squared())
+
+func grow_sward(key:Vector2i,cover:Node)->void:
+	sward[key]=[]
+	var kind:=habit(cover.biome)
+	if kind[0]<=0.:return
+	var origin:=Vector2(key)*SWARD_CELL
+	var r:=RandomNumberGenerator.new();r.seed=hash([key,cover.tile_origin,"sward"])
+	var tufts:=PackedFloat32Array();var blooms:=PackedFloat32Array()
+	var tone:Color=kind[2]
+	for i in int(SWARD_CELL*SWARD_CELL*SWARD*float(kind[0])):
+		var local:=Vector2(r.randf(),r.randf())*SWARD_CELL
+		var roll:=r.randf();var big:=r.randf();var turn:=r.randf()*TAU;var warm:=.80+.34*r.randf()
+		var p:=origin+local
+		if absf(p.x)>112.4 or absf(p.y)>97.4:continue
+		var world:Vector2=cover.tile_origin+p
+		var drift:=.5+.5*sin(world.x*.31+1.7*sin(world.y*.19))*sin(world.y*.27+1.3*sin(world.x*.13))
+		var patch:=.5+.5*sin(world.x*.093+2.1*sin(world.y*.061))*sin(world.y*.113+1.8*sin(world.x*.047))
+		# Rank grass stands in islands; the ground between is grazed short.
+		if roll>.10+.90*smoothstep(.24,.72,patch*.62+drift*.38):continue
+		var open:float=cover.grass_left(p)
+		if open<=0. or r.randf()>open:continue
+		var h:=Terrain.visual_rendered_height(cover.heights,cover.visual_heights,p.x,p.y)
+		if h<.72:continue
+		if cover.by_sea and h<6. and r.randf()>beach_turf(world,cover.sea_share(world)):continue
+		if cover.woods:
+			var shade:=Scatter.canopy(world.x,world.y,cover.forest_seed)
+			if r.randf()<.78*smoothstep(.36,.62,shade):continue
+		var size:=(.70+.62*big)*(.74+.55*patch)
+		var cs:=cos(turn)*size;var sn:=sin(turn)*size
+		if big<.16*smoothstep(.45,.8,drift)*(1.4-float(kind[1])):
+			# One hue holds a patch, with a few strangers in it.
+			var hue:Color=BLOOMS[posmod(int(floor(world.x/19.+sin(world.y*.07)*1.4))*7+int(floor(world.y/17.))*3+(1 if r.randf()<.18 else 0),BLOOMS.size())]
+			blooms.append_array([cs,0.,sn,local.x,0.,size*1.1,0.,h-.01,-sn,0.,cs,local.y,hue.r,hue.g,hue.b,1.])
+			continue
+		var dry:=smoothstep(.55,.95,drift)*.30
+		tufts.append_array([cs,0.,sn,local.x,0.,size*(.80+.45*patch),0.,h-.015,-sn,0.,cs,local.y,tone.r*warm*(1.+dry),tone.g*warm,tone.b*warm*(1.-dry),1.])
+	for entry:Array in [["sward",tufts],["bloom",blooms]]:
+		var data:PackedFloat32Array=entry[1]
+		if data.is_empty():continue
+		var many:=MultiMesh.new()
+		many.transform_format=MultiMesh.TRANSFORM_3D;many.use_colors=true
+		many.mesh=mesh(entry[0]);many.instance_count=data.size()/16;many.buffer=data
+		var node:=MultiMeshInstance3D.new()
+		node.multimesh=many;node.material_override=paint(150.,15.) if entry[0]=="sward" else paint(140.)
+		node.position=Vector3(origin.x,0,origin.y)
+		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(node)
+		sward[key].append(node)
+
 func grow(key:Vector2i,cover:Node)->void:
 	cells[key]=[]
 	var kind:=habit(cover.biome)
@@ -158,7 +285,8 @@ func grow(key:Vector2i,cover:Node)->void:
 			var p:=origin+Vector2(x,z)*step
 			var h:=Terrain.visual_rendered_height(cover.heights,cover.visual_heights,p.x,p.y)
 			var open:=0.
-			var left:float=cover.grass_left(p) if h>.9 else 0.
+			var left:float=cover.grass_left(p) if h>.72 else 0.
+			if left>0. and h<6. and cover.by_sea:left*=beach_turf(cover.tile_origin+p,cover.sea_share(cover.tile_origin+p))
 			if left>0.:
 				var world:Vector2=cover.tile_origin+p
 				var shade:=Scatter.canopy(world.x,world.y,cover.forest_seed) if cover.woods else 0.

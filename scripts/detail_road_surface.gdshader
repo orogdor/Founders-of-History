@@ -91,6 +91,7 @@ void fragment() {
 	vec2 mask_uv = vec2(0.0);
 	float paving_alpha = 1.0;
 	float clumps = weather_patch(world * 1.53) - 0.5;
+	float street = 0.0;
 	if (joined_paving || cut_below_paving) {
 		mask_uv = (world - paving_rect.xy) / paving_rect.zw;
 		float in_bounds = step(0.0, min(mask_uv.x, mask_uv.y)) * step(max(mask_uv.x, mask_uv.y), 1.0);
@@ -108,9 +109,11 @@ void fragment() {
 		} else if (laid && cut_below_paving) {
 			city_coverage = smoothstep(0.86, 1.0, city_coverage);
 		}
-		// Worn paving dissolves into soil at its outer edge only. The same
-		// world-space breakup cuts the underlying trail at the junction.
-		city_coverage += (1.0 - stony) * 1.64 * clumps * city_coverage * (1.0 - city_coverage);
+		// The mask rises from the verge to the middle of the street. Turf bites into
+		// its edge in clumps; the same breakup cuts the trail below at the junction.
+		street = city_coverage;
+		float bitten = city_coverage + clumps * 0.34 + (weather_patch(world * 4.3 + 8.1) - 0.5) * 0.22;
+		city_coverage = mix(smoothstep(0.50, 0.68, bitten) * smoothstep(0.06, 0.22, street), city_coverage, stony);
 		paving_alpha = joined_paving ? city_coverage : 1.0 - city_coverage;
 		if (paving_alpha < 0.015) {
 			discard;
@@ -133,19 +136,16 @@ void fragment() {
 	// The edge occupies a separate band on both sides. The junction discs
 	// fill crossings without drawing a circular border across the road.
 	float across = abs(UV2.x);
+	// On joined streets wheel marks follow the curve of the verge.
+	if (joined_paving) { across = clamp(1.0 - (street - 0.56) / 0.40, 0.0, 1.0); }
 	float sweep = sin(dot(world, vec2(0.67, 0.93))) * sin(dot(world, vec2(-0.31, 0.61)));
 	float chips = sin(dot(world, vec2(3.12, -2.38))) * sin(dot(world, vec2(1.36, 4.23)));
 	float edge = across + (sweep * 0.070 + chips * 0.035 + clumps * 0.15) * shoulder_roughness;
 	float bank = smoothstep(0.58, 0.72, edge) * UV2.y;
 	float crest = bank * (1.0 - smoothstep(0.82, 1.0, edge));
 	if (joined_paving) {
-		// Read the actual edge of the complete paved footprint. Overlapping
-		// streets share an interior, so their shoulders cannot cross it.
-		vec2 step_uv = vec2(0.32 + sweep * 0.035) / paving_rect.zw;
-		float interior = min(
-			min(texture(paving_mask, mask_uv + vec2(step_uv.x, 0.0)).a, texture(paving_mask, mask_uv - vec2(step_uv.x, 0.0)).a),
-			min(texture(paving_mask, mask_uv + vec2(0.0, step_uv.y)).a, texture(paving_mask, mask_uv - vec2(0.0, step_uv.y)).a));
-		bank = 0.78 * (1.0 - smoothstep(0.1, 0.98, interior));
+		// Overlapping streets share an interior, so their shoulders cannot cross it.
+		bank = 0.78 * (1.0 - smoothstep(0.54, 0.80, street + clumps * 0.12));
 		crest = bank * paving_alpha * 0.5;
 	}
 
@@ -174,6 +174,14 @@ void fragment() {
 		} else {
 			body = layer_loose(body_layer, world, world_dx, world_dy, weather_patch(world * 0.21 + 3.7));
 			body.colour *= 1.12;
+			// Feet and rain press earth into loose stones: broad brown stretches, most
+			// along the verge, with the stones washed clean in between.
+			if (joined_paving && body_layer > 2.5) {
+				float muddy = smoothstep(0.26, 0.60, weather_patch(world * 0.23 + 31.0) * 0.72 + bank * 0.42 + clumps * 0.25);
+				GroundSample earth = layer_loose(2.0, world + 5.1, world_dx, world_dy, weather_patch(world * 0.19 + 2.0));
+				float over = clamp(muddy * 0.92 + (earth.height - body.height) * 0.35 * muddy, 0.0, 0.94);
+				body = GroundSample(mix(body.colour * vec3(0.92, 0.86, 0.76), earth.colour * vec3(1.02, 0.96, 0.88), over), mix(body.height, earth.height, over), mix(body.lean, earth.lean, over), mix(body.rough, earth.rough, over), mix(body.shade, earth.shade, over));
+			}
 		}
 		body.colour *= 0.86 + 0.28 * weather_patch(world * 0.31 + 11.0);
 		float seat = body.height;
@@ -239,7 +247,7 @@ void fragment() {
 	float lane = smoothstep(.10,.87,COLOR.a);
 	float rubbed = (1.0 - smoothstep(.24,.74,across+sweep*.035)) * traffic_wear.x * lane;
 	float rut = (1.0-smoothstep(.058,.185,abs(across-.49+sweep*.025))) * traffic_wear.y * lane;
-	ALBEDO *= 1.0 + rubbed*.14 - rut*(.17+.035*chips);
+	ALBEDO *= 1.0 + rubbed*.14 - rut*(joined_paving ? .11 : .17+.035*chips);
 	height -= rubbed*.009 + rut*.014;
 	if (dirt_track) {
 		float sprigs = smoothstep(-.30,.62,sweep+chips*.20+clumps*.86);

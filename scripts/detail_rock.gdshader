@@ -54,7 +54,7 @@ void fragment() {
 		float value = dot(fine.rgb, vec3(0.3, 0.55, 0.15)) / 0.139;
 		ALBEDO *= mix(1.0, clamp(value, 0.5, 1.6), close * 0.7);
 	}
-	ALBEDO *= vec3(0.70, 0.71, 0.72);
+	ALBEDO *= vec3(1.02, 0.99, 0.93);
 	NORMAL = painted_relief(VERTEX, NORMAL, mix(rock.a, moss_height, moss_cover * 0.25), 0.043);
 	SPECULAR = 0.18;
 }

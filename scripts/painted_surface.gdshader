@@ -19,6 +19,8 @@ uniform float depth_m = 0.0;
 uniform bool roof_pigment = false;
 uniform int detail_grain = 0;
 uniform bool weathered_plaster = false;
+// How far bare boards and posts have gone grey.
+uniform float bleached_wood = 0.0;
 
 varying vec3 object_position;
 varying vec3 object_normal;
@@ -94,6 +96,9 @@ void fragment() {
 	ALBEDO = painted.rgb * tint.rgb;
 	if (use_vertex_tint) {
 		ALBEDO *= mix(COLOR.rgb, vec3(0.90, 0.83, 0.77), roof_distance * 0.62);
+	}
+	if (bleached_wood > 0.0) {
+		ALBEDO = mix(ALBEDO, vec3(dot(ALBEDO, vec3(0.30, 0.58, 0.12))) * vec3(1.10, 1.02, 0.88), bleached_wood);
 	}
 	vec2 detail_coord = UV*texture_scale.xy;
 	if (triplanar) {

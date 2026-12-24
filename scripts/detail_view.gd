@@ -382,6 +382,7 @@ func refine_active_ground_cover(delta: float) -> void:
 		close_cover.set_public_paths(ground_cover.public_paths)
 		close_cover.local_trail_index=ground_cover.local_trail_index
 		close_cover.trail_layout_stamp=ground_cover.trail_layout_stamp
+		close_cover.set_worn_shapes(ground_cover.worn_shapes,ground_cover.known_plots)
 		close_cover.set_areas(ground_cover.blockers)
 		return
 	if close_cover.current<close_cover.jobs.size():return
@@ -389,6 +390,7 @@ func refine_active_ground_cover(delta: float) -> void:
 	close_cover.set_public_paths(ground_cover.public_paths)
 	close_cover.local_trail_index=ground_cover.local_trail_index
 	close_cover.trail_layout_stamp=ground_cover.trail_layout_stamp
+	close_cover.set_worn_shapes(ground_cover.worn_shapes,ground_cover.known_plots)
 	close_cover.set_areas(ground_cover.blockers)
 	ground_cover.hide()
 	ground_cover.queue_free()
@@ -698,6 +700,20 @@ func conform_designed_yard(model: Node3D) -> void:
 			arrays[Mesh.ARRAY_VERTEX]=vertices;adjusted.add_surface_from_arrays(original.surface_get_primitive_type(surface),arrays);adjusted.surface_set_material(surface,original.surface_get_material(surface))
 		candidate.mesh=adjusted
 
+static var deposit_paints:Dictionary={}
+static func paint_deposit(deposit:Node3D,kind:String)->void:
+	if not deposit_paints.has(kind):
+		var paint:=ShaderMaterial.new();paint.shader=preload("res://scripts/deposit_paint.gdshader")
+		preload("res://scripts/ground_layers.gd").bind(paint)
+		paint.set_shader_parameter("grain_map",preload("res://assets/painted/campaign/stone.webp"))
+		paint.set_shader_parameter("earthy",kind=="clay")
+		deposit_paints[kind]=paint
+	if kind in ["gems","oil"]:return
+	for part:MeshInstance3D in deposit.find_children("*","MeshInstance3D",true,false):
+		part.material_override=deposit_paints[kind]
+	# A clay bank is a digging, not a cushion: wider, flatter and without a rim.
+	if kind=="clay":deposit.scale=Vector3(1.7,.62,1.7)
+
 func add_nature(biome: String) -> void:
 	var rocks: Array[Transform3D] = []
 	for resource in resources:
@@ -713,6 +729,7 @@ func add_nature(biome: String) -> void:
 			if ResourceLoader.exists(file):
 				var deposit: Node3D=load(file).instantiate()
 				apply_vertex_colors(deposit)
+				paint_deposit(deposit,resource.kind)
 				deposit.position=Vector3(resource.x,display_height(resource.x,resource.z),resource.z)
 				add_child(deposit);deposit_models[resource.id]=deposit
 				continue
@@ -880,6 +897,34 @@ func placed_design(model: Node3D,saved_plan: Dictionary) -> Dictionary:
 	var id:=str(model.get_meta("designer_id",""))
 	if id.is_empty():return {}
 	return saved_plan if saved_plan.get("id","")==id else Period.get_plan(id)
+
+## Floors keep their ground bare, a fenced yard keeps a thin sward between its paths.
+func note_worn_ground(model:Node3D,design:Dictionary,shapes:Array)->bool:
+	if design.is_empty() or model.get_child_count()==0 or not model.get_child(0) is Node3D:return false
+	var origin:=HousePlanModel.PlanCollision.origin(design)
+	var placement:Transform3D=model.transform*(model.get_child(0) as Node3D).transform
+	var found:=false
+	var outlines:=[]
+	for floor_ in HousePlanModel.Plan.plan_geometry(design).floors:outlines.append([floor_,0.,.38])
+	if design.get("yard") is Array:
+		var yard:=PackedVector2Array()
+		for vertex in design.yard:yard.append(HousePlanModel.Plan.point(vertex))
+		outlines.append([yard,.20,0.])
+	for entry:Array in outlines:
+		var shape:=PackedVector2Array()
+		for vertex:Vector2 in entry[0]:
+			var offset:Vector2=(vertex-origin)/HousePlanModel.Plan.PX_PER_M
+			var at:=placement*Vector3(offset.x,0,offset.y)
+			shape.append(Vector2(at.x,at.z))
+		if shape.size()<3:continue
+		if entry[2]>0.:
+			var grown:=Geometry2D.offset_polygon(shape,entry[2])
+			if not grown.is_empty():shape=grown[0]
+		var box:=Rect2(shape[0],Vector2.ZERO)
+		for p in shape:box=box.expand(p)
+		shapes.append({"box":box,"shape":shape,"left":entry[1]})
+		found=true
+	return found
 
 func add_period_building_ground(model: Node3D, design: Dictionary) -> void:
 	var id:=str(model.get_meta("designer_id",""))
@@ -1114,6 +1159,8 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 	add_child(building_root)
 	var trades:=household_trades(city,owner_node) if age>0 else {}
 	var cover_areas: Array=[]
+	var worn_shapes:=[]
+	var worn_plots:={}
 	var shade:=SurfaceTool.new()
 	shade.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var fort_models:Dictionary={}
@@ -1155,6 +1202,7 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 					if is_instance_valid(finished.frame):finished.frame.free()
 					shell.remove_meta("raising_job")
 			add_period_building_ground(hall_model,hall_design)
+			if note_worn_ground(hall_model,hall_design,worn_shapes):worn_plots[Vector2(b.x,b.z)]=true
 			register_stair_surfaces(hall_model)
 			shade_count+=ContactShades.add_building(shade,self,hall_model,b,hall_design)
 		if b.get("virtual",false) or float(b.get("hp",0))<=0 or b.type=="hall":continue
@@ -1198,6 +1246,7 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 		var design:=placed_design(model,plan) if b.type not in ["field","bridge","dock"] else {}
 		if not b.has("baseY"):Foundation.fit(model,design,display_height,foundation_sites)
 		add_period_building_ground(model,design)
+		if b.type not in Fortifications.WALLS and note_worn_ground(model,design,worn_shapes):worn_plots[Vector2(b.x,b.z)]=true
 		shade_count+=ContactShades.add_building(shade,self,model,b,design)
 		model.set_meta("building_index",building_index)
 		var ready: bool=b.get("ready",false)
@@ -1236,7 +1285,9 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 	ramparts.rebuild(city.economy.buildings,fort_models,age,display_height)
 	patrol_revision=-1
 	if shade_count>0:ContactShades.install(building_root,shade)
-	if ground_cover!=null:ground_cover.set_areas(cover_areas)
+	if ground_cover!=null:
+		ground_cover.set_worn_shapes(worn_shapes,worn_plots)
+		ground_cover.set_areas(cover_areas)
 	if had_period_buildings or not period_building_ground.is_empty():
 		for resource in resources:
 			if resource.kind=="berry" and berry_models.has(resource.id):

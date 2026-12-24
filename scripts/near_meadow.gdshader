@@ -6,6 +6,8 @@ global uniform float founders_rain;
 global uniform float founders_snow;
 // Grass around the camera. COLOR.a is the way up a blade, the rest its tint.
 uniform float reach = 42.0;
+// Broad tufts stand back where the fine blades of the near field take over.
+uniform float hand_over = 0.0;
 varying float tip;
 varying float sheen;
 varying vec3 tint;
@@ -16,6 +18,7 @@ void vertex() {
 	// Tufts sink into the painted turf before the edge of the field.
 	float roll = fract(sin(dot(root.xz, vec2(12.9898, 78.233))) * 43758.5453);
 	float stand = 1.0 - smoothstep(reach * (0.52 + 0.30 * roll), reach * (0.70 + 0.30 * roll), metres);
+	stand *= mix(1.0, smoothstep(hand_over * (0.45 + 0.4 * roll), hand_over * (0.8 + 0.4 * roll), metres), step(0.01, hand_over));
 	tip = COLOR.a;
 	vec2 spot = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
 	float wave = gust_wave(spot);

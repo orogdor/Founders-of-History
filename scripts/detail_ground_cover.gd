@@ -50,6 +50,19 @@ var woods:=false
 var arid:=false
 var cold:=false
 var dry:=false
+var by_sea:=false
+var sea_cells:=PackedFloat32Array()
+
+## How much open sea lies around a point: the filtered shore mask of the land shader.
+func sea_share(world:Vector2)->float:
+	if sea_cells.is_empty():return 0.
+	var at:=world/Vector2(225.,195.)
+	var cell:=Vector2i(at.floor())-coast_tile+Vector2i.ONE*2
+	var f:=at-at.floor()
+	# Tile centres carry the mask, and world points count from the centre of a tile.
+	if cell.x<0 or cell.y<0 or cell.x>3 or cell.y>3:return 0.
+	var k:=cell.y*5+cell.x
+	return lerpf(lerpf(sea_cells[k],sea_cells[k+1],f.x),lerpf(sea_cells[k+5],sea_cells[k+6],f.x),f.y)
 
 static func hash_value(a: float,b: float,c: float) -> float:
 	var value:=sin(a*127.1+b*311.7+c*74.7)*43758.5453
@@ -121,7 +134,12 @@ func setup(c: int,r: int,visual_biome: String,tile_heights: Array,water: Array,s
 		if resource.kind=="tree" and not resource.get("removed",false) and float(resource.get("amount",0))>0:
 			standing_trees.append(Vector2(float(resource.x),float(resource.z)))
 	woods=biome in ["forest","taiga","jungle"];arid=biome in ["desert","mesa"];cold=biome in ["tundra","snow","snow_mountain"];dry=arid or cold or biome=="steppe"
-	coast_tile=Vector2i(c,r)
+	coast_tile=Vector2i(c,r);by_sea=near_sea or not outlets.is_empty()
+	if by_sea and Coast.water_cells!=null:
+		var shore:Image=Coast.water_cells.get_image()
+		for z in range(r-2,r+3):
+			for x in range(c-2,c+3):
+				sea_cells.append(shore.get_pixel(clampi(x,0,shore.get_width()-1),clampi(z,0,shore.get_height()-1)).r)
 	if near_sea or not outlets.is_empty():
 		var reedbed_cells:=0
 		var mudflat_cells:=0
@@ -428,8 +446,9 @@ func grass_left(point:Vector2)->float:
 	for pond:Dictionary in wetland_footprints:
 		var relative:Vector2=((point-pond.position)/Vector2(4.5,3.9)).rotated(float(pond.yaw))
 		if (relative/(pond.size+Vector2.ONE*padding/4.2)).length_squared()<0.8:return 0.
-	if on_road(point,padding) or on_plot(point,padding):return 0.
-	var left:=1.
+	if on_road(point,padding):return 0.
+	var left:=grass_on_plot(point,padding)
+	if left<=0.:return 0.
 	for segment:Array in local_trail_index.get(Vector2i((point/TRAIL_BUCKET).floor()),[]):
 		var line:Vector2=segment[1]-segment[0]
 		var t:=clampf((point-segment[0]).dot(line)/maxf(.0001,line.length_squared()),0.,1.)
@@ -438,6 +457,27 @@ func grass_left(point:Vector2)->float:
 		var rank:=int(segment[3]) if segment.size()>3 else 4
 		if rank>=3:return 0.
 		left=minf(left,lerpf(.26 if rank==2 else .55,1.,smoothstep(.30,.95,near)))
+	return left
+
+## Ground that is really built on or trodden, for the grass alone. Plots reserve far more
+## room than a house covers; the rest of a plot is lawn like the land around it.
+## Each entry: {"box":Rect2,"shape":PackedVector2Array,"left":share of grass}.
+var worn_shapes:Array=[]
+var known_plots:Dictionary={}
+func set_worn_shapes(shapes:Array,plots:Dictionary)->void:
+	worn_shapes=shapes;known_plots=plots
+
+func grass_on_plot(point:Vector2,padding:float)->float:
+	var left:=1.
+	for rect in blockers:
+		if known_plots.has(Vector2(rect.x,rect.z)):continue
+		var relative:=point-Vector2(rect.x,rect.z)
+		if rect.has("yaw"):relative=relative.rotated(float(rect.yaw))
+		if absf(relative.x)<float(rect.rx)+padding and absf(relative.y)<float(rect.rz)+padding:return 0.
+	for worn:Dictionary in worn_shapes:
+		if worn.left<left and worn.box.has_point(point) and Geometry2D.is_point_in_polygon(point,worn.shape):
+			left=worn.left
+			if left<=0.:return 0.
 	return left
 
 func on_plot(point:Vector2,padding:float)->bool:

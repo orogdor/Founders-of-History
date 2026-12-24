@@ -119,6 +119,7 @@ static func relief_material(source: BaseMaterial3D) -> ShaderMaterial:
 		material.set_shader_parameter("detail_grain", 1)
 	elif family in ["adobe", "rammed", EARTH, PLASTER, "period_dampClay", "designer_land-earth", "designer_proc-mudbrick"] or source.get_meta("painted_plaster", false):
 		material.set_shader_parameter("detail_grain", 2)
+	if family == WOOD: material.set_shader_parameter("bleached_wood", 0.44)
 	material.set_shader_parameter("tint", source.albedo_color)
 	material.set_shader_parameter("albedo_map", source.albedo_texture)
 	material.set_shader_parameter("height_map", source.heightmap_texture)
