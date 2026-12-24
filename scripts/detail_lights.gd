@@ -33,6 +33,8 @@ var window_material: StandardMaterial3D
 # Reuse a short camera-local pool instead of adding a renderer light for each
 # house. Only the closest hearth may cast a shadow in the walk-through.
 const MAX_INTERIOR_LIGHTS:=4
+## Real lamps in one town. Every other fixture still draws its flame and its pool on the ground.
+const MAX_LAMPS:=12
 const INTERIOR_LIGHT_DISTANCE:=26.0
 var interior_sources:Array[Dictionary]=[]
 var interior_pool:Array[OmniLight3D]=[]
@@ -453,7 +455,7 @@ func rebuild(buildings: Array,age: int) -> void:
 		var pool:=MeshInstance3D.new()
 		var lamp_origin:=root.transform*Vector3(pos.x,0,0)
 		var important: bool=site.kind in ["hall","gatehouse","woodgate","market","theater","tavern","inn"]
-		pool.mesh=ground_pool(Vector2(lamp_origin.x,lamp_origin.z),4.4 if important else 3.2,root.transform.affine_inverse())
+		pool.mesh=ground_pool(Vector2(lamp_origin.x,lamp_origin.z),6.4 if important else 4.8,root.transform.affine_inverse())
 		pool.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var pool_material:=StandardMaterial3D.new()
 		pool_material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -476,15 +478,15 @@ func rebuild(buildings: Array,age: int) -> void:
 		var venue_key:=Vector2(float(site.doorX),float(site.doorZ))
 		# A pair of lanterns shares one actual light; reserve the other
 		# real lights for another public venue and the rest of the city.
-		if important and lights.size()<6 and (not at_venue or not lit_venues.has(venue_key)):
+		if (important or i<MAX_LAMPS-2) and lights.size()<MAX_LAMPS and (not at_venue or not lit_venues.has(venue_key)):
 			if at_venue:lit_venues[venue_key]=true
 			light=OmniLight3D.new()
 			light.position=pos
 			light.light_color=lamp_tint
-			light.omni_range=9.6 if kind=="stone_torch" else 14.5 if kind in ["electric","gas"] else 11.6
-			light.omni_attenuation=1.80
+			light.omni_range=12.0 if kind=="stone_torch" else 17.0 if kind in ["electric","gas"] else 14.5
+			light.omni_attenuation=1.45
 			light.shadow_enabled=false
 			root.add_child(light)
 			lights.append(light)
-		fixtures.append({"building":site.building,"flame":flame,"pool":pool,"light":light,"phase":i,"strength":0.43 if important else 0.25,
-			"fire":kind not in ["electric","gas"], "key_energy":1.27 if kind=="stone_torch" else 1.22})
+		fixtures.append({"building":site.building,"flame":flame,"pool":pool,"light":light,"phase":i,"strength":0.62 if important else 0.46,
+			"fire":kind not in ["electric","gas"], "key_energy":2.3 if important else 1.7})

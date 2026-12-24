@@ -141,22 +141,17 @@ static func coast_height(heights: PackedFloat32Array,x: float,z: float,seed: int
 	var h:=shore_height(heights,x,z,seed,mask)
 	return h if mouths==null else mouths.shape(x,z,h)
 
-## Folds in low ground may not sink below the sea far from any shore: the ocean surface
-## would show through as angular puddles.
-static func dry(h: float,original: float) -> float:
-	return maxf(h,lerpf(h,.80,smoothstep(1.1,1.9,original)))
-
 static func shore_height(heights: PackedFloat32Array,x: float,z: float,seed: int,mask: PackedByteArray) -> float:
 	var c:=clampi(floori((x-Grid.ORIGIN_X)/50.0),0,Grid.COLS-1);var r:=clampi(floori((z-Grid.ORIGIN_Z)/50.0),0,Grid.ROWS-1)
 	var original:=height_at(heights,x,z)
 	if not mask[r*Grid.COLS+c] and original<16.0:
 		# The fast interior path shares the same broad hills as the detail
 		# surface. Near 16 the two paths blend instead of making a shelf.
-		var interior:=dry(original+Visual.lowland_folds(x,z,original,seed),original)
+		var interior:=original+Visual.lowland_folds(x,z,original,seed)
 		if original<=13.0:return interior
 		return lerpf(interior,Visual.base(heights,x,z,seed),smoothstep(13.0,16.0,original))
 	var h:=Visual.base(heights,x,z,seed)
-	if h<34.0:return dry(h,original)
+	if h<34.0:return h
 	var radius:=50.0/SUBDIVISIONS*0.55
 	var average:=(Visual.base(heights,x+radius,z,seed)+Visual.base(heights,x-radius,z,seed)+Visual.base(heights,x,z+radius,seed)+Visual.base(heights,x,z-radius,seed))*0.25
 	return lerpf(h,average,minf(1.0,(h-34.0)/20.0)*0.55)

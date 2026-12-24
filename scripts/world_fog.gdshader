@@ -5,6 +5,7 @@ render_mode unshaded, blend_mix, depth_draw_never, depth_test_disabled, cull_dis
 uniform sampler2D seen_linear : filter_linear, repeat_disable;
 uniform sampler2D symbols : filter_nearest, repeat_disable;
 uniform vec4 paper : source_color = vec4(0.80,0.72,0.57,1.0);
+uniform vec4 lit : source_color = vec4(1.0);
 uniform float block = 5.0;
 varying vec2 map_pos;
 float fog_hash(vec2 p) { vec3 v=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));v+=dot(v,v.yzx+33.33);return fract((v.x+v.y)*v.z); }
@@ -66,6 +67,6 @@ void fragment() {
  // The wash darkens towards the torn edge and then clears.
  float edge=smoothstep(.10,.34,seen);
  sheet=mix(sheet,sheet*vec3(.62,.50,.36),smoothstep(.0,.26,seen)*.85);
- ALBEDO=sheet;
+ ALBEDO=sheet*lit.rgb;
  ALPHA=1.0-edge;
 }

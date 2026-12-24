@@ -250,7 +250,24 @@ func apply_uniforms() -> void:
 		spots[i]=Vector4(at.x,at.y,float(place.scale),1.0)
 	ground.set_shader_parameter("town_places",spots)
 	ground.set_shader_parameter("town_lights",maxf(0.0,darkness))
+	light_windows()
 	if plans!=null:ground.set_shader_parameter("town_plans",plans)
+
+## After dark a town lights its own streets and the edge of the wood around it.
+func light_windows() -> void:
+	var power:=smoothstep(.25,.85,darkness)
+	for place:Dictionary in places.values():
+		var lamp:Variant=place.get("lamp")
+		if power<=0.0 or not is_instance_valid(place.icon) or place.kind=="district" and place.buildings.size()<4:
+			if is_instance_valid(lamp):lamp.visible=false
+			continue
+		if not is_instance_valid(lamp):
+			lamp=OmniLight3D.new();lamp.name="TownLight";lamp.light_color=Color("ffa04c");lamp.light_specular=.1
+			lamp.shadow_enabled=false;lamp.omni_attenuation=.9;place.icon.add_child(lamp);place.lamp=lamp
+			lamp.distance_fade_enabled=true;lamp.distance_fade_begin=150.0;lamp.distance_fade_length=40.0
+		var wide:=clampf(float(place.core)*float(place.scale),.35,2.4)
+		lamp.position=Vector3(place.posed_shift.x*.04,wide*.62,place.posed_shift.y*.04)
+		lamp.omni_range=wide*1.9;lamp.light_energy=power*2.6;lamp.visible=true
 
 ## Trees under the enlarged plan leave the map only while the plan covers them.
 ## Returns 0 for a tree that always stands, otherwise 1 + the first zoom band that hides it.

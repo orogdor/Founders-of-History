@@ -2,13 +2,14 @@ extends RefCounted
 ## Low sun, cool sky bounce and a softer upper exposure. Only the existing
 ## sun and fill lights are used. Functions are deterministic for the camera
 ## and inexpensive enough to be sampled by the live day/night cycle.
-const MOON:=Color("a3b8ea")
-const SUN:=Color("ffebd2")
-const LOW_SUN:=Color("ffa25e")
-## Kuldse tunni soe valgus maapinnal ja varjudes (madal päike, enne loojangut).
-const GOLDEN_BOUNCE:=Color("d9b48e")
-const NIGHT_BOUNCE:=Color("a2b3cc")
-const DAY_BOUNCE:=Color("bbcdd9")
+const MOON:=Color("9ab6fa")
+const SUN:=Color("fff0da")
+const LOW_SUN:=Color("ff9c58")
+## Shade is lit by the sky, not by the sun: blue at noon, violet while the low sun is
+## orange, deep blue at night. The warm key against it is what makes the light glow.
+const GOLDEN_BOUNCE:=Color("b3b2d8")
+const NIGHT_BOUNCE:=Color("7391dc")
+const DAY_BOUNCE:=Color("b6cce4")
 
 # Preserve the simulation's 1440-second day and the existing solar/look
 # curves. A smooth monotone phase warp moves their visual sunrise (6) to
@@ -32,9 +33,9 @@ static func twilight(elevation:float)->float:
 
 static func key_energy(elevation:float,daylight:float,cloud:float)->float:
 	# madal päike on nõrgem, aga kuldsel tunnil mitte nii tuhm, et pilt hallistuks
-	var low_angle:=lerpf(.82,1.,smoothstep(.02,.66,elevation))+.22*golden(elevation)*(1.-cloud)
+	var low_angle:=lerpf(.82,1.,smoothstep(.02,.66,elevation))+.46*golden(elevation)*(1.-cloud)
 	var moon:=1.-smoothstep(-.21,.18,elevation)
-	return (.766-.136*cloud)*pow(daylight,1.18)*low_angle+.275*moon
+	return (1.06-.26*cloud)*pow(daylight,1.18)*low_angle+.42*moon*(1.-.35*cloud)
 
 ## Kuldne tund: päike 0..~20° kõrgusel (enne loojangut / pärast tõusu).
 static func golden(elevation:float)->float:
@@ -53,17 +54,30 @@ static func direction(angle:float,elevation:float)->Vector3:
 
 static func ambient_energy(daylight:float,cloud:float,mode:String)->float:
 	var gain:=.74 if mode=="low" else 1.27 if mode=="bright" else 1.
-	return (.262+(.083+cloud*.040)*daylight)*gain
+	return (.36+(.06+cloud*.070)*daylight)*gain
 
 static func ambient_color(daylight:float,elevation:=1.0)->Color:
-	return NIGHT_BOUNCE.lerp(DAY_BOUNCE,daylight).lerp(GOLDEN_BOUNCE,golden(elevation)*.32)
+	return NIGHT_BOUNCE.lerp(DAY_BOUNCE,daylight).lerp(GOLDEN_BOUNCE,golden(elevation)*.80)
 
 static func fill_energy(daylight:float,cloud:float)->float:
 	return (.069+.024*cloud)*lerpf(.80,1.0,daylight)
 
 static func exposure(local_view:bool,mode:String)->float:
-	var b:=.875 if local_view else 1.12
+	var b:=.93 if local_view else 1.0
 	return b*(.94 if mode=="low" else 1.08 if mode=="bright" else 1.)
+
+## A film-like shoulder: bright walls keep their colour instead of turning into white
+## patches, and the shade under trees stays readable.
+static func apply_tone(environment:Environment,local_view:bool,daylight:=1.0)->void:
+	environment.tonemap_mode=Environment.TONE_MAPPER_FILMIC
+	environment.tonemap_white=3.0
+	environment.tonemap_exposure=1.30 if local_view else 1.06
+	environment.adjustment_contrast=1.02 if local_view else 1.04
+	environment.adjustment_saturation=.98 if local_view else lerpf(.66,.95,daylight)
+
+## The old chart over unknown land is lit by the same day, only much more gently.
+static func paper_light(daylight:float,elevation:float)->Color:
+	return Color("7f8fb8").lerp(Color.WHITE,daylight).lerp(Color("ffd9b0"),golden(elevation)*.55)
 
 ## Ajastu värvitoon (ainult detail- ja lahinguvaates): kerge kanalikõver, mis soojendab või
 ## jahutab varje ja heledaid toone. Kiviaeg mullasoe, pronksiaeg kuldsem, rauaaeg jahedam,

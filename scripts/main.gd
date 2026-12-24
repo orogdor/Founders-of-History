@@ -625,6 +625,12 @@ func build_environment() -> void:
 func daylight_hour() -> float:
 	return LightLook.visual_hour(elapsed,graphics_daylight)
 
+## Woods, hills and towns of the world map throw shadows as long as they are large enough to
+## see; farther out the painted ground carries the relief. The moon casts none.
+const WORLD_SHADOW_ZOOM:=46.0
+func key_casts_shadow(elevation:float) -> bool:
+	return graphics_shadows and elevation>0.07 and (detail_mode or battle_view!=null or zoom<WORLD_SHADOW_ZOOM)
+
 func update_daylight(force:=true) -> void:
 	if sunlight==null or fill_light==null or world_environment==null:return
 	# Explicit changes of time or view (including a paused game) must
@@ -655,7 +661,7 @@ func update_daylight(force:=true) -> void:
 	var wet:=float(precipitation.get("amount")) if is_instance_valid(precipitation) else 0.0
 	var angle:=(hour-6.0)*PI/12.0;var elevation:=sin(angle)
 	var daylight:=LightLook.daylight(elevation)
-	sunlight.shadow_enabled=graphics_shadows and elevation>0.07 and (detail_mode or zoom<19.2)
+	sunlight.shadow_enabled=key_casts_shadow(elevation)
 	var direction:=LightLook.direction(angle,elevation)
 	sunlight.position=direction*150.0;sunlight.look_at(Vector3.ZERO,Vector3.UP)
 	sunlight.light_energy=LightLook.key_energy(elevation,daylight,cloud)*(1.0-.42*wet)
@@ -666,6 +672,10 @@ func update_daylight(force:=true) -> void:
 	sunlight.shadow_blur=1.28+.50*cloud+.92*wet
 	sunlight.shadow_opacity=1.-.53*wet
 	fill_light.light_energy=LightLook.fill_energy(daylight,cloud)
+	LightLook.apply_tone(world_environment.environment,detail_mode or battle_view!=null,daylight)
+	if fog!=null and fog.material_override!=null:
+		var lit:=LightLook.paper_light(daylight,elevation)
+		if lit!=fog_light:fog_light=lit;fog.material_override.set_shader_parameter("lit",lit)
 	var atmosphere:=world_environment.environment
 	var local_scene:bool=detail_mode or battle_view!=null
 	var strategy_detail:bool=detail_mode and battle_view==null and not (is_instance_valid(fpv_walker) and fpv_walker.active)
@@ -673,8 +683,8 @@ func update_daylight(force:=true) -> void:
 	atmosphere.ambient_light_color=LightLook.ambient_color(daylight,elevation).lerp(Color("acc9e8"),maxf(.58*wet,.34*frost)*daylight)
 	atmosphere.ambient_light_energy=LightLook.ambient_energy(daylight,cloud,graphics_ambient)*(1.0-.05*wet+.105*frost)
 	atmosphere.background_color=Color("111a2b").lerp(Color("617f98"),daylight) if local_scene else FOG_PAPER if not reveal_all else Color("0d2c45")
-	var haze:=Color("637a83").lerp(Color("7f8e93"),cloud*.42)
-	haze=haze.lerp(Color("a49275"),LightLook.twilight(elevation)*.35*(1.0-wet))
+	var haze:=Color("6f8fa6").lerp(Color("8595a0"),cloud*.42)
+	haze=haze.lerp(Color("c79a78"),LightLook.twilight(elevation)*.55*(1.0-wet))
 	haze=haze.lerp(Color("647f99"),wet).lerp(Color("b6cadf"),flakes*.78)
 	atmosphere.fog_light_color=Color("202e43").lerp(haze,daylight)
 	var age: int=detail_root.visual_period if detail_mode and is_instance_valid(detail_root) and battle_view==null else -1
@@ -783,8 +793,7 @@ func update_camera() -> void:
 		# Grade the 3D scene too on the campaign map, not the HUD canvas.
 		environment.adjustment_enabled = true
 		environment.adjustment_brightness = LightLook.exposure(local_view,graphics_ambient)
-		environment.adjustment_contrast = 1.025 if local_view else 1.05
-		environment.adjustment_saturation = .85 if local_view else 1.02
+		LightLook.apply_tone(environment,local_view,LightLook.daylight(sin((daylight_hour()-6.0)*PI/12.0)))
 		# ajastu värvitoon ja sära tule/akende ümber (detail- ja lahinguvaade)
 		var period:int=detail_root.visual_period if detail_mode and is_instance_valid(detail_root) else -1
 		environment.adjustment_color_correction=LightLook.era_grade(period) if local_view and period>=0 else null
@@ -795,14 +804,14 @@ func update_camera() -> void:
 		var strategy_detail := detail_mode and battle_view == null and not walking
 		var focus_distance:=update_weather_haze(strategy_detail)
 		if sunlight!=null:
-			sunlight.directional_shadow_max_distance=clampf(focus_distance+29.0,100.0,185.0) if strategy_detail else 100.0
+			sunlight.directional_shadow_max_distance=clampf(focus_distance+29.0,100.0,185.0) if strategy_detail else 100.0 if local_view else clampf(zoom*2.7,40.0,190.0)
 	if walking:camera.near=.05;fpv_walker.apply_camera();return
 	var blend:=smoothstep(0.0,MAP_CHANGE_DURATION,map_change_time)
 	var visual_zoom:=zoom*lerpf(1.0,map_change_start,blend)
 	camera.size=visual_zoom
 	if sunlight!=null:
 		var elevation:=sin((daylight_hour()-6.0)*PI/12.0)
-		sunlight.shadow_enabled=graphics_shadows and elevation>0.07 and (detail_mode or zoom<19.2)
+		sunlight.shadow_enabled=key_casts_shadow(elevation)
 	camera.near=.05
 	if detail_mode:
 		var look_target:=camera_target+Vector3(0,maxf(0.0,detail_rendered_height(camera_target.x,camera_target.z)),0)
@@ -5918,6 +5927,7 @@ func apply_loaded_game() -> void:
 	if game.get("battle") is Dictionary:restore_field_battle()
 
 
+var fog_light:=Color.WHITE
 const FOG_PAPER:=Color("cbb891")
 func build_fog() -> void:
 	fog_image = Image.create(Grid.COLS,Grid.ROWS,false,Image.FORMAT_RGBA8)

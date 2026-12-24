@@ -244,3 +244,14 @@ Eeskujuks on Civilization ja Humankind, aga maailmakaart ja detailkaart on sama 
 - **Hiire all oleva ruudu info:** maastik, omanik, maavarad ja aeglane maa.
 - **Suumimine on sujuv** ja hoiab hiire all oleva koha paigal. Kõige lähemalt edasi suumides avaneb ruut detailkaardil (kaks ratta sammu).
 
+
+### Kasutajaliides ja valgus (24.12.2026)
+
+- Ülaribal on vasakul riik või linn, raha, rahvas ja varud, paremal vaate valik „Maailm / Linn", ilm, kellaaeg, paus ja menüü.
+- All paremal on alati valitud linna, väe, asuniku, laeva või hoone kaart: nimi, tähtsamad andmed ja neli nimega käsku.
+- Linnad, ehitus, väed, kaubandus, diplomaatia ja teated on ühe paneeli vahekaardid. Alamleht viib „Tagasi" oma vahekaardile.
+- Tekst ja nupud kasvavad koos ekraaniga (alus 1920×1080); 3D-pilt kasutab alati akna kõiki piksleid.
+- Uus nähtav tekst on inglise keeles ja `tr()` kaudu tõlgitav; liidese eesti tõlge on failis `data/i18n/interface.et.po`.
+- Valgus: soe päike ja sinakas vari, kuldne hommik ja õhtu, sinine kuuvalge öö, milles tuled annavad valguse. Linn peab ka öösel loetav olema.
+- Maailmakaart elab sama päeva: metsad ja linnad heidavad lähemal varje ning linnad helendavad öösel.
+- Oma linna saab alati avada, ka siis, kui uus asunik on valitud, linnas või teel.
