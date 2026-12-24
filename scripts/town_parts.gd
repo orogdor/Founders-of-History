@@ -76,6 +76,7 @@ static func mesh(id:String,variant:int,detail:bool,phase:=3)->ArrayMesh:
 	var lods:Dictionary={}
 	var result:=ArrayMesh.new()
 	var tower:=id in ["Village","TimberTower","StoneTower","HighGate","WoodGate","StoneGate"]
+	if detail and id.ends_with("Gate"):a=preload("res://scripts/gate_leaves.gd").without_leaves(a)
 	if tower:Finish.early_mesh(a,id not in ["StoneTower","StoneGate"])
 	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a,[],lods)
 	result.surface_set_material(0,Finish.material(1,id not in ["StoneTower","StoneGate"],variant,detail) if tower else material(variant))
@@ -96,9 +97,9 @@ static func create(root:Node3D,id:String,variant:int,detail:bool,at:Vector3,scal
 		var proxy:=MeshInstance3D.new()
 		proxy.name="TownOverview"
 		proxy.mesh=mesh(id,variant,false)
-		proxy.visibility_range_begin=55.
+		proxy.visibility_range_begin=80.
 		proxy.add_to_group("town_proxy")
-		piece.visibility_range_end=55.
+		piece.visibility_range_end=80.
 		if id in ["Village","TimberTower","StoneTower","HighGate","WoodGate","StoneGate"]:
 			proxy.custom_aabb=piece.mesh.get_aabb()
 		else:

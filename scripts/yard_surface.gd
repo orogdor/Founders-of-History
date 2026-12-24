@@ -63,7 +63,9 @@ static func surface(outline:PackedVector2Array,paved:bool)->ArrayMesh:
 			nearest=minf(nearest,p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p,outline[i-1],outline[i])))
 		var patches:=sin(p.x*1.23-p.y*.52)*cos(p.x*.51+p.y*.97)
 		var pigment:=Color.WHITE if paved else Color("b69c7b").lerp(Color("907c61"),.5+.45*patches)
-		pigment.a=smoothstep(0.,width,sqrt(nearest))*(1. if paved else .81+.13*patches)
+		# Feet keep the middle of a yard bare; grass creeps back along the walls and in the corners.
+		var trodden:=smoothstep(.15,.95,sqrt(nearest)/width-.22+.42*patches)
+		pigment.a=smoothstep(0.,width,sqrt(nearest))*(1. if paved else lerpf(.10,.90,trodden))
 		if colours.is_empty() or pigment.a>colours[strongest].a:strongest=colours.size()
 		colours.append(pigment)
 		uv.append(p*(.81 if paved else .47))

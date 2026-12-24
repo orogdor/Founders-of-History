@@ -9,6 +9,8 @@ uniform sampler2D earth : source_color, repeat_enable, filter_linear_mipmap_anis
 uniform sampler2D gravel : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform vec4 soil : source_color;
 uniform bool painted_yard = false;
+uniform float earth_tone = 0.45;
+uniform float turf_tone = 1.0;
 uniform float bed_layer = 2.0;
 uniform vec2 tile_offset = vec2(0.0);
 global uniform float founders_rain;
@@ -66,7 +68,10 @@ void fragment() {
 	ALPHA = min(ALPHA * (1.0 + broken * (1.0 - COLOR.a)) + 0.45 * ragged, 1.0) * ragged * smoothstep(0.0, 0.10, COLOR.a);
 	ALBEDO *= (0.945 + 0.11 * clump) * (1.0 - 0.28 * founders_rain);
 	// Trampled earth is darker than plaster; full sun used to bleach it to white.
-	ALBEDO = mix(ALBEDO, ALBEDO.ggg * vec3(1.20, 1.0, 0.76), 0.35) * (bed_layer > 0.5 ? 0.45 + 0.15 * weather_patch(world_ground * 0.37 + 4.0) : 1.0);
+	ALBEDO = mix(ALBEDO, ALBEDO.ggg * vec3(1.20, 1.0, 0.76), 0.35) * (bed_layer > 0.5 ? earth_tone + 0.15 * weather_patch(world_ground * 0.37 + 4.0) : turf_tone);
+	// Ways and thresholds are trodden dry.
+	float trodden = clamp(COLOR.g - COLOR.r, 0.0, 0.5);
+	ALBEDO *= mix(vec3(1.0), vec3(1.86, 1.66, 1.33), trodden * 2.0);
 	ROUGHNESS = 1.0 - 0.39 * founders_rain;
 	ALBEDO = worn_tint(ALBEDO,detail,1.62);
 	ALBEDO = mix(ALBEDO,ALBEDO.ggg*vec3(1.18,1.10,1.03),rock*.55);

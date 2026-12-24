@@ -329,6 +329,53 @@ static func remove(state: Dictionary,city: Dictionary,building: Dictionary,ai_re
 	return {"ok":true,"refund":refund}
 
 
+## Health of the structure when whole. A wall that has stood in a siege carries its own.
+static func full_health(building:Dictionary)->float:
+	if building.has("damageMaxHp") or building.has("maxHp"):return maxf(1.,maxf(float(building.get("maxHp",0)),float(building.get("damageMaxHp",0))))
+	return maxf(350.,float(building.get("hp",0)))
+
+static func damage_share(building:Dictionary)->float:
+	return clampf(1.-float(building.get("hp",0))/full_health(building),0.,1.)
+
+## Repair of a damaged but standing fortification: the missing share of its materials and
+## of its building time, at the same rate as a wall upgrade (three quarters).
+static func wall_repair_plan(state:Dictionary,city:Dictionary,building:Dictionary)->Dictionary:
+	Aside.breathe()
+	var Fort:=preload("res://scripts/fortification_profile.gd")
+	if building.is_empty() or building.get("type","") not in Fort.TYPES or not city.economy.buildings.has(building):return {"error":"Choose a wall section of your own town."}
+	if not building.get("ready",false) or building.get("disabled",false) or building.get("virtual",false):return {"error":"The wall must be finished and usable."}
+	if float(building.get("hp",0))<=0.:return {"error":"This section has fallen. Demolish it and build it again."}
+	if building.get("wallUpgradeV184")!=null:return {"error":"Builders are already at work here."}
+	var share:=damage_share(building)
+	if share<=.005:return {"error":"This structure is not damaged."}
+	var definition:Dictionary=Economy.DATA.data.buildings[building.type]
+	var span:=maxf(1.,Fort.span(building)/7.) if building.type in WALLS else 1.
+	var cost:={}
+	for material in definition.cost:
+		var amount:=ceili(float(definition.cost[material])*share*.75*span)
+		if amount>0:cost[material]=amount
+	return {"type":building.type,"tier":int(building.get("woodFortTierV1757",0)),"cost":cost,"total":maxf(3.,ceilf(float(definition.time)*share*.75*span))*Economy.tempo_factor(state),"share":share}
+
+static func repair_wall(state:Dictionary,city:Dictionary,building:Dictionary)->Dictionary:
+	Aside.breathe()
+	var plan:=wall_repair_plan(state,city,building)
+	if plan.has("error"):return plan
+	var started:=begin_wall_work(state,city,building,plan)
+	if started.has("upgrade"):started.upgrade.repair=true
+	else:started.error="Not enough materials for the repair."
+	return started
+
+## Everything damaged on this tile, worst first, as far as the store lasts.
+static func repair_all_walls(state:Dictionary,city:Dictionary)->Dictionary:
+	var list:Array=city.economy.buildings.filter(func(b):return not wall_repair_plan(state,city,b).has("error"))
+	list.sort_custom(func(a,b):return damage_share(a)>damage_share(b))
+	var begun:=0;var failure:="No standing wall here is damaged."
+	for building:Dictionary in list:
+		var result:=repair_wall(state,city,building)
+		if result.has("error"):failure=result.error
+		else:begun+=1
+	return {"count":begun,"left":list.size()-begun} if begun>0 else {"error":failure}
+
 # Upgrade costs and times follow wallUpgradeOptionsV184 and wood-fort-levels-v1757.
 static func wall_upgrade_plan(state: Dictionary,city: Dictionary,building: Dictionary,target: String,rule: Callable) -> Dictionary:
 	Aside.breathe()
@@ -359,6 +406,9 @@ static func upgrade_wall(state: Dictionary,city: Dictionary,building: Dictionary
 	Aside.breathe()
 	var plan:=wall_upgrade_plan(state,city,building,target,rule)
 	if plan.has("error"):return plan
+	return begin_wall_work(state,city,building,plan)
+
+static func begin_wall_work(state:Dictionary,city:Dictionary,building:Dictionary,plan:Dictionary)->Dictionary:
 	var stock:Dictionary=city.economy.realms[city.team].resources
 	if not Economy.can_afford(stock,plan.cost):return {"error":"Not enough materials for the upgrade."}
 	Economy.spend_resources(stock,plan.cost);var materials:=0.0
@@ -371,6 +421,10 @@ static func upgrade_wall(state: Dictionary,city: Dictionary,building: Dictionary
 static func finish_wall_upgrade(owner: Dictionary) -> void:
 	Aside.breathe()
 	var upgrade:Dictionary=owner.wallUpgradeV184
+	if upgrade.get("repair",false):
+		owner.hp=full_health(owner)
+		owner.erase("wallUpgradeV184")
+		return
 	if owner.get("extendedPalisadeV166",false) and not owner.get("palisadeSpanV167",0) and owner.type in WALLS:owner.palisadeSpanV167=14
 	if owner.type!=upgrade.targetType:
 		if owner.type=="watchtower":

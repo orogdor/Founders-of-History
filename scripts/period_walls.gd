@@ -102,7 +102,7 @@ static func build(root:Node3D,sections:Array,id:String,finish:int,detail:bool)->
 				var proxy:=MeshInstance3D.new()
 				proxy.name="TownOverview"
 				proxy.add_to_group("town_proxy")
-				var transition:=20. if OS.has_feature("mobile") else 28.
+				var transition:=46.
 				# Independent hysteresis leaves both meshes hidden when the
 				# camera first appears inside the transition band.
 				piece.visibility_range_end=transition

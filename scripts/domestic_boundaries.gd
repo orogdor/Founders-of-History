@@ -77,14 +77,19 @@ static func gate(kit:Joinery,model:Node3D,edge:Dictionary,spec:Dictionary,a:Vect
 		var cover:=top+Vector3.UP*.127
 		kit.member(a+cover-axis*.31,b+cover+axis*.31,.095,.46,spec.cap)
 
+static func hurdle(spec:Dictionary,age:int)->Dictionary:
+	return spec.merged({"timber":true,"height":.83,"body":"osier" if age<4 else "cedar","cap":"wood"},true)
+
 static func build(model:Node3D,design:Dictionary,fences:Array,age:int)->void:
 	var kit:=Joinery.new()
 	var masonry:=style(design,age,model.texture_variant)
-	var hurdle:=masonry.merged({"timber":true,"height":.83,"body":"osier" if age<4 else "cedar","cap":"wood"},true)
+	var low:=hurdle(masonry,age)
+	var home:=fences.filter(func(edge):return domestic(edge,design))
+	if preload("res://scripts/yard_enclosure.gd").build(model,design,home,home.map(func(edge):return low if edge.kind=="rail" else masonry),age,model.texture_variant):return
 	var ends:={}
 	for edge:Dictionary in fences:
 		if not domestic(edge,design):continue
-		var spec:=hurdle if edge.kind=="rail" else masonry
+		var spec:=low if edge.kind=="rail" else masonry
 		var a:Vector3=model.local(Plan.point(edge.a))
 		var b:Vector3=model.local(Plan.point(edge.b))
 		var length:=a.distance_to(b)

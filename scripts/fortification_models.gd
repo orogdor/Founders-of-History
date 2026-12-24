@@ -7,6 +7,7 @@ const Profile=preload("res://scripts/fortification_profile.gd")
 const Walls=preload("res://scripts/wall_draw.gd")
 const Painted=preload("res://scripts/painted_building_materials.gd")
 const Timber=preload("res://scripts/timber_fortifications.gd")
+const Leaves=preload("res://scripts/gate_leaves.gd")
 static var prototypes: Dictionary={}
 static var palettes: Dictionary={}
 const STONE=0
@@ -186,6 +187,7 @@ static func create(building: Dictionary,age: int,neighbors: Array=[],detail:=tru
 				for j in count:
 					var x:=interval.x+span*(j+.5)/count if wall else 0.
 					Town.create(root,id,finish,detail,Vector3(x,0,0),scale)
+			if detail and type in Profile.GATES:Leaves.hang(root,building,era,finish)
 			return root
 	for interval:Vector2 in sections:
 		var length:=interval.y-interval.x
@@ -207,6 +209,7 @@ static func create(building: Dictionary,age: int,neighbors: Array=[],detail:=tru
 		if type=="stonetower":visual.scale=Vector3(Profile.tower_radius(building)/4.35,1,Profile.tower_radius(building)/4.35)
 		if type in Profile.GATES and building.get("extendedPalisadeV166",false):visual.scale.x=2.0
 		root.add_child(visual)
+	if detail and type in Profile.GATES and not OS.get_cmdline_user_args().has("--classic-homes"):Leaves.hang(root,building,era,finish)
 	return root
 
 static func grain(seed:float) -> float:
@@ -672,7 +675,7 @@ static func gate(b:MeshBuilder,type:String,age:int,y:float,detail:bool) -> void:
 			masonry(b,Vector3(x,y*.47,-depth-.23),Vector3(1.61,y*.94,.50),age,detail)
 			band(b,Vector3(x,2.39,-.18),1.86,depth*2.+.74,.18)
 	# Timber leaves are hooked open against the jambs on the town side.
-	for side in [-1,1]:
+	for side in [-1,1] if not detail else []:
 		var x:float=side*1.75
 		b.box(WOOD,Vector3(x,1.24,.58),Vector3(.15,2.48,1.48))
 		if detail:

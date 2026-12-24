@@ -45,6 +45,9 @@ var station_guard: Button
 var release_guard: Button
 var wood_upgrade: Button
 var stone_upgrade: Button
+var repair_wall: Button
+var repair_all: Button
+var show_opening: Button
 var design_button: Button
 var armour_button: Button
 var tailor_button: Button
@@ -120,12 +123,12 @@ func _ready() -> void:
 	sale_dialog.confirmed.connect(confirm_house_sale)
 	recipe_row=HFlowContainer.new();body.add_child(recipe_row)
 	var list:=VBoxContainer.new();list.add_theme_constant_override("separation",0);body.add_child(list)
-	for pair in [["status","Condition"],["hp","State of repair"],["workers","Workers"],["efficiency","Labour in use"],["design_points","Building · yard · furnishings"],["production","Base output / work cycle"],["input","Resources used / cycle"],["cost","Building cost"],["science_base","Town base research"],["science_institutions","Places of learning"],["science_bonus","Discovery bonus"],["science_total","Town research total"],["technology","Discovery"],["progress","Under construction"],["remaining","Material to bring to the site"],["research_activity","Research activity"]]:
+	for pair in [["status","Condition"],["hp","State of repair"],["ring","Wall ring"],["watch","Watch"],["workers","Workers"],["efficiency","Labour in use"],["design_points","Building · yard · furnishings"],["production","Base output / work cycle"],["input","Resources used / cycle"],["cost","Building cost"],["science_base","Town base research"],["science_institutions","Places of learning"],["science_bonus","Discovery bonus"],["science_total","Town research total"],["technology","Discovery"],["progress","Under construction"],["remaining","Material to bring to the site"],["research_activity","Research activity"]]:
 		var item:=PanelContainer.new();var line:=StyleBoxFlat.new();line.bg_color=Color.TRANSPARENT;line.border_color=Color(0.84,0.74,0.50,0.17);line.border_width_bottom=1;line.content_margin_top=5;line.content_margin_bottom=5
 		item.add_theme_stylebox_override("panel",line);list.add_child(item)
 		var row:=HBoxContainer.new();row.add_theme_constant_override("separation",8);item.add_child(row)
 		var symbol: String={
-			"status":"medallions/accept","hp":"medallions/castle","workers":"workers","efficiency":"medallions/tools",
+			"status":"medallions/accept","hp":"medallions/castle","ring":"wall","watch":"tower","workers":"workers","efficiency":"medallions/tools",
 			"design_points":"medallions/design","production":"medallions/grain","input":"wood","cost":"medallions/coins",
 			"technology":"medallions/search","progress":"medallions/hammer","remaining":"stone"}.get(pair[0],"medallions/book")
 		row.add_child(ActionArt.picture(symbol,Vector2(20,20)))
@@ -147,6 +150,9 @@ func _ready() -> void:
 	release_guard=Button.new();release_guard.text="Call down from the wall";release_guard.pressed.connect(func():host.change_wall_garrison(true);refresh());actions.add_child(release_guard)
 	wood_upgrade=Button.new();wood_upgrade.pressed.connect(func():host.upgrade_selected_wall("auto");refresh());actions.add_child(wood_upgrade)
 	stone_upgrade=Button.new();stone_upgrade.pressed.connect(func():host.upgrade_selected_wall("stone");refresh());actions.add_child(stone_upgrade)
+	repair_wall=Button.new();repair_wall.pressed.connect(func():host.repair_selected_wall();refresh());actions.add_child(repair_wall)
+	repair_all=Button.new();repair_all.text="Repair all walls";repair_all.pressed.connect(func():host.repair_selected_wall(true);refresh());actions.add_child(repair_all)
+	show_opening=Button.new();show_opening.text="Show the opening";show_opening.pressed.connect(func():host.show_next_wall_opening());actions.add_child(show_opening)
 	upgrade=Button.new();upgrade.pressed.connect(upgrade_house);actions.add_child(upgrade)
 	restock_herd=Button.new();restock_herd.text="+2 livestock";restock_herd.tooltip_text="Restock the herd · 12 gold, 5 food"
 	restock_herd.pressed.connect(func():
@@ -201,7 +207,7 @@ func _ready() -> void:
 	remove=Button.new();remove.text="Delete the building";remove.pressed.connect(request_removal);actions.add_child(remove)
 	var staff:=Button.new();staff.text="Workers";staff.pressed.connect(func():host.show_basic_labor());actions.add_child(staff)
 	toggle=Button.new();toggle.pressed.connect(toggle_building);actions.add_child(toggle)
-	for pair in [[design_button,"medallions/design"],[armour_button,"guard"],[station_guard,"guard"],[release_guard,"back"],[wood_upgrade,"wood_wall"],[stone_upgrade,"wall"],[upgrade,"house"],[restock_herd,"pasture"],[rotate,"medallions/rotate"],[remove,"medallions/close"],[staff,"workers"],[toggle,"pause"]]:
+	for pair in [[design_button,"medallions/design"],[armour_button,"guard"],[station_guard,"guard"],[release_guard,"back"],[wood_upgrade,"wood_wall"],[stone_upgrade,"wall"],[repair_wall,"medallions/hammer"],[repair_all,"medallions/hammer"],[show_opening,"medallions/search"],[upgrade,"house"],[restock_herd,"pasture"],[rotate,"medallions/rotate"],[remove,"medallions/close"],[staff,"workers"],[toggle,"pause"]]:
 		var action: Button=pair[0]
 		ActionArt.decorate(action,pair[1],20)
 		action.custom_minimum_size=Vector2(100,43);action.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -242,6 +248,7 @@ func show_selected() -> void:
 
 func dismiss() -> void:
 	visible=false;host.selected_building_index=-1
+	if host.wall_overlay()!=null:host.wall_overlay().clear()
 	if host.selected_entity=="building":host.selected_entity="city"
 	host.update_selected_building()
 
@@ -253,7 +260,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	if not visible:return
-	if selected()==null:visible=false;return
+	if selected()==null:
+		visible=false
+		if host.detail_mode and host.wall_overlay()!=null and not host.build_placement_mode:host.wall_overlay().clear()
+		return
 	refresh_clock+=delta
 	if refresh_clock>=0.5:refresh_clock=0;refresh()
 
@@ -562,6 +572,7 @@ func refresh() -> void:
 		var status:=tr("Closed until demand recovers") if b.get("shopClosed",false) else tr(str(b.get("status","Finished")))
 		set_value("status",tr("%s · estimated margin %.2f gold per batch")%[status,b.expectedMargin])
 	var hp:=maxf(0,float(b.get("hp",0)));var max_hp:=maxf(1200 if b.type=="hall" else 350,maxf(hp,float(b.get("maxHp",b.get("damageMaxHp",0)))))
+	if b.type in host.FortProfile.TYPES:max_hp=BuildingOperations.full_health(b)
 	set_value("hp","%.0f / %.0f HP" % [hp,max_hp])
 	var required: float=definition.get("workers",0);var assigned: float=b.get("assigned",0)
 	var limit: float=b.get("workerLimit",required if ready else 1.0)
@@ -615,10 +626,38 @@ func refresh() -> void:
 	if stone_upgrade.visible:
 		var action: String={"palisade":"Upgrade to stone wall","woodgate":"Build stone gatehouse","watchtower":"Upgrade to stone tower","stonewall":"Reinforce wall"}[b.type]
 		stone_upgrade.text=tr(action)+" · "+(stone_upgrade.tooltip_text if stone_upgrade.disabled else format_resources(stone_plan.cost))
+	refresh_defences(city,b,ready and not disabled)
 	var upgrade_plan:=BuildingOperations.house_upgrade_preview(host.game,city,b)
 	upgrade.visible=not upgrade_plan.has("error")
 	if upgrade.visible:upgrade.text=str(upgrade_plan.get("label","Larger home"))+" · "+format_resources(upgrade_plan.cost)
 	if visible:call_deferred("layout")
+
+## Ring, watch and repairs of a fortification, with the marks on the ground beside it.
+func refresh_defences(city:Dictionary,b:Dictionary,usable:bool)->void:
+	var fort:bool=b.type in host.FortProfile.TYPES
+	var overlay:Node3D=host.wall_overlay()
+	set_value("ring","",false);set_value("watch","",false)
+	for button:Button in [repair_wall,repair_all,show_opening]:button.visible=false
+	if not fort and host.WallReport.reach(b.type)<=0.:
+		if overlay!=null:overlay.clear()
+		return
+	var own:bool=int(city.team)==0
+	var report:Dictionary=host.wall_report(city) if own else {"closed":city.get("civicWallClosedV2",false),"openings":[],"unfinished":0,"ruined":0,"damaged":0}
+	var gaps:int=report.openings.size()
+	var state:=tr("Closed around the town hall") if report.closed else tr("%d openings")%gaps if gaps>1 else tr("One opening") if gaps==1 else tr("Does not surround the town hall")
+	if int(report.unfinished)>0:state+=" · "+tr("%d unfinished")%int(report.unfinished)
+	if int(report.ruined)>0:state+=" · "+tr("%d fallen")%int(report.ruined)
+	set_value("ring",state,fort)
+	var reach:float=host.WallReport.reach(b.type)
+	var manned:=usable and float(b.get("assigned",0))>=.75
+	if reach>0.:set_value("watch",(tr("Manned · guards the road for %d m") if manned else tr("Needs a guard · would guard the road for %d m"))%int(reach))
+	if overlay!=null:overlay.show_for(Vector2(b.x,b.z),reach,manned,report.openings if own else [])
+	if not own:return
+	show_opening.visible=gaps>0
+	var plan:Dictionary=BuildingOperations.wall_repair_plan(host.game,city,b)
+	repair_wall.visible=not plan.has("error")
+	if repair_wall.visible:repair_wall.text=tr("Repair")+" · "+format_resources(plan.cost)
+	repair_all.visible=int(report.damaged)>(1 if repair_wall.visible else 0)
 
 func open_refit()->void:
 	var source:Variant=selected()

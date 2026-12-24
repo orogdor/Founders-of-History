@@ -535,6 +535,23 @@ static func age_gate(city: Dictionary,age: int,time: float,limit:=6600.0) -> boo
  return ready<plan.slots.size()
 
 # Pay for upgrades from city stock and keep the old defenses standing during work.
+## Computer towns mend their damaged walls by the same orders and prices as the player:
+## one section at a time, worst first, from what the household does not need.
+static func mend_walls(state:Dictionary,city:Dictionary)->bool:
+ Aside.breathe()
+ var worst:={};var share:=.12
+ for ctx in District.contexts(city):
+  for building in ctx.economy.buildings:
+   if building.type not in FORTS:continue
+   if building.get("wallUpgradeV184") is Dictionary and building.wallUpgradeV184.get("repair",false):return true
+   if float(building.get("hp",0))<=0. or Operations.damage_share(building)<=share:continue
+   if Operations.wall_repair_plan(state,ctx,building).has("error"):continue
+   share=Operations.damage_share(building);worst={"ctx":ctx,"building":building}
+ if worst.is_empty():return false
+ var plan:=Operations.wall_repair_plan(state,worst.ctx,worst.building)
+ if not budget_error(state,city,plan.cost,true).is_empty():return false
+ return Operations.repair_wall(state,worst.ctx,worst.building).has("upgrade")
+
 static func upgrade_old_walls(state: Dictionary,city: Dictionary,rule: Callable) -> bool:
  Aside.breathe()
  var team:=int(city.team);var research:Array=state.get("research",[])

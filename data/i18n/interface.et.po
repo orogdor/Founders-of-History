@@ -359,3 +359,75 @@ msgstr "Teated"
 
 msgid "Recruit warriors"
 msgstr "Värba sõdalasi"
+
+msgid "Wall ring"
+msgstr "Müüriring"
+
+msgid "Watch"
+msgstr "Valve"
+
+msgid "Repair"
+msgstr "Paranda"
+
+msgid "Repair all walls"
+msgstr "Paranda kõik müürid"
+
+msgid "Show the opening"
+msgstr "Näita avaust"
+
+msgid "Closed around the town hall"
+msgstr "Suletud ümber peamaja"
+
+msgid "Does not surround the town hall"
+msgstr "Ei ümbritse peamaja"
+
+msgid "One opening"
+msgstr "Üks avaus"
+
+msgid "%d openings"
+msgstr "%d avaust"
+
+msgid "%d unfinished"
+msgstr "%d pooleli"
+
+msgid "%d fallen"
+msgstr "%d varisenud"
+
+msgid "Manned · guards the road for %d m"
+msgstr "Mehitatud · valvab teed %d m ulatuses"
+
+msgid "Needs a guard · would guard the road for %d m"
+msgstr "Vajab valvurit · valvaks teed %d m ulatuses"
+
+msgid "Opening %d of %d in the wall ring."
+msgstr "Müüriringi avaus %d/%d."
+
+msgid "Builders are repairing this structure."
+msgstr "Ehitajad parandavad seda rajatist."
+
+msgid "Repairs have started on %d sections."
+msgstr "Parandamine algas %d lõigul."
+
+msgid "%d more wait for materials."
+msgstr "Veel %d ootab materjali."
+
+msgid "Choose a wall section of your own town."
+msgstr "Vali oma linna müürilõik."
+
+msgid "The wall must be finished and usable."
+msgstr "Müür peab olema valmis ja kasutuskõlblik."
+
+msgid "This section has fallen. Demolish it and build it again."
+msgstr "See lõik on varisenud. Lammuta see ja ehita uuesti."
+
+msgid "Builders are already at work here."
+msgstr "Siin juba töötavad ehitajad."
+
+msgid "This structure is not damaged."
+msgstr "See rajatis pole kahjustatud."
+
+msgid "No standing wall here is damaged."
+msgstr "Siin pole ühtegi kahjustatud müüri."
+
+msgid "Not enough materials for the repair."
+msgstr "Parandamiseks pole piisavalt materjali."

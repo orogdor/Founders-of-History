@@ -66,7 +66,39 @@ void fragment() {
 			pigment *= .82 + .36 * texture(relief, uv * vec2(.51, .21) + offset).b;
 		}
 	}
-	float up = (INV_VIEW_MATRIX * vec4(NORMAL,0.)).y;
+	vec3 look = (INV_VIEW_MATRIX * vec4(NORMAL,0.)).xyz;
+	float up = look.y;
+	float side_on = 1. - smoothstep(.45,.85,abs(up));
+	// Weather in world metres, so that no two sections of a long wall look alike.
+	vec2 face = vec2(pos.x + pos.z, p.y);
+	float broad = weather_patch(face * vec2(.23,.31) + 3.7);
+	float mid = weather_patch(face * vec2(1.7,1.3) + 9.1);
+	float fine_patch = weather_patch(face * vec2(6.3,5.1));
+	float rag = mid * .62 + fine_patch * .38;
+	if (rock || medium == 4.) {
+		pigment *= .84 + .30 * broad;
+		// Every stone came from its own bed of the quarry.
+		vec2 bond = courses.y > 0. ? uv / courses : uv / vec2(.6,.3);
+		bond.x += .5 * mod(floor(bond.y),2.);
+		float stone = weather_hash(floor(bond) + floor(offset * 97.));
+		pigment *= mix(vec3(1.), mix(vec3(.80,.78,.77),vec3(1.13,1.09,1.0),stone), overview ? .55 : .42);
+		// Rain washes soot and dust down from the coping.
+		float run = weather_patch(vec2(face.x * 3.1, p.y * .23) + 21.);
+		pigment *= mix(vec3(1.),vec3(.66,.65,.62), side_on * smoothstep(.55,.92,run + (rag - .5) * .3) * .62);
+		// Pale and rust-coloured lichen on the sunny stones.
+		float spots = smoothstep(.70,.80,weather_patch(face * 3.7 + 40.) * .55 + weather_patch(face * 11. - 7.) * .45);
+		pigment = mix(pigment, mix(vec3(.42,.42,.31),vec3(.40,.27,.10),step(.62,weather_patch(face * .7 + 5.))) * (OUTPUT_IS_SRGB ? 1.35 : 1.), spots * .40);
+	}
+	if (!metal) {
+		// Moss where it stays wet: the north face, ledges and the foot.
+		float wet_side = .5 - .5 * look.z;
+		float moss = smoothstep(.60,.88, rag * .62 + max(up,0.) * .20 + wet_side * .16 + (1. - smoothstep(0.,1.5,p.y)) * .24);
+		float value = dot(pigment,vec3(.3,.59,.11));
+		pigment = mix(pigment, vec3(.17,.20,.07) * (OUTPUT_IS_SRGB ? 1.55 : 1.) * (.42 + 1.15 * sqrt(value)), moss * (rock ? .58 : .38));
+		// Earth thrown up by the rain ties the wall to its ground.
+		float mud = side_on * smoothstep(.36,1.0, 1. - p.y / .95 + (rag - .5) * .75);
+		pigment = mix(pigment, vec3(.20,.145,.092) * (OUTPUT_IS_SRGB ? 1.5 : 1.) * (.5 + .9 * sqrt(value)), mud * .70);
+	}
 	float dark = 1.-smoothstep(-.05, .86 + .18*sin(2.7*pos.x+pos.z),p.y);
 	float texture_h = .5;
 	if (!overview) {
@@ -79,7 +111,7 @@ void fragment() {
 		float patina = texture(relief,(p.xy+vec2(p.z*.71,offset))*.137).r;
 		float gain = clamp(.625+.395*edge+.32*patina,.68,1.29);
 		pigment *= OUTPUT_IS_SRGB ? gain : gain*gain;
-		float fade = 1.-smoothstep(15.,29.,length(VERTEX));
+		float fade = 1.-smoothstep(24.,46.,length(VERTEX));
 		NORMAL = painted_relief(VERTEX,normalize(NORMAL),texture_h,(wood ? .012 : .021)*fade);
 	} else if (courses.y>0. && axis.y<.4 && !wood && !metal) {
 		vec2 block=vec2(uv.x/courses.x,uv.y/courses.y);
@@ -87,7 +119,7 @@ void fragment() {
 		vec2 line=abs(fract(block)-.5);
 		pigment*=1.-.24*smoothstep(.435,.49,max(line.x,line.y));
 	}
-	pigment *= mix(vec3(1.),vec3(.72,.79,.63),dark*.79);
+	pigment *= mix(vec3(1.),vec3(.78,.80,.70),dark*.55);
 	ALBEDO = roof_weather(pigment,texture_h,up,pos.xz);
 	ROUGHNESS = metal ? .58 : .91 - .22*founders_rain*max(up,0.);
 	METALLIC = metal ? .63 : 0.;

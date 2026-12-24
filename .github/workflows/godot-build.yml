@@ -61,6 +61,7 @@ jobs:
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/procedural_parcel_atlas.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/heritage_houses.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/house_ground_blend.gd
+          Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/wall_upkeep.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/heritage_attire.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/human_moves.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/livestock_assets.gd

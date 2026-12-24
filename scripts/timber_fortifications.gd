@@ -335,6 +335,7 @@ static func gate(b,y:float,detail:bool) -> void:
 	deck(b,7.0,1.8,y,detail)
 	b.box(WOOD,Vector3(0,y-.25,-.68),Vector3(7,.28,.24))
 	b.pose=saved*Transform3D(Basis.IDENTITY,Vector3(0,y,-.92));panel(b,3.85,-.03,.82,detail,true);b.pose=saved
+	if detail:return   # gate_leaves.gd hangs the moving pair
 	for x in [-1.77,1.77]:
 		# Open leaves preserve the existing traversable central passage.
 		b.box(WOOD,Vector3(x,1.28,.6),Vector3(.16,2.56,1.48))

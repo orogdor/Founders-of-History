@@ -10,6 +10,13 @@
 - Torni saab lisada valmis müürile. Asukoht ja suund haakuvad müüriga; varasem käsitsi pööramise nurk seda ei riku. Müür jääb ehituse ajaks alles ja kaetakse ainult valmis torni tegeliku jalajälje ulatuses. Torni eemaldamine toob alles oleva müüri taas nähtavale.
 - Valmis rajatise infopaneelis on kolm pildiga viimistlusvalikut. Muutus salvestatakse ehitisega. Varasem käsitsi tehtud kujundus säilib, kuni mängija valib uue viimistluse või muudab kujundust ise.
 
+## Hooldus ja ülevaade (24.12.2026)
+
+- **Paranda** ilmub kahjustatud lõigu paneelile koos hinnaga. **Paranda kõik müürid** tellib tööd kõige rohkem kahjustatud lõigust alates, kuni materjali jätkub. Ehitajad toovad materjali kohale nagu müüri uuendamisel. Lõik jääb töö ajaks alles ja kaitseb edasi.
+- **Müüriring** näitab, kas ring ümber peamaja on suletud, ning avauste, pooleli ja varisenud lõikude arvu. **Näita avaust** viib kaamera järgmise avause juurde. Punane ring tähistab kitsast avaust; laial avausel on ring mõlemas otsas.
+- **Valve** ütleb, kas torn on mehitatud ja kui kaugelt ta röövlite teed katab. Sama ala on maapinnal katkendliku ringina: roheline tähendab mehitatud, kollane mehitamata torni. Ring on näha ka torni paigutamisel.
+- Väravapooled sulguvad öösel ja ohu korral. Need ei muuda läbipääsu reegleid.
+
 ## Ajalooline suund
 
 Need on mängumõõtkavasse kohandatud Euroopa ja Vahemere kindlustustüübid, mitte ühe konkreetse kindluse mõõdistatud rekonstruktsioonid. Ajastut määravad nii kuju kui ka materjal. Uurimiste ja hoonete senised avamisreeglid jäävad kasutusse.
@@ -51,6 +58,16 @@ Vaikimisi kasutab mäng 21 moodulit. Puitvalli kolmel kõrgusel on igaühel kolm
 Mõõtmise ühik on üks seitsmemeetrine valmis moodul ilma eraldi trepi, rannavundamendi, torni ja väravata. Test võrdleb ühe ja sama liigi, kõrguse ja ajastu geomeetriat. Kolmnurkade hulk kirjeldab geomeetria detailsust. See ei mõõda ajaloolist täpsust, tekstuuride eraldusvõimet ega kaadrisagedust.
 
 Mõõtkava arvestab olemasolevaid müürikäike ja ehitusala. Pronksiaja kivide paigutuse täiendav eeskuju on Jennie Halli [Buried Cities, III, Mycenae](https://www.gutenberg.org/ebooks/9627) illustratsioon 44. Rooma tellisevööde eeskuju on Londinium. Keskaegne ristava on üks piirkondlik variant. Hilisemate vallide puhul on esitatud tugiseina ja rinnatise lõik. Bastioni tervikplaan ja muldvalli tegelik laius on mängu mõõtkavas lihtsustatud. Laskeavad ja traat täiendavad mudelit. Samad piiramise, laskude blokeerimise ja kahjustuste reeglid kehtivad edasi.
+
+## Dressing, gates and yard fences in code
+
+- `rampart_dressing.gd` adds the earth bank, stakes, banners, shields, spear racks, stones, firewood, ivy and gate thresholds after the ground cover is known. Everything is batched in cells of 44 m and is appearance only.
+- `gate_leaves.gd` hangs two leaves on each gate of the detail map and removes the fixed leaves baked into the early gate meshes. `gate_watch.gd` decides when they shut (`night`, `danger`).
+- `wall_report.gd` finds loose ends of the standing walls and pairs them into openings. `wall_overlay.gd` draws the openings and the reach of a tower. The reach comes from the raid rules (25 m watchtower, 31 m stone tower, keep and gatehouse).
+- `BuildingOperations.wall_repair_plan`, `repair_wall` and `repair_all_walls` hold the repair rules. `ai_stone_defenses.gd`, `mend_walls`, uses the same orders for computer towns.
+- `yard_enclosure.gd` draws the fences and garden walls of houses with the heritage materials. The line, height and gate still come from the house plan, so navigation and party walls are unchanged. Reinforced concrete yards of the modern age keep the older pieces.
+- `garden_plants.gd` makes one shared mesh for each kind of fruit tree, bed, jar and arbour.
+- `tests/wall_upkeep.gd` covers repair, the report, gate hours and the fences.
 
 ## Building the assets
 

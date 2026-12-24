@@ -169,6 +169,11 @@ static func dress_yard(model: Node3D, design: Dictionary, geometry: Dictionary, 
 		occupied.append(Vector3(p.x,p.y,0.5*diameter))
 	for fence: Dictionary in design.get("fences",[]):
 		routes.append({"start":Plan.point(fence.a),"end":Plan.point(fence.b)})
+		if fence.get("kind","")!="gateLine":continue
+		# Nobody plants a bed in the way of the yard gate.
+		var gate:=(Plan.point(fence.a)+Plan.point(fence.b))*.5
+		var inward:=(Plan.point(fence.b)-Plan.point(fence.a)).normalized().orthogonal()*2.*Plan.units_per_m(design)
+		routes.append({"start":gate-inward,"end":gate+inward,"margin":.6*Plan.units_per_m(design)})
 	var veranda: bool = design.get("periodOrnament","")=="veranda" and design.get("roofForm","")!="pediment"
 	for opening: Dictionary in design.get("openings",[]):
 		if opening.type=="door" or opening.get("style")=="shopHatch":

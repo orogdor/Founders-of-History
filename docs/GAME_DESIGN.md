@@ -67,6 +67,14 @@ Eesmärk: kirjeldada soovitud lõppmängu, mitte väita, et kõik funktsioonid o
 - Peendetail on päris geomeetria, mis ilmub kaamera lähenedes. Kaugelt jäävad alles siluett, avad ja materjal. Detaili ei vähendata selleks, et mäng töötaks telefonis; jõudlust hoitakse kauguse järgi.
 - Katustel ja seintel on näha ilm ja aeg: lumi, märg pind, sammal, määrdunud sokkel.
 
+### Müürid, tornid, väravad ja õueaiad (24.12.2026)
+
+- Vallil ja müüril on näha, et neid kasutatakse: palkvalli ees on rohtunud muldvall ja teritatud vaiad, käigul kivihunnikud, värava juures odahoidjad, tornil omaniku värvi lipp. Vana kivimüür kannab vihmajälgi, sammalt, samblikku ja luuderohtu.
+- Väravatel on liikuvad pooled. Need on kinni kella 21.00–5.30, röövlisalga saabumise eel (alla 45 s), kui vaenlase vägi on kõrvalruudul ja lahingu ajal. Oma inimesele ja kõndivale mängijale avaneb värav, kui ta on 6,5 m kaugusel. See on ainult välimus: läbipääsu, piiramise ja röövretkede reeglid ei muutu.
+- Kahjustatud, kuid püsti seisva müüri, torni ja värava saab parandada ehitajatega. Praegune hind ja tööaeg on kolmveerand puuduvast osast, sama määr kui müüri uuendamisel. **Hind on esialgne ja vajab mängus tasakaalustamist.** Varisenud lõik tuleb uuesti ehitada. Arvutilinnad parandavad oma müüre samade reeglite ja hindadega, üks lõik korraga.
+- Rajatise paneel näitab, kas müüriring on suletud, mitu avaust, pooleli või varisenud lõiku on, ja kas torn on mehitatud. Avaused ja torni valveala on maapinnal näha.
+- Majade aiad järgivad ajastut ja paikkonda: punutud vitsaed, kaldu lattidest aed, lippaed, kuivmüür, savimüür õlgkattega, krohvitud müür kivist või katusekividest kattega, tellismüür. Õuedes kasvavad viljapuud, köögivilja- ja oapeenrad, lillepeenrad ja viinapuu varjualune. Need on ainult välimus.
+
 ## 7. Trade, ports, goods and household needs
 
 ### Trade networks and merchant taxes

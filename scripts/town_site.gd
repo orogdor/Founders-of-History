@@ -188,6 +188,13 @@ func boundary(model:Node3D,plan:Dictionary,spans:Array,stair:Dictionary,variant:
 	tint=variant
 	owner_node=model
 	design=plan
+	# House fences are drawn by yard_enclosure.gd; the rest of the loop keeps the forts.
+	var home:Array=spans.filter(func(f):return garden.domestic(f,design)) if model.residential else []
+	if not home.is_empty():
+		var spec:Dictionary=garden.style(plan,model.design_period,variant)
+		var hurdle:Dictionary=garden.hurdle(spec,model.design_period)
+		if preload("res://scripts/yard_enclosure.gd").build(model,plan,home,home.map(func(f):return hurdle if f.kind=="rail" and not f.get("domesticWall",false) else spec),model.design_period,variant):
+			spans=spans.filter(func(f):return not home.has(f))
 	for f in spans:
 		var a:Vector3=model.local(Plan.point(f.a))
 		var b:Vector3=model.local(Plan.point(f.b))

@@ -2841,6 +2841,7 @@ var preview_cursor:=Vector2.ZERO
 var preview_has_materials:=true
 
 func clear_building_preview() -> void:
+	if is_instance_valid(detail_root) and detail_root.has_node("WallOverlay") and selected_building_index<0:detail_root.get_node("WallOverlay").clear()
 	if is_instance_valid(preview_entrance):preview_entrance.queue_free()
 	preview_entrance=null
 	if is_instance_valid(preview_entrance_label):preview_entrance_label.queue_free()
@@ -3292,6 +3293,7 @@ func update_building_preview(screen: Vector2) -> void:
 		material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA;material.albedo_color=Color(0.75,0.3,0.24,0.56) if not error.is_empty() else Color(0.48,0.78,0.36,0.56)
 		tint_building_preview(building_preview,material);building_preview.set_meta("preview_material",material)
 	update_placement_guide(check,nav,type,point,placement_yaw,error)
+	if WallReport.reach(type)>0.:wall_overlay().show_for(point,WallReport.reach(type),false,wall_report(city).openings if type in FortProfile.TYPES else [])
 	build_preview_blocked=not error.is_empty()
 	if build_preview_blocked:
 		build_preview_note=tr(error)
@@ -3866,6 +3868,7 @@ func step_town(city:Dictionary,plan:Lumber.Batch,max_step:float) -> void:
 			if not AIStoneDefenses.continue_outer_ring(game,city,defense_context,ensure_city_runtime,outer_rule,func(parent,x,z):return ai_defense_terrain(parent,x,z,defense_terrain_cache).passable) and not outer_ring_surveys.has(survey_key):ai_outer_survey_step(city)
 		if (masonry_first or not repaired) and float(game.time)>=float(city.get("nextMasonryReview",0)):
 			city.nextMasonryReview=float(game.time)+8.
+			AIStoneDefenses.mend_walls(game,city)
 			AIStoneDefenses.upgrade_old_walls(game,city,fort_upgrade_rule)
 		AIStoneDefenses.tick(game,city,runtime,defense_rule,func():return ai_natural_defense(city,runtime),defense_context,ensure_city_runtime,upgrade_rule,func(parent,x,z):return ai_defense_terrain(parent,x,z,defense_terrain_cache).passable)
 		tick_ai_build(city,runtime)
@@ -8560,6 +8563,46 @@ func upgrade_selected_wall(target: String) -> void:
 	var result:=BuildingOperations.upgrade_wall(game,city,building,target,func(type):return fort_upgrade_rule(city,type))
 	if result.has("error"):update_status(result.error);return
 	Labor.allocate(game,game.cities[active_city_index]);update_resources_status();update_status("The wall upgrade has started.")
+
+func repair_selected_wall(all:=false) -> void:
+	if not city_created or not can_build_on_detail() or settler_mode:return
+	var city:=current_build_context();var buildings:Array=city.economy.buildings
+	if int(city.team)!=0 or selected_building_index<0 or selected_building_index>=buildings.size():return
+	var result:=BuildingOperations.repair_all_walls(game,city) if all else BuildingOperations.repair_wall(game,city,buildings[selected_building_index])
+	if result.has("error"):update_status(tr(str(result.error)));return
+	Labor.allocate(game,game.cities[active_city_index]);update_resources_status()
+	if all:update_status(tr("Repairs have started on %d sections.")%int(result.count)+(" "+tr("%d more wait for materials.")%int(result.left) if int(result.left)>0 else ""))
+	else:update_status(tr("Builders are repairing this structure."))
+
+# ------------------------------------------------ state of the walls
+const WallReport:=preload("res://scripts/wall_report.gd")
+var wall_report_cache:Dictionary={}
+var wall_opening:=0
+
+func wall_report(city:Dictionary)->Dictionary:
+	var stamp:=hash([city.get("id",-1),city.c,city.r,city.get("civicWallClosedV2",false),game.get("terrainRevision",0),city.economy.buildings.filter(func(b):return b.type in FortProfile.TYPES).map(func(b):return [b.type,b.x,b.z,b.get("ready",false),b.get("hp",0),b.get("disabled",false)])])
+	if wall_report_cache.get("stamp")!=stamp:
+		var ground:={}
+		wall_report_cache=WallReport.of(city,func(x,z):return ai_defense_terrain(city,x,z,ground).kind)
+		wall_report_cache.stamp=stamp
+	return wall_report_cache
+
+func wall_overlay()->Node3D:
+	if not is_instance_valid(detail_root):return null
+	var node:=detail_root.get_node_or_null("WallOverlay") as Node3D
+	if node==null:
+		node=preload("res://scripts/wall_overlay.gd").new(detail_root)
+		detail_root.add_child(node)
+	return node
+
+func show_next_wall_opening()->void:
+	if not detail_mode or not city_created:return
+	var list:Array=wall_report(current_build_context()).openings
+	if list.is_empty():return
+	wall_opening=(wall_opening+1)%list.size()
+	var at:Vector2=list[wall_opening].at
+	camera_target=Vector3(at.x,camera_target.y,at.y)
+	update_status(tr("Opening %d of %d in the wall ring.")%[wall_opening+1,list.size()])
 
 func set_fortification_finish(finish: int) -> void:
 	var city:=current_build_context()

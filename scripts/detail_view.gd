@@ -5,6 +5,8 @@ const RiverCrossing = preload("res://scripts/period_river_crossing.gd")
 const Landscape = preload("res://scripts/detail_landscape.gd")
 const GroundMaterial = preload("res://scripts/detail_ground_material.gd")
 const DetailOcean = preload("res://scripts/detail_ocean.gd")
+const Dressing = preload("res://scripts/rampart_dressing.gd")
+const GateWatch = preload("res://scripts/gate_watch.gd")
 const GroundBlend = preload("res://scripts/house_ground_blend.gd")
 const NearMeadow = preload("res://scripts/near_meadow.gd")
 const GroundCover = preload("res://scripts/detail_ground_cover.gd")
@@ -1289,10 +1291,11 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 	ramparts.rebuild(city.economy.buildings,fort_models,age,display_height)
 	patrol_revision=-1
 	if shade_count>0:ContactShades.install(building_root,shade)
-	foot.install(building_root)
 	if ground_cover!=null:
 		ground_cover.set_worn_shapes(worn_shapes,worn_plots)
 		ground_cover.set_areas(cover_areas)
+	dress_ramparts(city,age,fort_models,foot)
+	foot.install(building_root)
 	if had_period_buildings or not period_building_ground.is_empty():
 		for resource in resources:
 			if resource.kind=="berry" and berry_models.has(resource.id):
@@ -1300,6 +1303,22 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 	if visual_period>0:
 		tree_sync_buildings=city.economy.buildings
 		tree_pending=true
+
+## Colours, gear and earthworks of the walls, and somebody to shut the gates.
+func dress_ramparts(city:Dictionary,age:int,models:Dictionary,foot)->void:
+	var gear=Dressing.new(self,age,foot)
+	var gates:=[]
+	for i:int in models:
+		var b:Dictionary=city.economy.buildings[i]
+		gear.add(models[i],b,city.economy.buildings)
+		var leaves:Node=models[i].get_node_or_null("GateLeaves")
+		if leaves!=null:gates.append({"leaves":leaves,"at":Vector2(b.x,b.z)})
+	gear.install(building_root)
+	if gates.is_empty():return
+	var watch:=GateWatch.new()
+	building_root.add_child(watch)
+	watch.setup(self,city,gates)
+	if watch.host!=null:watch.tend(true)
 
 # The river supplies the full-length span. Position edited fittings on its
 # actual sloping deck without stretching the objects to the length of the river.

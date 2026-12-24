@@ -25,6 +25,8 @@ var soil_at:=PackedVector3Array()
 var soil_uv:=PackedVector2Array()
 var soil_tint:=PackedColorArray()
 var r:=RandomNumberGenerator.new()
+## Extra height of the ground under a plant, set while a bank is being planted.
+var rise:=Callable()
 
 func _init(view_:Node3D,age_:int)->void:
 	view=view_
@@ -72,7 +74,7 @@ func survey(model:Node3D,building:Dictionary,design:Dictionary)->void:
 		for side:float in [-1.,1.]:
 			var out:=axis.orthogonal()*side
 			var edge:=at+out*(.42 if building.type=="palisade" else .85)
-			plant(edge-axis*half,edge+axis*half,out,.8,[],false)
+			if building.type!="palisade" or side<0. or age>=5:plant(edge-axis*half,edge+axis*half,out,.8,[],false)
 		return
 	if design.is_empty() or model.get_child_count()==0 or not model.get_child(0) is Node3D:return
 	if design.get("pier") is Dictionary:return
@@ -110,9 +112,15 @@ func survey(model:Node3D,building:Dictionary,design:Dictionary)->void:
 			var thick:=.34 if "tone" in str(wall.kind).to_lower() else .12
 			for side:float in [-1.,1.]:plant(ends[0]+out*side*thick,ends[1]+out*side*thick,out*side,.62,doors,false)
 
-func corner(p:Vector2,alpha:float,shade:float)->void:
-	soil_uv.append(p*.47)
+func soil_vertex(at:Vector3,alpha:float,shade:float)->void:
+	soil_uv.append(Vector2(at.x,at.z)*.47)
 	soil_tint.append(Color(shade,shade,shade,alpha))
+	soil_at.append(at)
+
+## `trodden` earth is dry and pale, like the ways it leads to; soil at a wall stays dark.
+func corner(p:Vector2,alpha:float,shade:float,trodden:=0.)->void:
+	soil_uv.append(p*.47)
+	soil_tint.append(Color(shade,shade+trodden*.5,shade,alpha))
 	soil_at.append(Vector3(p.x,float(view.display_height(p.x,p.y))+.026,p.y))
 
 ## Earth bared by the drip of the eaves, closed round the corners of the house.
@@ -141,18 +149,19 @@ func band(a:Vector2,b:Vector2,out:Vector2,wide:float,worn:float)->void:
 				for j in 3:corner(t[j*2],t[j*2+1],.42)
 
 ## Where feet leave the doorstep the earth is bare and runs out into the grass.
-func threshold(d:Vector2,out:Vector2)->void:
+func threshold(d:Vector2,out:Vector2,wide:=1.15,reach:=0.)->void:
 	var side:=out.orthogonal()
-	var far:=r.randf_range(2.3,3.1)
-	var n:=6
+	var far:=reach if reach>0. else r.randf_range(2.3,3.1)
+	var n:=9 if reach>0. else 6
+	var narrow:=.35 if reach<=0. else wide*.55
 	for i in n:
 		for j in 4:
 			var q:=[]
 			for c:Vector2i in [Vector2i(0,0),Vector2i(1,0),Vector2i(1,1),Vector2i(0,1)]:
 				var t:=float(i+c.x)/n
 				var x:=float(j+c.y)/2.-1.
-				q.append([d+out*(t*far-.1)+side*x*(1.15-.35*t+.12*sin(t*7.+d.x)),.95*(1.-pow(absf(x),2.2))*(1.-smoothstep(.45,1.,t))])
-			for k:int in [0,1,2,0,2,3]:corner(q[k][0],q[k][1],.5)
+				q.append([d+out*(t*far-.1)+side*x*(wide-narrow*t+.12*sin(t*7.+d.x)),.95*(1.-pow(absf(x),2.2))*(1.-smoothstep(.45,1.,t))])
+			for k:int in [0,1,2,0,2,3]:corner(q[k][0],q[k][1],.5,.35 if reach<=0. else 1.)
 
 func put(kind:String,at:Vector2,turn:float,size:float,high:float,tone:Color,sink:=.015)->void:
 	var key:=Vector2i((at/CELL).floor())
@@ -161,7 +170,7 @@ func put(kind:String,at:Vector2,turn:float,size:float,high:float,tone:Color,sink
 	if not lists.has(kind):lists[kind]=PackedFloat32Array()
 	var origin:=Vector2(key)*CELL
 	var cs:=cos(turn)*size;var sn:=sin(turn)*size
-	var y:=float(view.display_height(at.x,at.y))-sink
+	var y:=float(view.display_height(at.x,at.y))-sink+(float(rise.call(at)) if rise.is_valid() else 0.)
 	lists[kind].append_array(PackedFloat32Array([cs,0.,sn,at.x-origin.x,0.,high,0.,y,-sn,0.,cs,at.y-origin.y,tone.r,tone.g,tone.b,1.]))
 
 func plant(a:Vector2,b:Vector2,out:Vector2,lush:float,doors:Array,garden:bool)->void:
@@ -234,6 +243,7 @@ static func soil()->ShaderMaterial:
 	if earth==null:
 		earth=Yard.soil_material(false).duplicate() as ShaderMaterial
 		earth.set_shader_parameter("soil",Color("a08560"))
+		earth.set_shader_parameter("earth_tone",.62)
 		earth.render_priority=2
 	return earth
 
