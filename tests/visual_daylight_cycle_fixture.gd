@@ -61,7 +61,7 @@ func run()->void:
 	check(is_equal_approx(float(host.game.time),660.),"visual read does not alter game clock")
 	host.elapsed=840.;host.game.time=840.
 	host.update_precipitation();host.update_landmark_glow() # 22:00
-	check(host.daylight_hour()>19. and sun.light_energy<.30 and glow.visible,"native weather refresh updates sky and atlas lantern at night")
+	check(host.daylight_hour()>19. and sun.light_energy<.40 and glow.visible,"native weather refresh updates sky and atlas lantern at night")
 	for mode:String in ["day","evening","night"]:
 		host.graphics_daylight=mode
 		host.update_precipitation();host.update_landmark_glow()

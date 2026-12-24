@@ -108,7 +108,7 @@ func _ready() -> void:
 	heading=add_label(page_header,"Main menu",24,Color("f4dfae"))
 	heading.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	heading.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	if hud.ui_bold!=null:heading.add_theme_font_override("font",hud.ui_bold)
+	if hud.ui_bold!=null:heading.add_theme_font_override("font",preload("res://scripts/ui_theme.gd").title_font())
 	back_button=add_button(page_header,"Back",show_home)
 	back_button.size_flags_vertical=Control.SIZE_SHRINK_CENTER
 	ActionArt.decorate(back_button,"medallions/return",26)

@@ -1060,9 +1060,11 @@ func refresh_stores()->void:
 				if snapshot.local:host.show_resource_details()
 				else:dock_menu.open_menu("cities"))
 			stores_body.add_child(goods_button)
-			stores_body.add_child(ActionArt.medal("parcel",tr("Supplies"),func():
+			var orders:=Button.new();orders.text=tr("Supplies");ActionArt.decorate(orders,"medallions/parcel",24)
+			orders.pressed.connect(func():
 				stores_panel.hide()
-				dock_menu.open_market("orders"),false,false))
+				dock_menu.open_market("orders"))
+			stores_body.add_child(orders)
 		position_stores.call_deferred()
 	stores_values[-1].text=total_text
 	for i in rows.size():
