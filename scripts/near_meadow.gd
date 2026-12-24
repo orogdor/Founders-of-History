@@ -257,7 +257,7 @@ func grow_sward(key:Vector2i,cover:Node)->void:
 			var hue:Color=BLOOMS[posmod(int(floor(world.x/19.+sin(world.y*.07)*1.4))*7+int(floor(world.y/17.))*3+(1 if r.randf()<.18 else 0),BLOOMS.size())]
 			blooms.append_array([cs,0.,sn,local.x,0.,size*1.1,0.,h-.01,-sn,0.,cs,local.y,hue.r,hue.g,hue.b,1.])
 			continue
-		var dry:=smoothstep(.55,.95,drift)*.30
+		var dry:=smoothstep(.55,.95,drift)*.14
 		tufts.append_array([cs,0.,sn,local.x,0.,size*(.80+.45*patch),0.,h-.015,-sn,0.,cs,local.y,tone.r*warm*(1.+dry),tone.g*warm,tone.b*warm*(1.-dry),1.])
 	for entry:Array in [["sward",tufts],["bloom",blooms]]:
 		var data:PackedFloat32Array=entry[1]

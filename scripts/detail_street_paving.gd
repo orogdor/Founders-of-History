@@ -2,15 +2,28 @@ extends RefCounted
 
 const Paths=preload("res://scripts/detail_period_path_materials.gd")
 const SAMPLES_PER_METRE:=6
+## Density of the soft mask the road shader reads.
+const SOFT_PER_METRE:=2
 const PATCH_STEP:=0.75
 const RADIUS:=1.43
+const LANE_RADIUS:=1.08
+
+## Before dressed paving a lane and a street are the same trodden bed, so both belong to one
+## surface with one soft edge. Later only the busiest streets are paved.
+static func joined(rank:int,age:int)->bool:
+	return rank==4 or (rank==3 and age<2)
+
+static func radius_for(rank:int)->float:
+	return RADIUS if rank==4 else LANE_RADIUS
+
 static var stamps: Dictionary={}
 
-static func stamp(span: Vector2i) -> Dictionary:
-	if stamps.has(span):
-		return stamps[span]
+static func stamp(span: Vector2i,radius:=RADIUS) -> Dictionary:
+	var key:=Vector3(span.x,span.y,radius)
+	if stamps.has(key):
+		return stamps[key]
 	var tip:=Vector2(span*SAMPLES_PER_METRE)
-	var padding:=ceili(RADIUS*SAMPLES_PER_METRE)+2
+	var padding:=ceili(radius*SAMPLES_PER_METRE)+2
 	var origin:=Vector2i(mini(0,span.x*SAMPLES_PER_METRE),mini(0,span.y*SAMPLES_PER_METRE))-Vector2i.ONE*padding
 	var size:=Vector2i(abs(span.x),abs(span.y))*SAMPLES_PER_METRE+Vector2i.ONE*(padding*2+1)
 	var image:=Image.create_empty(size.x,size.y,false,Image.FORMAT_RGBA8)
@@ -18,17 +31,17 @@ static func stamp(span: Vector2i) -> Dictionary:
 		for x in size.x:
 			var p:=Vector2(origin+Vector2i(x,y))+Vector2.ONE*0.5
 			var closest:=Vector2.ZERO if span==Vector2i.ZERO else Geometry2D.get_closest_point_to_segment(p,Vector2.ZERO,tip)
-			if p.distance_squared_to(closest)<pow(RADIUS*SAMPLES_PER_METRE,2.0):
+			if p.distance_squared_to(closest)<pow(radius*SAMPLES_PER_METRE,2.0):
 				image.set_pixel(x,y,Color.WHITE)
 	var result:={"image":image,"origin":origin}
-	stamps[span]=result
+	stamps[key]=result
 	return result
 
 static func coverage(spots: Array, segments: Array, worn:=false) -> Dictionary:
 	var bounds:=Rect2()
 	var found:=false
 	for spot: Dictionary in spots:
-		if int(spot.rank)!=4:continue
+		if not joined(int(spot.rank),1 if worn else 2):continue
 		var point:=Vector2(spot.pos.x,spot.pos.z)
 		bounds=bounds.expand(point) if found else Rect2(point,Vector2.ZERO)
 		found=true
@@ -44,26 +57,26 @@ static func coverage(spots: Array, segments: Array, worn:=false) -> Dictionary:
 	# points separately, especially when rebuilding long early streets.
 	var connected:={}
 	for segment: Dictionary in segments:
-		if int(segment.rank)!=4:continue
+		if not joined(int(segment.rank),1 if worn else 2):continue
 		var span:=Vector2i((Vector2(segment.b)-Vector2(segment.a)).round())
-		paint(image,base,cells,segment.a,span,worn)
+		paint(image,base,cells,segment.a,span,worn,radius_for(int(segment.rank)))
 		connected[segment.a]=true
 		connected[segment.a+Vector2(span)]=true
 	for spot: Dictionary in spots:
-		if int(spot.rank)!=4:continue
+		if not joined(int(spot.rank),1 if worn else 2):continue
 		var at:=Vector2(spot.pos.x,spot.pos.z)
-		if not connected.has(at):paint(image,base,cells,at,Vector2i.ZERO,worn)
+		if not connected.has(at):paint(image,base,cells,at,Vector2i.ZERO,worn,radius_for(int(spot.rank)))
 	return {"image":image,"position":Vector2(base)/SAMPLES_PER_METRE,"size":Vector2(size)/SAMPLES_PER_METRE,"cells":cells}
 
-static func paint(image: Image,base: Vector2i,cells: Dictionary,point: Vector2,span: Vector2i,worn: bool) -> void:
-	var shape:=stamp(span)
+static func paint(image: Image,base: Vector2i,cells: Dictionary,point: Vector2,span: Vector2i,worn: bool,radius:=RADIUS) -> void:
+	var shape:=stamp(span,radius)
 	var brush: Image=shape.image
 	var origin: Vector2i=shape.origin
 	var destination:=Vector2i((point*SAMPLES_PER_METRE).round())-base+origin
 	image.blit_rect_mask(brush,brush,Rect2i(Vector2i.ZERO,brush.get_size()),destination)
 	var reach:=Vector2(span)
-	var lo:=Vector2i(((point+reach.min(Vector2.ZERO)-Vector2.ONE*(RADIUS+0.32))/PATCH_STEP).floor())
-	var hi:=Vector2i(((point+reach.max(Vector2.ZERO)+Vector2.ONE*(RADIUS+0.32))/PATCH_STEP).floor())
+	var lo:=Vector2i(((point+reach.min(Vector2.ZERO)-Vector2.ONE*(radius+0.32))/PATCH_STEP).floor())
+	var hi:=Vector2i(((point+reach.max(Vector2.ZERO)+Vector2.ONE*(radius+0.32))/PATCH_STEP).floor())
 	for z in range(lo.y,hi.y+1):
 		for x in range(lo.x,hi.x+1):
 			var cell:=Vector2i(x,z)
@@ -74,7 +87,7 @@ static func paint(image: Image,base: Vector2i,cells: Dictionary,point: Vector2,s
 			# streets share one distance, without a new line at each stamp.
 			var relative:=Vector2(cell)*PATCH_STEP-point
 			var foot:=Vector2.ZERO if span==Vector2i.ZERO else Geometry2D.get_closest_point_to_segment(relative,Vector2.ZERO,reach)
-			cells[cell]=minf(cells.get(cell,1.),relative.distance_squared_to(foot)/(RADIUS*RADIUS))
+			cells[cell]=minf(cells.get(cell,1.),relative.distance_squared_to(foot)/(radius*radius))
 
 static func softened_mask(occupancy: Image) -> Image:
 	# People walk on a one-metre grid, so the union has 45-degree corners. Averaging it
@@ -84,7 +97,7 @@ static func softened_mask(occupancy: Image) -> Image:
 	var mask:=Image.create_empty(wide,deep,false,Image.FORMAT_RGBA8)
 	mask.blit_rect(occupancy,Rect2i(Vector2i.ZERO,occupancy.get_size()),Vector2i.ZERO)
 	for i in 3:mask.resize(mask.get_width()/2,mask.get_height()/2,Image.INTERPOLATE_BILINEAR)
-	mask.resize(wide/3,deep/3,Image.INTERPOLATE_CUBIC)
+	mask.resize(wide*SOFT_PER_METRE/SAMPLES_PER_METRE,deep*SOFT_PER_METRE/SAMPLES_PER_METRE,Image.INTERPOLATE_CUBIC)
 	return mask
 
 static func attach_mask(material: ShaderMaterial,road: Dictionary,offset: Vector2) -> void:

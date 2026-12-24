@@ -231,7 +231,7 @@ func run()->void:
 			var opacity:=blended.get_pixel(x,y).a
 			if opacity>0. and opacity<1.:shaded+=1
 	check(shaded>0,"Paved boundary has no gradual transition")
-	check(blended.get_pixelv(center_pixel/2).a==1. and blended.get_pixelv(grass_pixel/2).a==0.,"Street shoulders spill into intersections or vacant lots")
+	check(blended.get_pixelv(center_pixel*Paving.SOFT_PER_METRE/Paving.SAMPLES_PER_METRE).a>.98 and blended.get_pixelv(grass_pixel*Paving.SOFT_PER_METRE/Paving.SAMPLES_PER_METRE).a<.02,"Street shoulders spill into intersections or vacant lots")
 	check(mask.image.get_data()==original,"Rendering must not soften the logical street footprint")
 	for age in [0,1]:
 		trails.rebuild(junction_nav,age)

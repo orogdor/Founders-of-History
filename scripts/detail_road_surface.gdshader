@@ -176,7 +176,7 @@ void fragment() {
 			body.colour *= 1.12;
 			// Feet and rain press earth into loose stones: broad brown stretches, most
 			// along the verge, with the stones washed clean in between.
-			if (joined_paving && body_layer > 2.5) {
+			if (body_layer > 2.5) {
 				float muddy = smoothstep(0.26, 0.60, weather_patch(world * 0.23 + 31.0) * 0.72 + bank * 0.42 + clumps * 0.25);
 				GroundSample earth = layer_loose(2.0, world + 5.1, world_dx, world_dy, weather_patch(world * 0.19 + 2.0));
 				float over = clamp(muddy * 0.92 + (earth.height - body.height) * 0.35 * muddy, 0.0, 0.94);

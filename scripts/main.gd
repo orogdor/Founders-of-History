@@ -9733,10 +9733,10 @@ func update_offer_markers(city: Dictionary) -> void:
 	var material:=StandardMaterial3D.new()
 	material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 	# A plot for sale is pegged out with a line; a full wash of gold would hide its land.
-	material.albedo_color=Color(.95,.74,.32,.055)
+	material.albedo_color=Color(.80,.62,.32,.045)
 	material.cull_mode=BaseMaterial3D.CULL_DISABLED
 	var line:=material.duplicate() as StandardMaterial3D
-	line.albedo_color=Color(.95,.78,.42,.62)
+	line.albedo_color=Color(.62,.50,.31,.72);line.roughness=1.0;line.metallic_specular=0.0
 	for lot:Dictionary in lots:
 		var marker:=MeshInstance3D.new()
 		marker.mesh=DetailView.FieldTerrain.surface(LandMarket.polygon(lot),detail_root.display_height,.13)

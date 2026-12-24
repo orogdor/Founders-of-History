@@ -42,7 +42,10 @@ Eesmärk: kirjeldada soovitud lõppmängu, mitte väita, et kõik funktsioonid o
 
 - Maapind, teed ja taimed on sama detailsed kui majad: 2048 × 2048 pikslit umbes 2,6 meetri kohta koos kõrguse, normaali, kareduse ja varjuga. Lähedalt paistavad rohukõrred, lehed, oksad ja kivikesed.
 - Tee pind näitab ajastut: kiviajal tallatud muld, pronksiajal kruus, rauaajal hulknurksed kiviplaadid, keskajast munakivid. Sillutis lõpeb tervete kividega. Vähem käidud vuukides kasvab rohi.
-- Kaamera ümber kasvab päris rohi. Sillutisel, majade krundil ja vees seda ei ole, jalgrajal on see hõre ja madal.
+- Kaamera ümber kasvab päris rohi. Sillutisel, hoone all, tallatud hoovis ja vees seda ei ole, jalgrajal on see hõre ja madal. Muul krundi maal kasvab rohi edasi (24.12.2026).
+- Linna kohal kõrgemal kaameraga jäävad nähtavaks laiemad rohututid ja õied, et maa ei paistaks tühja pinnana (24.12.2026).
+- Enne kivisillutist on tänav ja selle kõrvalrada sama tallatud pind: looklev, muru söödud servaga ja nurkadeta. Kivi laotakse alles hiljem ja ainult käidavamatele tänavatele (24.12.2026).
+- Ilma käes puit on hallinenud. Maavarad on looduslikku tooni ja savi on ebakorrapärane kaevatud auk. Müügis olev maa on tähistatud nööriga, mitte värvitud pinnaga (24.12.2026).
 - Puuliigid tuntakse ära lehtede järgi (tamm, pärn, kask, kuusk, mänd, palm). Kaugelt jääb võra kuju samaks.
 - Taimed ja kivid on ainult välimus. Ressursid, liikumine ja salvestused nendest ei muutu.
 

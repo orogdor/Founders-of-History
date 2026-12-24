@@ -333,7 +333,9 @@ func skip_far_frame(model: Node3D) -> bool:
 	var every:=1 if d2<FAR_EVERY_2*FAR_EVERY_2 else 2 if d2<FAR_EVERY_4*FAR_EVERY_4 else 4
 	if not camera.is_position_in_frustum(model.global_position+Vector3(0,1,0)):every=OFFSCREEN_EVERY
 	lod_frame+=1
-	if every==1:return false
+	# A body that has never been posed still stands in its rest pose with the arms out;
+	# when the game is paused no later frame would correct it.
+	if every==1 or turn_time==null:return false
 	return (lod_frame+int(model.get_instance_id()%OFFSCREEN_EVERY))%every!=0
 
 static func set_person_shadow(model: Node3D,on: bool) -> void:

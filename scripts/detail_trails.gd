@@ -206,7 +206,7 @@ func rebuild(nav:LocalNavigation,age:=0,layout:=PackedByteArray())->void:
 		var branches := []
 		for direction: Vector2i in links[index]:
 			var branch:=branch_at(links,index,direction)
-			if not branch.segments.any(func(s):return s.rank==4):
+			if not branch.segments.any(func(s):return Paving.joined(int(s.rank),age)):
 				branches.append(branch)
 		var mouths := Junction.join(anchor, branches)
 		if mouths.is_empty():
@@ -219,7 +219,7 @@ func rebuild(nav:LocalNavigation,age:=0,layout:=PackedByteArray())->void:
 				covered[segment.to if mouth.forward else segment.from] = true
 		Junction.fill(surface_for(surfaces, rank), anchor, mouths, height_at, offset, 0.02)
 	for spot in spots:
-		if covered.has(spot.index) or int(spot.rank)==4:
+		if covered.has(spot.index) or Paving.joined(int(spot.rank),age):
 			continue
 		var point := Vector2(spot.pos.x, spot.pos.z)
 		var radius: float = HALF_WIDTHS[spot.rank] * 0.84
@@ -234,7 +234,7 @@ func rebuild(nav:LocalNavigation,age:=0,layout:=PackedByteArray())->void:
 			if exits.has(-dir) and exits[dir].rank==spot.rank and exits[-dir].rank==spot.rank:continue
 		draw_disc(surface_for(surfaces, spot.rank), point, radius, height_at, offset, overlap.get(spot.index,1.))
 	for segment: Dictionary in segments:
-		if not segment.get("hidden", false) and int(segment.rank)!=4:
+		if not segment.get("hidden", false) and not Paving.joined(int(segment.rank),age):
 			# Fade only true dead ends, never bends or trimmed junction mouths.
 			var first:bool=links[segment.from].size()==1
 			var last:bool=links[segment.to].size()==1
@@ -262,10 +262,10 @@ func update_paving(spots: Array,segments: Array,age: int,variant: int,offset: Ve
 	# Traffic determines the continuous footprint. The period still
 	# determines the finish (clay, gravel, basalt, setts or asphalt).
 	for spot: Dictionary in spots:
-		if int(spot.rank)==4:layout.append(int(spot.index))
+		if Paving.joined(int(spot.rank),age):layout.append(int(spot.index)+(0 if int(spot.rank)==4 else 1<<20))
 	for segment: Dictionary in segments:
-		if int(segment.rank)==4:
-			layout.append(-(int(segment.from)*4+DIRECTIONS.find(Vector2i(Vector2(segment.b)-Vector2(segment.a)))+1))
+		if Paving.joined(int(segment.rank),age):
+			layout.append(-((0 if int(segment.rank)==4 else 1<<24)+int(segment.from)*4+DIRECTIONS.find(Vector2i(Vector2(segment.b)-Vector2(segment.a)))+1))
 	layout.sort()
 	if layout==paved_layout and age==paved_age:
 		return

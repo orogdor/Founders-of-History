@@ -359,7 +359,14 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
   reflectance=mix(mix(reflectance,.30,wet*.5),.48,puddle);
   occlusion=mix(occlusion,1.,puddle);
  }
+ // Sunlit pasture kept climbing to a bleached lime; hold its lightest greens back.
+ float glare=smoothstep(.15,.34,dot(surface,vec3(.26,.64,.10)))*temperate*(1.-sand)*(1.-face);
+ surface=mix(surface,surface*vec3(.68,.80,.86),glare);
  surface*=mix(vec3(1.),pasture_season(coast_info.a,founders_wind.w,windrow),temperate*(1.-sand)*(1.-face));
+ // Neighbouring turf layers met as emerald patches in olive grass; keep them in one family.
+ float family=.85*temperate*(1.-sand)*(1.-face);
+ surface.r=mix(surface.r,max(surface.r,surface.g*.61),family);
+ surface.b=mix(surface.b,min(surface.b,surface.g*.42),family);
  float seasonal_mix=founders_autumn*temperate*(1.0-sand)*(1.0-face)*smoothstep(0.22,0.72,windrow);
  surface*=mix(vec3(1.0),vec3(1.12,0.91,0.74),seasonal_mix);
  float snow_cover=max(founders_snow,coast_info.b);

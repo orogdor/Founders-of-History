@@ -31,7 +31,7 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 paint = tint * mix(vec3(1.0), vec3(1.16, 0.86, 0.62), founders_autumn);
+	vec3 paint = tint * mix(vec3(1.0), vec3(1.08, 0.93, 0.70), founders_autumn);
 	paint *= mix(0.74, 1.20, smoothstep(0.0, 0.75, tip));
 	paint = mix(paint, paint * vec3(1.12, 1.10, 0.90), tip * tip * 0.5);
 	paint *= 1.0 + 0.24 * sheen;
