@@ -76,11 +76,11 @@ func _ready() -> void:
 	add_theme_stylebox_override("panel",panel)
 	var scroll:=ScrollContainer.new();scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;add_child(scroll)
 	body=VBoxContainer.new();body.size_flags_horizontal=Control.SIZE_EXPAND_FILL;body.add_theme_constant_override("separation",7);scroll.add_child(body)
-	var sans:=SystemFont.new();sans.font_names=PackedStringArray(["Segoe UI","Arial","sans-serif"]);body.add_theme_font_override("font",sans)
-	var bold:=SystemFont.new();bold.font_names=sans.font_names;bold.font_weight=700
+	var sans:Font=preload("res://scripts/ui_theme.gd").font();body.add_theme_font_override("font",sans)
+	var bold:Font=preload("res://scripts/ui_theme.gd").bold()
 	var header:=HBoxContainer.new();body.add_child(header)
 	title_label=Label.new();title_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL;title_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	title_label.add_theme_font_size_override("font_size",19);title_label.add_theme_font_override("font",bold);title_label.add_theme_color_override("font_color",Color("f1d795"));header.add_child(title_label)
+	title_label.add_theme_font_size_override("font_size",19);title_label.add_theme_font_override("font",preload("res://scripts/ui_theme.gd").title_font());title_label.add_theme_color_override("font_color",Color("f1d795"));header.add_child(title_label)
 	var close:=ActionArt.medal("close","",dismiss)
 	close.size_flags_horizontal=Control.SIZE_SHRINK_END
 	close.custom_minimum_size=Vector2(40,40)
@@ -93,7 +93,7 @@ func _ready() -> void:
 	body.add_child(notice_button)
 	preview=TextureRect.new();preview.custom_minimum_size.y=112;preview.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;preview.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;preview.mouse_filter=Control.MOUSE_FILTER_IGNORE;body.add_child(preview)
 	fort_choices=HBoxContainer.new();fort_choices.visible=false;fort_choices.add_theme_constant_override("separation",6);body.add_child(fort_choices)
-	caption=Label.new();caption.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;caption.add_theme_font_size_override("font_size",11);body.add_child(caption)
+	caption=Label.new();caption.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;caption.add_theme_font_size_override("font_size",13);body.add_child(caption)
 	body.add_child(harbor_panel)
 	harbor_panel.setup(self)
 	body.add_child(topics_row)
@@ -129,8 +129,8 @@ func _ready() -> void:
 			"design_points":"medallions/design","production":"medallions/grain","input":"wood","cost":"medallions/coins",
 			"technology":"medallions/search","progress":"medallions/hammer","remaining":"stone"}.get(pair[0],"medallions/book")
 		row.add_child(ActionArt.picture(symbol,Vector2(20,20)))
-		var name:=Label.new();name.text=pair[1];name.size_flags_horizontal=Control.SIZE_EXPAND_FILL;name.add_theme_font_size_override("font_size",11);row.add_child(name)
-		var value:=Label.new();value.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;value.add_theme_font_size_override("font_size",12);value.add_theme_font_override("font",bold);value.add_theme_color_override("font_color",Color("fff1c7"));row.add_child(value)
+		var name:=Label.new();name.text=pair[1];name.size_flags_horizontal=Control.SIZE_EXPAND_FILL;name.add_theme_font_size_override("font_size",13);row.add_child(name)
+		var value:=Label.new();value.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;value.add_theme_font_size_override("font_size",14);value.add_theme_font_override("font",bold);value.add_theme_color_override("font_color",Color("fff1c7"));row.add_child(value)
 		values[pair[0]]={"row":item,"value":value}
 	worker_row=HBoxContainer.new();body.add_child(worker_row)
 	var worker_title:=Label.new();worker_title.text="Worker limit";worker_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL;worker_row.add_child(worker_title)
@@ -205,7 +205,7 @@ func _ready() -> void:
 		var action: Button=pair[0]
 		ActionArt.decorate(action,pair[1],20)
 		action.custom_minimum_size=Vector2(100,43);action.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-		action.add_theme_font_size_override("font_size",12)
+		action.add_theme_font_size_override("font_size",14)
 	refit_button=Button.new();refit_button.text="Rebuild";ActionArt.decorate(refit_button,"medallions/tools",26)
 	refit_button.pressed.connect(open_refit);actions.add_child(refit_button)
 	refit_dialog=ConfirmationDialog.new();refit_dialog.title="Rebuild the building";refit_dialog.ok_button_text="Start work";refit_dialog.cancel_button_text="Cancel"
@@ -220,7 +220,7 @@ func _ready() -> void:
 	resized.connect(queue_redraw)
 
 func _draw() -> void:
-	PanelFrame.draw_frame(self,PANEL_TEXTURE,size,16.0)
+	draw_style_box(preload("res://scripts/ui_theme.gd").sheet(),Rect2(Vector2.ZERO,size))
 
 func layout() -> void:
 	var viewport:=get_viewport_rect().size
@@ -375,7 +375,7 @@ func refresh_topics(kind:String,team:int)->void:
 		item.queue_free()
 	var label:=Label.new()
 	label.text=tr("Research · %d/%d")%[complete,ids.size()]
-	label.add_theme_font_size_override("font_size",12)
+	label.add_theme_font_size_override("font_size",14)
 	label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 	label.custom_minimum_size.y=41
 	topics_row.add_child(label)

@@ -144,7 +144,7 @@ var web_selection_buttons: Array[Button]=[]
 func _ready() -> void:
  set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);mouse_filter=Control.MOUSE_FILTER_STOP
  var background:=ColorRect.new();background.color=Color("101820");background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);add_child(background)
- var root_theme:=Theme.new();var serif:=SystemFont.new();serif.font_names=PackedStringArray(["Georgia","DejaVu Serif","serif"]);root_theme.default_font=serif;root_theme.default_font_size=14;theme=root_theme
+ var root_theme:=Theme.new();root_theme.default_font=preload("res://scripts/ui_theme.gd").font();root_theme.default_font_size=14;theme=root_theme
  var layout:=VBoxContainer.new();layout_ref=layout;layout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);add_child(layout)
  var header:=PanelContainer.new();header.custom_minimum_size.y=50;var header_style:=StyleBoxTexture.new();header_style.texture=load("res://assets/house_designer/web-header-art.webp");header_style.content_margin_left=5;header_style.content_margin_right=8;header_style.content_margin_top=3;header_style.content_margin_bottom=7;header.add_theme_stylebox_override("panel",header_style);layout.add_child(header)
  var top:=HFlowContainer.new();top.add_theme_constant_override("h_separation",4);header.add_child(top)

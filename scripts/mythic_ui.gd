@@ -61,7 +61,7 @@ static func button(symbol: String,label: String,tooltip: String,action: Callable
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);mouse_filter=Control.MOUSE_FILTER_IGNORE
-	var font:=SystemFont.new();font.font_names=PackedStringArray(["Georgia","Times New Roman","serif"])
+	var font:Font=preload("res://scripts/ui_theme.gd").font()
 	theme=Theme.new();theme.default_font=font;theme.default_font_size=15;theme.set_color("font_color","Label",Color("e4e6d9"));theme.set_color("font_color","Button",Color("e9dfc5"))
 	launcher=preload("res://scripts/ui_action_art.gd").medal("book","",toggle_catalog)
 	launcher.tooltip_text="Creature atlas · B"

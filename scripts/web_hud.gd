@@ -71,8 +71,8 @@ const TILE_ART={"wood":"ui-art-v263_res_wood","stone":"ui-art-v263_res_stone","w
 const TILE_LABELS={"wood":"Forest","stone":"Stone","water":"Fresh water","grain":"Fertile land","game":"Game animals","fish":"Fish","clay":"Clay","copper":"Copper ore","tin":"Tin ore","ore":"Iron ore","coal":"Coal","oil":"Oil deposit"}
 var resource_details_open:=false
 var tile_clock:=0.0
-var ui_font: SystemFont
-var ui_bold: SystemFont
+var ui_font: Font
+var ui_bold: Font
 
 const OpeningGuide = preload("res://scripts/opening_guide.gd")
 var opening_guide: PanelContainer
@@ -93,9 +93,16 @@ func _ready() -> void:
 	resource_overlay.host=host
 	add_child(resource_overlay);move_child(resource_overlay,0)
 	map_actions=PopupMenu.new()
-	for entry in [["Show or hide resources","wood"],["Show or hide unexplored areas","layers"],["Choose a settler","settler"],["Open a town or settler","city"],["Choose the army's target","army"],["Open the chosen tile's detail map","map"],["Towns overview","house"],["Choose your army","guard"],["Automatic exploration","reroll"],["View the opponent's settlement","relations"],["Walk on the detail map","walk"]]:
-		map_actions.add_icon_item(ActionArt.texture(entry[1]),entry[0])
-		map_actions.set_item_icon_max_width(map_actions.item_count-1,24)
+	# Grouped by what the player is after; the numbers are the choices in map_action().
+	for group:Array in [
+		["Choose",[2,"Choose a settler","settler"],[7,"Choose your army","guard"],[6,"Towns overview","house"]],
+		["Order",[4,"Choose the army's target","army"],[8,"Automatic exploration","reroll"]],
+		["Open",[3,"Open a town or settler","city"],[5,"Open the chosen tile's detail map","map"],[9,"View the opponent's settlement","relations"],[10,"Walk on the detail map","walk"]],
+		["Show",[0,"Show or hide resources","wood"],[1,"Show or hide unexplored areas","layers"]]]:
+		map_actions.add_separator(tr(group[0]))
+		for entry:Array in group.slice(1):
+			map_actions.add_icon_item(ActionArt.texture(entry[2]),entry[1],entry[0])
+			map_actions.set_item_icon_max_width(map_actions.item_count-1,24)
 	map_actions.id_pressed.connect(map_action)
 	add_child(map_actions)
 	selection_actions=PopupMenu.new();selection_actions.id_pressed.connect(context_action);add_child(selection_actions)
@@ -121,7 +128,7 @@ func _ready() -> void:
 	diplomacy_screen=AcceptDialog.new();diplomacy_screen.set_script(DiplomacyScreen);diplomacy_screen.host=host;diplomacy_screen.theme=legacy_panel.theme;add_child(diplomacy_screen)
 	city_overview=AcceptDialog.new();city_overview.set_script(CityOverview);city_overview.host=host;add_child(city_overview)
 	stores_panel=PanelContainer.new();stores_panel.visible=false;stores_panel.mouse_filter=Control.MOUSE_FILTER_STOP
-	stores_panel.add_theme_stylebox_override("panel",UiTheme.gilt(16,16,15));stores_panel.theme=legacy_panel.theme;add_child(stores_panel)
+	stores_panel.add_theme_stylebox_override("panel",UiTheme.sheet(16));stores_panel.theme=legacy_panel.theme;add_child(stores_panel)
 	stores_scroll=ScrollContainer.new()
 	stores_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	stores_panel.add_child(stores_scroll)
@@ -129,7 +136,7 @@ func _ready() -> void:
 	stores_body.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	stores_scroll.add_child(stores_body)
 	tile_panel=PanelContainer.new();tile_panel.visible=false;tile_panel.mouse_filter=Control.MOUSE_FILTER_STOP
-	var tile_style:=UiTheme.gilt()
+	var tile_style:=UiTheme.sheet(12)
 	tile_panel.add_theme_stylebox_override("panel",tile_style);tile_panel.theme=legacy_panel.theme;add_child(tile_panel)
 	var tile_body:=VBoxContainer.new();tile_body.add_theme_constant_override("separation",5);tile_panel.add_child(tile_body)
 	tile_title=Label.new();tile_title.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;tile_body.add_child(tile_title)
@@ -141,6 +148,8 @@ func _ready() -> void:
 	opening_guide.host = host
 	opening_guide.hud = self
 	add_child(opening_guide)
+	get_window().size_changed.connect(fit_window)
+	fit_window()
 	get_viewport().size_changed.connect(layout)
 	layout()
 
@@ -170,7 +179,7 @@ func text_item(name: String, content: String, font_size: int, color := Color("f5
 	return node
 
 const CARD_ERAS:=["stone","bronze","iron"]
-const CARD_TITLES:={"cities":"Cities","build":"Build","armies":"Armies","trade":"Trade","diplomacy":"Diplomacy","journal":"Notices"}
+const CARD_TITLES:={"cities":"Towns","build":"Build","armies":"Armies","trade":"Trade","diplomacy":"Diplomacy","journal":"Notices"}
 var card_era:="stone"
 
 const CITY_PORTRAITS:={"bronze":"res://assets/ui/tech/fortifications.webp","iron":"res://assets/ui/tech/iron_markets.webp"}
@@ -278,7 +287,8 @@ func research_portrait(button:TextureButton,id:String)->void:
 	button.material.set_shader_parameter("cell",cell)
 
 func build_hud() -> void:
-	picture("header","ui-art-v302_header")
+	var header:=Panel.new();header.mouse_filter=Control.MOUSE_FILTER_STOP
+	header.add_theme_stylebox_override("panel",top_bar());add_child(header);elements.header=header
 	var shield:=TextureRect.new()
 	shield.texture=preload("res://assets/ui/founders_shield.tres")
 	shield.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
@@ -286,7 +296,8 @@ func build_hud() -> void:
 	shield.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	add_child(shield);elements["brand_shield"]=shield
 	var brand:=text_item("brand_name","Founders of History",17)
-	brand.add_theme_font_override("font",ui_bold)
+	brand.add_theme_font_override("font",UiTheme.title_font())
+	brand.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
 	brand.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	var stock_bar:=Panel.new();stock_bar.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	stock_bar.add_theme_stylebox_override("panel",menu_box(Color("142936"),Color("92784b")))
@@ -313,18 +324,24 @@ func build_hud() -> void:
 	add_child(weather)
 	elements.weather=weather
 	var status_back:=Panel.new();status_back.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	status_back.add_theme_stylebox_override("panel",UiTheme.gilt(9,0,0,Color(1,1,1,.95)));add_child(status_back);elements.status_back=status_back
+	status_back.add_theme_stylebox_override("panel",UiTheme.plate(Color(.075,.150,.205,.90),Color(.040,.090,.130,.92),Color("b8935070"),8,0,0,.06));add_child(status_back);elements.status_back=status_back
 	var hint:=text_item("status_line","",15)
 	hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	hint.max_lines_visible=2;hint.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
-	hotspot("world_toggle","Switch map view",func():host.toggle_detail())
+	labels.world_title.hide()
+	hotspot("world_toggle","",func():if host.detail_mode:host.toggle_detail())
+	hotspot("town_toggle","",func():if not host.detail_mode:host.toggle_detail())
+	for key:String in ["world_toggle","town_toggle"]:
+		var tab:Button=elements[key];tab.flat=false;tab.theme=UiTheme.shared()
+		tab.add_theme_font_override("font",UiTheme.title_font())
+		ActionArt.decorate(tab,"map" if key=="world_toggle" else "city",26)
 	for key:String in HEADER_STOCK:
 		hotspot(key+"_button","",open_stores.bind(key))
 		var button:Button=elements[key+"_button"]
 		button.mouse_entered.connect(hover_stores.bind(key))
 		button.add_theme_stylebox_override("hover",UiTheme.box(Color("f3c87b18"),Color("c89c5344"),1,4,0,0))
 	hotspot("gold_button",tr("Treasury"),open_stores.bind("materials"))
-	hotspot("population_button",tr("Cities"),func():stores_panel.hide();dock_menu.open_menu("cities"))
+	hotspot("population_button",tr("Towns"),func():stores_panel.hide();dock_menu.open_menu("cities"))
 	image_button("pause","ui-art-v306_pause","Pause the game",func():host.toggle_simulation_pause())
 	image_button("settings","ui-art-v306_settings","Menu and game settings",toggle_menu)
 	picture("research_frame","ui-art-v302_research")
@@ -355,7 +372,6 @@ func build_hud() -> void:
 		plus.add_theme_color_override("font_color",Color("f5d790"));plus.add_theme_color_override("font_shadow_color",Color.BLACK);plus.add_theme_constant_override("shadow_offset_y",1)
 		plus.set_meta("base_font_size",25);plus.add_theme_font_size_override("font_size",25);slot.add_child(plus);elements["research_queue_plus_"+str(i)]=plus
 	image_button("research_all","ui-art-v291_research_city","All discoveries",open_research)
-	picture("footer","ui-art-v291_footer_wood")
 	picture("dock_background","ui-art-v304_panel")
 	picture("map_frame","ui-art-v302_minimap")
 	minimap.get_parent().remove_child(minimap)
@@ -368,8 +384,7 @@ func build_hud() -> void:
 	image_button("resource_layer","ui-art-v291_map_show","Show or hide deposits",toggle_resource_layer)
 	image_button("map_switch","ui-art-v263_cmd_map","Switch map view",func():host.toggle_detail())
 	var walk:=Button.new();walk.text="Walk";walk.tooltip_text="Walk on the detail map in first-person view";walk.pressed.connect(func():host.fpv_walker.start());walk.theme=UiTheme.shared()
-	walk.add_theme_font_size_override("font_size",12)
-	walk.add_theme_stylebox_override("normal",UiTheme.gilt(6,5,3))
+	walk.add_theme_font_size_override("font_size",15)
 	add_child(walk);elements.walk=walk;ActionArt.decorate(walk,"walk",20)
 	var wall_shape:=Button.new();wall_shape.tooltip_text="Straight or curved wall (C)";wall_shape.pressed.connect(host.toggle_wall_shape);add_child(wall_shape);elements.wall_shape=wall_shape;ActionArt.decorate(wall_shape,"wall",20)
 	var wall_tier:=Button.new();wall_tier.tooltip_text="Timber rampart height: small, low, tall (T)";wall_tier.pressed.connect(host.toggle_wall_tier);add_child(wall_tier);elements.wall_tier=wall_tier;ActionArt.decorate(wall_tier,"wood_wall",20)
@@ -383,42 +398,64 @@ func build_hud() -> void:
 	notice_badge.set_anchors_preset(Control.PRESET_TOP_RIGHT);notice_badge.offset_left=-24;notice_badge.offset_top=3;notice_badge.offset_right=-4;notice_badge.offset_bottom=23;notice_badge.hide()
 	notice_hint=Button.new();notice_hint.name="NoticeHint";notice_hint.text=tr("New notice · open the board");notice_hint.add_theme_font_size_override("font_size",13)
 	notice_hint.add_theme_stylebox_override("normal",menu_box(Color("243b49"),Color("eac274")));notice_hint.pressed.connect(func():open_card("journal"));add_child(notice_hint);notice_hint.hide()
-	picture("selection_frame","ui-art-v302_selection")
+	var card:=Panel.new();card.mouse_filter=Control.MOUSE_FILTER_STOP
+	card.add_theme_stylebox_override("panel",UiTheme.sheet());add_child(card);elements.selection_frame=card
+	var ring:=Panel.new();ring.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(ring);elements.portrait_ring=ring
 	image_button("selection_info","ui-art-v303_map_layers","Orders for the selected unit",show_selection_actions)
 	image_button("selection_menu","ui-art-v306_settings","Menu and game settings",toggle_menu)
 	var portrait:=picture("portrait","ui-art-v263_unit_settler")
 	var mask:=Shader.new()
 	mask.code="shader_type canvas_item; void fragment(){ if (distance(UV, vec2(0.5)) > 0.5) discard; COLOR *= texture(TEXTURE, UV); }"
 	var material:=ShaderMaterial.new();material.shader=mask;portrait.material=material
-	text_item("selection_name","Settler",19,Color("24170c"))
-	for i in 4:image_button("action_"+str(i),"ui-art-v303_action_focus","Action for the selected unit",context_action.bind(i))
+	var chosen:=text_item("selection_name","Settler",20)
+	chosen.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT;chosen.add_theme_font_override("font",UiTheme.title_font())
+	chosen.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	var facts:=RichTextLabel.new();facts.bbcode_enabled=true;facts.scroll_active=false;facts.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	facts.theme=UiTheme.shared();facts.add_theme_constant_override("line_separation",1);add_child(facts);elements.selection_facts=facts
+	for i in 4:
+		var order:=Button.new();order.theme=UiTheme.shared();order.clip_text=true
+		order.icon_alignment=HORIZONTAL_ALIGNMENT_LEFT;order.alignment=HORIZONTAL_ALIGNMENT_LEFT
+		order.pressed.connect(context_action.bind(i));add_child(order);elements["action_"+str(i)]=order
+
+## The bar is one calm surface with a gilt lower edge; it carries no ornament of its own.
+static func top_bar() -> StyleBox:
+	var bar:=UiTheme.plate(Color("20384a"),Color("0c1a25"),Color("c39a54"),3,0,0,.05)
+	bar.expand_margin_left=8;bar.expand_margin_right=8;bar.expand_margin_top=8
+	return bar
 
 func place(name: String, x: float, y: float, w: float, h: float, fit := 1.0) -> void:
 	var node: Control = elements[name]
 	node.position=Vector2(x,y)*ui_scale*fit
 	node.size=Vector2(w,h)*ui_scale*fit
 
+## Panels, letters and buttons are drawn for a 1080-line screen. On a larger one everything
+## grows together and stays sharp; the 3D picture always uses every pixel of the window.
+func fit_window() -> void:
+	var window:=get_window()
+	var factor:=snappedf(clampf(minf(window.size.x/1920.0,window.size.y/1080.0),1.0,3.0),.01)
+	if not is_equal_approx(window.content_scale_factor,factor):window.content_scale_factor=factor
+
 func layout() -> void:
 	if elements.is_empty():return
 	var viewport := get_viewport_rect().size
 	ui_scale=minf(viewport.x/1672.0,viewport.y/941.0)*user_ui_scale
 	var right:=viewport.x/ui_scale
-	place("header",0,-13,right,78)
-	place("brand_shield",right*0.025,4,right*0.029,51)
-	place("brand_name",right*.053,4,right*.102,22)
+	place("header",0,0,right,54)
+	place("brand_shield",10,4,42,47)
+	place("brand_name",58,4,right*.105,24)
 	var header_font_scale:=minf(ui_scale,viewport.x/1672.0)
 	place("world_title",right*0.396,2,right*0.211,45)
-	place("world_toggle",right*0.396,2,right*0.211,45)
-	var badge_x:=right*.807
-	place("weather",badge_x,4,40,42)
-	place("clock",badge_x+40.,5,right*.91-badge_x-42.,40)
+	place("world_toggle",right*.660,7,right*.080,40)
+	place("town_toggle",right*.743,7,right*.080,40)
+	var badge_x:=right*.834
+	place("weather",badge_x,6,40,42)
+	place("clock",badge_x+44.,7,right*.935-badge_x-46.,40)
 	place("status_line",right*0.30,62,right*0.40,42)
 	place("status_back",right*.30-7,60,right*.40+14,46)
-	place("walk",265,60,116,43)
 	place("wall_shape",388,60,100,36)
 	place("wall_tier",493,60,105,36)
-	place("pause",right*0.91,4,48,45)
-	place("settings",right*0.952,4,42,43)
+	place("pause",right-104,5,46,44)
+	place("settings",right-54,6,42,42)
 	for label in labels.values():
 		label.add_theme_font_size_override("font_size",maxi(9,roundi(float(label.get_meta("base_font_size"))*ui_scale)))
 	var brand: Label=labels["brand_name"]
@@ -454,7 +491,8 @@ func layout_narrow_header(viewport: Vector2) -> void:
 	place("settings",w-42,3,38,38,pixels)
 	place("narrow_stock_bar",6,43,w-12,31,pixels)
 	place("world_title",w*.34,3,w*.32,39,pixels)
-	place("world_toggle",w*.34,3,w*.32,39,pixels)
+	place("world_toggle",w*.30,3,w*.19,36,pixels)
+	place("town_toggle",w*.50,3,w*.19,36,pixels)
 	place("clock",46,5,60,34,pixels)
 	labels.clock.add_theme_font_size_override("font_size",11)
 	place("status_back",6,79,w-12,29,pixels)
@@ -503,8 +541,7 @@ func layout_bottom(viewport: Vector2) -> void:
 	var scale_fit:=minf(ui_scale,minf(viewport.x/1560.0,viewport.y/850.0))
 	var ratio:=scale_fit/ui_scale
 	var right:=viewport.x/scale_fit
-	var bottom:=viewport.y/scale_fit
-	place("footer",0,bottom-44,right,44,ratio)
+	var bottom:=viewport.y/scale_fit+18.0
 	place("map_frame",0,bottom-401,344,376,ratio)
 	place("minimap",28.2,bottom-307.4,232,232,ratio)
 	place("zoom_in",115,bottom-378,62,64,ratio)
@@ -513,49 +550,40 @@ func layout_bottom(viewport: Vector2) -> void:
 	place("layers",267,bottom-281,62,64,ratio)
 	place("resource_layer",267,bottom-209,62,64,ratio)
 	place("map_switch",26,bottom-375,73,72,ratio)
-	var left:=354.0;var available:=right-left-374.0;var gap:=8.0
+	var left:=354.0;var available:=(selection_edge(viewport)-10.0)/scale_fit-left;var gap:=8.0
 	var card_width: float=(available-gap*5.0)/6.0
 	var card_height:=card_width*1.5
-	var card_y:=bottom-56-card_height
-	place("dock_background",312,card_y-14,right-649,card_height+28,ratio)
+	var card_y:=bottom-38-card_height
+	place("dock_background",left-14,card_y-14,available+28,card_height+28,ratio)
 	for i in 6:
 		var key: String=["cities","build","armies","trade","diplomacy","journal"][i]
 		place("card_"+key,left+i*(card_width+gap),card_y,card_width,card_height,ratio)
 		parchment_title(elements["card_"+key],key)
-	place("selection_frame",right-384,bottom-408,384,386,ratio)
-	place("selection_info",right-180,bottom-385,63,62,ratio)
-	place("selection_menu",right-111,bottom-389,65,69,ratio)
-	place("portrait",right-273,bottom-311,226,185,ratio)
-	place("selection_name",right-273,bottom-128,226,47,ratio)
-	labels["selection_name"].add_theme_font_size_override("font_size",maxi(9,roundi(19*scale_fit)))
-	place("action_0",right-363,bottom-281,77,77,ratio)
-	place("action_1",right-323,bottom-343,77,77,ratio)
-	place("action_2",right-259,bottom-383,77,77,ratio)
-	place("action_3",right-363,bottom-200,77,77,ratio)
+	place("walk",12,bottom-448,126,42,ratio)
+	place_selection(viewport)
 	if dock_menu!=null:
 		dock_menu.set_geometry(Vector2(left,card_y)*scale_fit,Vector2(available,card_height)*scale_fit,Vector2(card_width,card_height)*scale_fit)
 
 func layout_compact_bottom(viewport: Vector2) -> void:
 	var scale_fit:=minf(ui_scale,minf(viewport.x/1560.0,viewport.y/850.0))*.74
-	var ratio:=scale_fit/ui_scale;var right:=viewport.x/scale_fit;var bottom:=viewport.y/scale_fit
+	var ratio:=scale_fit/ui_scale;var right:=viewport.x/scale_fit;var bottom:=(viewport.y+(0.0 if viewport.x<720.0 else 16.0))/scale_fit
 	var narrow:=viewport.x<720.0
 	var map_bottom:=bottom-76.0/scale_fit if narrow else bottom
-	place("footer",0,bottom-34,right,34,ratio)
 	place("map_frame",0,map_bottom-401,344,376,ratio)
 	place("minimap",28.2,map_bottom-307.4,232,232,ratio)
 	place("zoom_in",115,map_bottom-378,62,64,ratio);place("zoom_out",172,map_bottom-367,62,64,ratio)
 	place("center",230,map_bottom-341,62,64,ratio);place("layers",267,map_bottom-281,62,64,ratio)
 	place("resource_layer",267,map_bottom-209,62,64,ratio);place("map_switch",26,map_bottom-375,73,72,ratio)
 	var left:=10.0/scale_fit if narrow else 354.0
-	var available:=right-left*2.0 if narrow else right-left-374.0
+	var available:=right-left*2.0 if narrow else (selection_edge(viewport)-10.0)/scale_fit-left
 	var gap:=5.0/scale_fit if narrow else 12.0
 	var card_width: float=(available-gap*5.0)/6.0
 	if not narrow:card_width=minf(168.0,card_width)
 	var card_height:=minf(66.0/scale_fit,card_width*1.07) if narrow else card_width*1.1
-	var card_y:=bottom-(8.0/scale_fit if narrow else 48.0)-card_height
+	var card_y:=bottom-(8.0 if narrow else 40.0)/scale_fit-card_height
 	var strip_width:=card_width*6+gap*5;var strip_x:=left+(available-strip_width)*.5
 	place("dock_background",strip_x-14,card_y-12,strip_width+28,card_height+24,ratio)
-	var names:=["Cities","Build","Armies","Market","Relations","Notices"] if narrow else ["Cities","Build","Armies","Trade","Diplomacy","Notices"]
+	var names:=["Towns","Build","Armies","Market","Relations","Notices"] if narrow else ["Towns","Build","Armies","Trade","Diplomacy","Notices"]
 	for i in 6:
 		var key: String=["cities","build","armies","trade","diplomacy","journal"][i]
 		var card: TextureButton=elements["card_"+key]
@@ -568,18 +596,14 @@ func layout_compact_bottom(viewport: Vector2) -> void:
 		var caption: Panel=card.get_node_or_null("Caption")
 		if not caption:
 			caption=Panel.new();caption.name="Caption";caption.mouse_filter=Control.MOUSE_FILTER_IGNORE;card.add_child(caption)
-			caption.add_theme_stylebox_override("panel",UiTheme.gilt(5,0,0))
+			caption.add_theme_stylebox_override("panel",UiTheme.plate(Color("20384a"),Color("122431"),Color("a5844a"),4,0,0,.08))
 			var label:=Label.new();label.name="Name";label.mouse_filter=Control.MOUSE_FILTER_IGNORE;label.text=tr(names[i]);label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);caption.add_child(label)
 		var caption_height:=16.0 if narrow else 24.0
 		caption.show();caption.position=Vector2(0,card.size.y-caption_height);caption.size=Vector2(card.size.x,caption_height)
-		caption.get_node("Name").text=names[i]
+		caption.get_node("Name").auto_translate_mode=Node.AUTO_TRANSLATE_MODE_DISABLED;caption.get_node("Name").text=tr(names[i],"menu")
 		caption.get_node("Name").add_theme_font_size_override("font_size",10 if narrow else clampi(roundi(18*scale_fit),11,15))
-	place("selection_frame",right-384,map_bottom-408,384,386,ratio)
-	place("selection_info",right-180,map_bottom-385,63,62,ratio);place("selection_menu",right-111,map_bottom-389,65,69,ratio)
-	place("portrait",right-273,map_bottom-311,226,185,ratio);place("selection_name",right-273,map_bottom-128,226,47,ratio)
-	labels.selection_name.add_theme_font_size_override("font_size",maxi(11,roundi(19*scale_fit)))
-	place("action_0",right-363,map_bottom-281,77,77,ratio);place("action_1",right-323,map_bottom-343,77,77,ratio)
-	place("action_2",right-259,map_bottom-383,77,77,ratio);place("action_3",right-363,map_bottom-200,77,77,ratio)
+	if not narrow:place("walk",12,map_bottom-462,170,54,ratio)
+	place_selection(viewport)
 	if narrow:
 		var bottom_px: float=map_bottom*scale_fit
 		var pixels:=1.0/ui_scale
@@ -588,17 +612,117 @@ func layout_compact_bottom(viewport: Vector2) -> void:
 			place(["map_switch","zoom_in","zoom_out","center","layers","resource_layer"][i],6.0+34.0*i,tools_y,32,32,pixels)
 		place("map_frame",4,bottom_px-88,89,87,pixels)
 		place("minimap",11,bottom_px-66,61,59,pixels)
-		place("selection_frame",viewport.x-100,bottom_px-100,100,98,pixels)
-		place("portrait",viewport.x-78,bottom_px-76,61,48,pixels)
-		place("selection_name",viewport.x-89,bottom_px-30,82,20,pixels)
-		place("selection_info",viewport.x-112,bottom_px-92,34,34,pixels)
-		for i in 4:
-			place("action_"+str(i),viewport.x-148+i*35,bottom_px-142,33,33,pixels)
 	if dock_menu!=null:
 		var expanded_width:=clampf(150.0*user_ui_scale,132.0,180.0)
 		var expanded_height:=minf(expanded_width*1.5,viewport.y*.34)
-		var dock_bottom: float=card_y*scale_fit-8.0 if narrow else viewport.y-32.0
+		var dock_bottom: float=card_y*scale_fit-8.0 if narrow else viewport.y-8.0
 		dock_menu.set_geometry(Vector2(left*scale_fit,dock_bottom-expanded_height),Vector2(available*scale_fit,expanded_height),Vector2(expanded_width,expanded_height))
+
+func selection_scale(viewport: Vector2) -> float:return clampf(viewport.y/1080.0*sqrt(user_ui_scale),.62,1.5)
+func selection_edge(viewport: Vector2) -> float:return viewport.x-8.0-410.0*selection_scale(viewport)
+
+## Who is chosen, how it is doing and what it can be told to do, in one card.
+func place_selection(viewport: Vector2) -> void:
+	var fit:=selection_scale(viewport);var narrow:=viewport.x<720.0
+	var size_:=Vector2(minf(viewport.x-12.0,410*fit),(214 if not narrow else 112)*fit)
+	var at:=Vector2(viewport.x-size_.x-8,viewport.y-size_.y-(8.0 if not narrow else 86.0))
+	var put:=func(name:String,x:float,y:float,w:float,h:float):
+		elements[name].position=at+Vector2(x,y)*fit;elements[name].size=Vector2(w,h)*fit
+	elements.selection_frame.position=at;elements.selection_frame.size=size_
+	var face:=112.0 if not narrow else 56.0;var wide:=size_.x/fit
+	put.call("portrait",16,14,face,face);put.call("portrait_ring",12,10,face+8,face+8)
+	elements.portrait_ring.add_theme_stylebox_override("panel",UiTheme.box(Color(0,0,0,0),UiTheme.GOLD,maxi(2,roundi(3*fit)),roundi((face+8)*fit*.5),0,0))
+	put.call("selection_name",face+32,10,wide-face-46,30)
+	labels.selection_name.add_theme_font_size_override("font_size",maxi(12,roundi(20*fit)))
+	put.call("selection_facts",face+32,42,wide-face-46,86)
+	for key in ["normal_font_size","bold_font_size"]:elements.selection_facts.add_theme_font_size_override(key,maxi(11,roundi(15*fit)))
+	elements.selection_facts.visible=not narrow
+	for i in 4:
+		var order:Button=elements["action_"+str(i)];var w:=(wide-32.0)*.5
+		if narrow:put.call("action_"+str(i),12+i*((wide-24)/4.0),70,(wide-24)/4.0-4,34)
+		else:put.call("action_"+str(i),12+(i%2)*(w+8),136+(i/2)*36,w,33)
+		order.add_theme_font_size_override("font_size",maxi(10,roundi(14*fit)))
+		order.add_theme_constant_override("icon_max_width",roundi(24*fit))
+	for key in ["selection_info","selection_menu"]:elements[key].hide()
+
+## The two map views are one switch: the lit half is where you are.
+var shown_view:=-1
+func mark_view() -> void:
+	var now:=(1 if host.detail_mode else 0)+2*(hash(TranslationServer.get_locale())&0xffff)
+	if now==shown_view:return
+	shown_view=now
+	for key:String in ["world_toggle","town_toggle"]:
+		var tab:Button=elements[key];var here:bool=(key=="town_toggle")==host.detail_mode
+		tab.text=tr("World") if key=="world_toggle" else tr("Town")
+		tab.tooltip_text=tr("World map") if key=="world_toggle" else tr("Detail map");tab.accessibility_name=tab.tooltip_text
+		for style:String in ["normal","hover","pressed"]:tab.add_theme_stylebox_override(style,UiTheme.button_plate("pressed" if here else style,8,3))
+		tab.add_theme_color_override("font_color",Color("fff0c4") if here else Color("bfb59b"))
+
+func city_picture(_city: Dictionary) -> String:return city_portrait_path()
+
+func facts_where(at: Dictionary) -> String:return tr("Tile %d · %d")%[int(at.c)+1,int(at.r)+1]
+
+func city_facts(city: Dictionary) -> Array:
+	var realm:Dictionary=city.economy.realms[int(city.team)];var pop:=floori(float(realm.pop))
+	var lines:=[tr("%d residents · %d homes")%[pop,floori(Economy.housing_capacity(preload("res://scripts/district_context.gd").all_buildings(city)))]]
+	var food:=preload("res://scripts/city_needs.gd").food_total(realm.resources);var rate:Variant=Trends.per_minute(int(city.id),"food")
+	lines.append(tr("Food %s")%Overview.number(food)+("" if rate==null or absf(float(rate))<.05 else " (%s)"%Trends.label(rate)))
+	var works:=0
+	for b:Dictionary in city.economy.buildings:
+		if not b.get("ready",true):works+=1
+	lines.append(tr("%d under construction")%works if works>0 else tr("Nothing under construction"))
+	return lines
+
+func settler_facts(person: Dictionary) -> Array:
+	var left:int=person.get("path",[]).size()
+	return [facts_where(person),tr("On the way · %d tiles left")%left if left>0 else tr("Ready for orders")]
+
+func army_facts(army: Dictionary) -> Array:
+	var count:=0;var health:=0.0;var full:=0.0
+	for unit:Dictionary in preload("res://scripts/army_management.gd").units(host.game,army):
+		if float(unit.get("hp",0))<=0:continue
+		count+=1;health+=float(unit.hp);full+=float(Economy.DATA.data.troops.get(unit.kind,{}).get("hp",unit.hp))
+	var left:int=army.get("path",[]).size()
+	return [tr("Units %d · health %d%%")%[count,roundi(100.0*minf(1.0,health/maxf(1.0,full)))],facts_where(army),tr("Exploring on its own") if army.get("autoExplore",false) else tr("On the way · %d tiles left")%left if left>0 else tr("Ready for orders")]
+
+func ship_facts(ship: Dictionary) -> Array:
+	var left:int=ship.get("path",[]).size()
+	var work:=tr("On the way · %d tiles left")%left if left>0 else tr("Moored")
+	if ship.has("fishingTrip"):work=tr("Returning with catch") if ship.fishingTrip.get("returning",false) else tr("Fishing")
+	elif ship.get("autoSurvey",false):work=tr("Coastal guard") if ship.kind in ["warship","ram_galley"] else tr("Automatic fishing") if ship.kind=="fishing_boat" else tr("Exploring")
+	elif ship.get("cargo") is Dictionary:work=tr("Troops aboard") if ship.cargo.kind=="army" else tr("Settler aboard")
+	return [work,tr("%.0f HP")%float(ship.hp)]
+
+var facts_clock:=0.0
+var facts_for:=""
+func refresh_selection_facts(delta: float) -> void:
+	facts_clock+=delta
+	var who:String=str(host.selected_entity)+str(host.detail_inspection)+str(host.active_city_index)+labels.selection_name.text+TranslationServer.get_locale()
+	if facts_clock<.5 and who==facts_for:return
+	facts_clock=0.0;facts_for=who
+	var lines:=[]
+	match str(host.selected_entity):
+		_ when host.detail_inspection and host.detail_district.is_empty() and host.selected_entity!="detail_unit":lines=[facts_where({"c":host.selected.x,"r":host.selected.y}),tr("You are only looking at this tile.")]
+		"city":
+			if host.city_created:lines=city_facts(host.game.cities[host.active_city_index])
+		"army":
+			if host.selected_army()!=null:lines=army_facts(host.selected_army())
+		"ship":
+			if host.selected_ship()!=null:lines=ship_facts(host.selected_ship())
+		"building":
+			var building:Variant=building_inspector.selected()
+			if building!=null:
+				var finished:bool=building.get("ready",true);var most:=maxf(1200 if building.type=="hall" else 350,float(building.get("maxHp",building.get("damageMaxHp",0))))
+				lines=[tr("In use") if finished else tr("Under construction"),tr("Condition %d%%")%roundi(100.0*minf(1.0,float(building.get("hp",0))/most))]
+				var staff:=float(building.get("workerLimit",Economy.DATA.data.buildings.get(building.type,{}).get("workers",0)))
+				if staff>0:lines.append(tr("Workers %d / %d")%[roundi(float(building.get("assigned",0))),ceili(staff)])
+		"detail_unit":
+			var unit:Dictionary=host.game.units[host.detail_unit_source] if host.detail_unit_source>=0 and host.detail_unit_source<host.game.units.size() else {}
+			if not unit.is_empty():lines=[tr("%.0f HP")%float(unit.get("hp",0))]
+		"merchant":lines=[tr("A merchant on the road.")]
+		_:
+			if not host.settler.is_empty():lines=settler_facts(host.settler)
+	elements.selection_facts.text="\n".join(lines)
 
 func toggle_resource_layer() -> void:
 	var automatic: bool=host.selected_entity=="settler" and (not host.city_created or host.settler_mode)
@@ -655,11 +779,11 @@ func show_resource_hint(caption:String)->void:
 func layout_categories(viewport:Vector2,narrow:bool)->void:
 	var w:=viewport.x
 	var height:=31. if narrow else 43.*ui_scale
-	var y:=43. if narrow else 4.*ui_scale
+	var y:=43. if narrow else 6.*ui_scale
 	for i in HEADER_STOCK.size():
 		var key:String=HEADER_STOCK[i]
-		var x:float=8.+i*(w-16.)*.25 if narrow else w*[.164,.272,.62,.714][i]
-		var span:float=(w-16.)*.25 if narrow else w*(.105 if i<2 else .092)
+		var x:float=8.+i*(w-16.)*.25 if narrow else w*[.176,.322,.466,.556][i]
+		var span:float=(w-16.)*.25 if narrow else w*[.142,.140,.086,.096][i]
 		var icon:=minf(span*.29,height*.86)
 		var caption:Label=labels[key+"_caption"]
 		var value:Label=labels[key+"_value"]
@@ -700,15 +824,15 @@ func layout_categories(viewport:Vector2,narrow:bool)->void:
 		button.position=Vector2(x,y)
 		button.size=Vector2(span,height)
 	for key:String in ["gold","population"]:
-		var x:=w*(.055 if key=="gold" else .11)
+		var x:=58.*ui_scale+w*(0. if key=="gold" else .056)
 		var dim:=18.*minf(ui_scale,w/1672.)
 		for suffix:String in ["_icon","_value","_button"]:elements[key+suffix].visible=not narrow
-		elements[key+"_icon"].position=Vector2(x,26.*ui_scale)
+		elements[key+"_icon"].position=Vector2(x,29.*ui_scale)
 		elements[key+"_icon"].size=Vector2.ONE*dim
-		labels[key+"_value"].position=Vector2(x+dim+2.,24.*ui_scale)
+		labels[key+"_value"].position=Vector2(x+dim+3.,27.*ui_scale)
 		labels[key+"_value"].size=Vector2(w*.05-dim,22.*ui_scale)
 		labels[key+"_value"].add_theme_font_size_override("font_size",maxi(9,roundi(dim*.79)))
-		elements[key+"_button"].position=Vector2(x,24.*ui_scale)
+		elements[key+"_button"].position=Vector2(x,27.*ui_scale)
 		elements[key+"_button"].size=Vector2(w*.051,23.*ui_scale)
 
 func scope_id()->int:
@@ -866,7 +990,7 @@ func summary_line(text:String,value:String="",icon:Texture2D=null,accent:=false)
 
 func refresh_stores()->void:
 	var key:=stores_kind
-	var title:String=tr("Settler supplies") if snapshot.settler else str(snapshot.cities[0].name) if snapshot.local else tr("All your cities · %d")%snapshot.cities.size()
+	var title:String=tr("Settler supplies") if snapshot.settler else str(snapshot.cities[0].name) if snapshot.local else tr("All your towns · %d")%snapshot.cities.size()
 	var science:=key=="science"
 	var suffix:=tr("/min") if science else ""
 	var total_text:=Overview.amount(snapshot.totals[key])+suffix
@@ -880,7 +1004,7 @@ func refresh_stores()->void:
 		if key=="luxury":
 			rows.append([tr("Luxury foods available to families"),"%d / %d"%[snapshot.access,snapshot.target]])
 		if not snapshot.local:
-			rows.append([tr("By city"),"",null,"",true])
+			rows.append([tr("By town"),"",null,"",true])
 			for city:Dictionary in snapshot.cities:
 				rows.append([city.name,Overview.amount(city.totals[key])+suffix,art("ui-art-v263_cmd_city")])
 	if science:
@@ -895,11 +1019,15 @@ func refresh_stores()->void:
 			rows.append([tr("Research multiplier"),"×"+ResearchRules.point_text(facts.discoveryMultiplier)])
 	else:
 		rows.append([tr("In storage") if not snapshot.settler else tr("Cargo"),"",null,"",true])
+		var absent:=PackedStringArray()
 		for good:String in Overview.goods(key):
 			var amount:=float(snapshot.stock.get(good,0.))
-			if key=="luxury" and amount<.01:continue
+			if amount<.01:
+				absent.append(ResearchScreen.Catalog.good(good))
+				continue
 			rows.append([ResearchScreen.Catalog.good(good),Overview.amount(amount),stock_icon(good),good])
 		if key=="luxury" and snapshot.totals.luxury<.01:rows.append([tr("No luxury goods in storage."),""])
+		elif key!="luxury" and not absent.is_empty():rows.append([tr("Out of stock: %s")%", ".join(absent),""])
 		if key=="materials":rows.append([tr("Treasury"),Overview.number(snapshot.stock.get("gold",0.)),elements.gold_icon.texture,"gold"])
 	var signature:=[title,key,snapshot_stamp,rows.map(func(row):return row[0])]
 	if signature!=stores_signature:
@@ -926,7 +1054,7 @@ func refresh_stores()->void:
 			stores_body.add_child(ActionArt.medal("research",tr("Technology tree"),open_research,false,false))
 		elif host.city_created:
 			var goods_button:=Button.new()
-			goods_button.text=tr("All supplies") if snapshot.local else tr("Cities")
+			goods_button.text=tr("All supplies") if snapshot.local else tr("Towns")
 			goods_button.pressed.connect(func():
 				stores_panel.hide()
 				if snapshot.local:host.show_resource_details()
@@ -979,7 +1107,7 @@ func context_action(index: int) -> void:
 				3:host.focus_selected_entity()
 		"city":
 			match index:
-				0:dock_menu.open_menu("city")
+				0:open_city_overview()
 				1:dock_menu.open_menu("build")
 				2:host.show_training()
 				3:host.show_basic_labor()
@@ -1013,7 +1141,7 @@ func context_action(index: int) -> void:
 				1:
 					if not host.detail_mode:
 						host.toggle_detail()
-						if host.detail_mode:host.update_status("Choose a town site on the detail map.")
+						if host.detail_mode and host.settler_mode:host.update_status("Choose a town site on the detail map.")
 					else:host.select_city_site()
 				2:toggle_resource_layer()
 				3:host.stop_selected_settler()
@@ -1041,9 +1169,11 @@ func update_context_actions() -> void:
 			specs=[["ui-art-v303_action_move","Move",true],["ui-art-v263_cmd_explore" if scout else "ui-art-v263_cmd_army","Stop automatic exploration" if scout and host.selected_army().get("autoExplore",false) else "Automatic exploration" if scout else "Armies",true],["ui-art-v303_action_stop","Stop",true],["ui-art-v303_action_focus","Focus",true]]
 		_:specs=[["ui-art-v303_action_move","Move",true],["ui-art-v263_cmd_build","Choose town site",true],["ui-art-v263_res_wood","Resources",true],["ui-art-v303_action_stop","Stop",true]]
 	for i in 4:
-		var button: TextureButton=elements["action_"+str(i)]
+		var button: Button=elements["action_"+str(i)]
 		var path: String=UI+str(specs[i][0])+".webp"
-		if button.texture_normal.resource_path!=path:button.texture_normal=load(path)
+		if button.icon==null or button.icon.resource_path!=path:button.icon=load(path);button.expand_icon=true
+		button.auto_translate_mode=Node.AUTO_TRANSLATE_MODE_DISABLED
+		button.text=tr("Build","menu") if specs[i][1]=="Build" else tr(str(specs[i][1]))
 		button.tooltip_text=str(specs[i][1])+(" · not available yet" if not specs[i][2] else "")
 		button.accessibility_name=button.tooltip_text
 		button.disabled=not specs[i][2]
@@ -1063,8 +1193,8 @@ func open_action_popup(popup: PopupMenu, trigger: Control) -> void:
 func show_selection_actions() -> void:
 	selection_actions.clear()
 	for i in 4:
-		var button: TextureButton=elements["action_"+str(i)]
-		selection_actions.add_icon_item(button.texture_normal,button.tooltip_text,i)
+		var button: Button=elements["action_"+str(i)]
+		selection_actions.add_icon_item(button.icon,button.tooltip_text,i)
 		selection_actions.set_item_icon_max_width(i,24)
 		selection_actions.set_item_disabled(i,button.disabled)
 	open_action_popup(selection_actions,elements.selection_info)
@@ -1191,7 +1321,6 @@ func _process(delta: float) -> void:
 			if stores_panel.get_rect().grow(5.).has_point(cursor) or anchor.get_rect().grow(3.).has_point(cursor):leave_time=0.
 			else:leave_time+=delta
 			if leave_time>.19:stores_panel.hide()
-	labels.world_title.text=tr("Detail map") if host.detail_mode else tr("World map")
 	var revision:=int(host.status.get_meta("revision",0))
 	if revision!=status_revision:status_revision=revision;status_clock=0.0
 	else:status_clock+=delta
@@ -1264,8 +1393,10 @@ func _process(delta: float) -> void:
 	if portrait.texture.resource_path != portrait_path:portrait.texture=load(portrait_path)
 	update_context_actions()
 	var mythic_selected: bool=is_instance_valid(host.mythic_world.ui) and host.mythic_world.ui.inspector.visible
-	for key: String in ["selection_frame","selection_info","selection_menu","portrait","selection_name"]:
-		elements[key].visible=not mythic_selected and (key!="selection_menu" or get_viewport_rect().size.x>=720.0)
+	for key: String in ["selection_frame","portrait","portrait_ring","selection_name"]:elements[key].visible=not mythic_selected
+	elements.selection_facts.visible=not mythic_selected and get_viewport_rect().size.x>=720.0
+	refresh_selection_facts(delta)
+	mark_view()
 	if mythic_selected:
 		for i in 4:elements["action_"+str(i)].hide()
 	var pause_button: TextureButton=elements.pause

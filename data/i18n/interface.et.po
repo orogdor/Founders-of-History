@@ -1,0 +1,361 @@
+msgid ""
+msgstr ""
+"Language: et\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "Towns"
+msgstr "Linnad"
+
+msgid "New notice · open the board"
+msgstr "Uus teade · ava tahvel"
+
+msgid "World"
+msgstr "Maailm"
+
+msgid "Town"
+msgstr "Linn"
+
+msgid "Tile %d · %d"
+msgstr "Ruut %d · %d"
+
+msgid "%d residents · %d homes"
+msgstr "%d elanikku · %d kodukohta"
+
+msgid "Food %s"
+msgstr "Toitu %s"
+
+msgid "%d under construction"
+msgstr "%d ehitamisel"
+
+msgid "Nothing under construction"
+msgstr "Midagi ei ehitata"
+
+msgid "On the way · %d tiles left"
+msgstr "Teel · %d ruutu jäänud"
+
+msgid "Ready for orders"
+msgstr "Ootab käsku"
+
+msgid "Units %d · health %d%%"
+msgstr "Üksusi %d · tervis %d%%"
+
+msgid "Exploring on its own"
+msgstr "Uurib ise ümbrust"
+
+msgid "%.0f HP"
+msgstr "Elujõudu %.0f"
+
+msgid "You are only looking at this tile."
+msgstr "Vaatad seda ruutu, siin sinu linna ei ole."
+
+msgid "In use"
+msgstr "Kasutusel"
+
+msgid "Under construction"
+msgstr "Ehitamisel"
+
+msgid "Condition %d%%"
+msgstr "Seisukord %d%%"
+
+msgid "Workers %d / %d"
+msgstr "Töölisi %d / %d"
+
+msgid "A merchant on the road."
+msgstr "Kaupmees on teel."
+
+msgid "Out of stock: %s"
+msgstr "Otsas: %s"
+
+msgid "Notice board and journal"
+msgstr "Teadetetahvel ja päevik"
+
+msgid "Unread: %d"
+msgstr "Lugemata: %d"
+
+msgid "Close (Esc)"
+msgstr "Sulge (Esc)"
+
+msgid "Town overview"
+msgstr "Linna ülevaade"
+
+msgid "Labour"
+msgstr "Tööjaotus"
+
+msgid "Ruins"
+msgstr "Varemed"
+
+msgid "Village trade"
+msgstr "Külakaubandus"
+
+msgid "Search…"
+msgstr "Otsi…"
+
+msgid "45 wood · 20 stone · 15 food"
+msgstr "45 puitu · 20 kivi · 15 toitu"
+
+msgid "Founds your next town."
+msgstr "Rajab sinu järgmise linna."
+
+msgid "Recruit a settler"
+msgstr "Värba asunik"
+
+msgid "Recruit in %s"
+msgstr "Värba linnas %s"
+
+msgid "Open town"
+msgstr "Ava linn"
+
+msgid "Overview"
+msgstr "Ülevaade"
+
+msgid "Settler %d"
+msgstr "Asunik %d"
+
+msgid "Select"
+msgstr "Vali"
+
+msgid "Treaties · Trust %d · Tension %d"
+msgstr "Lepingud · usaldus %d · pinge %d"
+
+msgid "Alliance offer"
+msgstr "Liidu pakkumine"
+
+msgid "Trade offer"
+msgstr "Kaubapakkumine"
+
+msgid "%s · %d min"
+msgstr "%s · %d min"
+
+msgid "Defensive alliance"
+msgstr "Kaitseliit"
+
+msgid "Trade embargo"
+msgstr "Kaubanduskeeld"
+
+msgid "Open diplomacy to review treaties and war aims."
+msgstr "Ava diplomaatia, et vaadata lepinguid ja sõja eesmärke."
+
+msgid "Known regions"
+msgstr "Tuntud piirkonnad"
+
+msgid "Peace"
+msgstr "Rahu"
+
+msgid "Peace, a truce or an alliance prevents war."
+msgstr "Rahu, vaherahu või liit ei luba sõda."
+
+msgid "Review the proposal above."
+msgstr "Vaata ülal olevat pakkumist."
+
+msgid "Agree on peace first."
+msgstr "Leppige enne kokku rahus."
+
+msgid "This town is no longer yours."
+msgstr "See linn ei ole enam sinu oma."
+
+msgid "No important notices yet. The journal shows the full history of events."
+msgstr "Tähtsaid teateid veel ei ole. Päevikust näed kõiki sündmusi."
+
+msgid "Turn"
+msgstr "Käik"
+
+msgid "Review offer · %d min"
+msgstr "Vaata pakkumist · %d min"
+
+msgid "Offer closed"
+msgstr "Pakkumine lõppes"
+
+msgid "Show on map"
+msgstr "Näita kaardil"
+
+msgid "Stocks"
+msgstr "Varud"
+
+msgid "Market orders"
+msgstr "Turutellimused"
+
+msgid "Building"
+msgstr "Ehitus"
+
+msgid "Town view"
+msgstr "Linna vaade"
+
+msgid "Mark as read"
+msgstr "Loetud"
+
+msgid "Notice board"
+msgstr "Teadetetahvel"
+
+msgid "Journal"
+msgstr "Päevik"
+
+msgid "Mark all as read"
+msgstr "Märgi kõik loetuks"
+
+msgid "Send an explorer to survey the world. Goods from discovered merchant villages appear here."
+msgstr "Saada maadeavastaja maailma uurima. Leitud kaupmeeste külade kaubad ilmuvad siia."
+
+msgid "Survey in progress"
+msgstr "Uurimine käib"
+
+msgid "Bring an explorer or settler to this site."
+msgstr "Too siia maadeavastaja või asunik."
+
+msgid "Train warriors, scouts and siege crews in the active town."
+msgstr "Treeni valitud linnas sõdalasi, luurajaid ja piiramismeeskondi."
+
+msgid "Found a town first."
+msgstr "Raja enne linn."
+
+msgid "Recruit"
+msgstr "Värba"
+
+msgid "Split"
+msgstr "Jaga"
+
+msgid "Merge"
+msgstr "Ühenda"
+
+msgid "Gather"
+msgstr "Kogu kokku"
+
+msgid "Army %d"
+msgstr "Vägi %d"
+
+msgid "Armies"
+msgstr "Väed"
+
+msgid "Trade"
+msgstr "Kaubandus"
+
+msgid "Notices"
+msgstr "Teated"
+
+msgid "Kingdom treasury"
+msgstr "Riigikassa"
+
+msgid "Move"
+msgstr "Liigu"
+
+msgid "Choose town site"
+msgstr "Vali linna koht"
+
+msgid "Resources"
+msgstr "Maavarad"
+
+msgid "Focus"
+msgstr "Näita"
+
+msgid "Workers"
+msgstr "Töölised"
+
+msgid "Building info"
+msgstr "Hoone info"
+
+msgid "Map"
+msgstr "Kaart"
+
+msgid "Events"
+msgstr "Sündmused"
+
+msgid "Switch map"
+msgstr "Vaheta kaarti"
+
+msgid "Discoveries"
+msgstr "Avastused"
+
+msgid "Automatic exploration"
+msgstr "Uuri ise ümbrust"
+
+msgid "Stop automatic exploration"
+msgstr "Lõpeta ise uurimine"
+
+msgid "Choose"
+msgstr "Vali"
+
+msgid "Open"
+msgstr "Ava"
+
+msgid "Show"
+msgstr "Näita kaardil"
+
+msgid "Choose a settler"
+msgstr "Vali asunik"
+
+msgid "Choose your army"
+msgstr "Vali oma vägi"
+
+msgid "Towns overview"
+msgstr "Linnade ülevaade"
+
+msgid "Choose the army's target"
+msgstr "Vali väe sihtkoht"
+
+msgid "Open a town or settler"
+msgstr "Ava linn või asuniku ruut"
+
+msgid "Open the chosen tile's detail map"
+msgstr "Ava valitud ruudu detailkaart"
+
+msgid "View the opponent's settlement"
+msgstr "Vaata vastase asulat"
+
+msgid "Walk on the detail map"
+msgstr "Kõnni detailkaardil"
+
+msgid "Show or hide resources"
+msgstr "Näita või peida maavarad"
+
+msgid "Show or hide unexplored areas"
+msgstr "Näita või peida uurimata alad"
+
+msgid "Walk"
+msgstr "Kõnni"
+
+msgid "Settler"
+msgstr "Asunik"
+
+msgid "Map tile"
+msgstr "Kaardi ruut"
+
+msgid "Friendship"
+msgstr "Sõprus"
+
+msgid "Neutral"
+msgstr "Neutraalne"
+
+msgid "War"
+msgstr "Sõda"
+
+msgid "Tasks"
+msgstr "Ülesanded"
+
+msgid "Friendly"
+msgstr "Sõbralik"
+
+msgctxt "menu"
+msgid "Build"
+msgstr "Ehita"
+
+msgctxt "menu"
+msgid "Diplomacy"
+msgstr "Diplomaatia"
+
+msgctxt "menu"
+msgid "Towns"
+msgstr "Linnad"
+
+msgctxt "menu"
+msgid "Armies"
+msgstr "Väed"
+
+msgctxt "menu"
+msgid "Trade"
+msgstr "Kaubandus"
+
+msgctxt "menu"
+msgid "Notices"
+msgstr "Teated"
+
+msgid "Recruit warriors"
+msgstr "Värba sõdalasi"

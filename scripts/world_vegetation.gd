@@ -285,7 +285,7 @@ func tree_lod(node: MultiMeshInstance3D,center: Vector3) -> void:
 	var key: String=node.get_meta("tree_key","")
 	if not meshes.has(key+":far"):return
 	var height:=float(node.get_meta("tree_height",0.0))*tree_growth;var distance:=maxf(0.001,host.camera.position.distance_to(center))
-	var pixels:=height*get_viewport().get_visible_rect().size.y/(2.0*tan(deg_to_rad(host.camera.fov/2.0))*distance)
+	var pixels:=height*get_viewport().get_visible_rect().size.y*get_window().content_scale_factor/(2.0*tan(deg_to_rad(host.camera.fov/2.0))*distance)
 	var previous: String=node.get_meta("tree_lod","far")
 	var level: String="near" if pixels>(52.0 if previous=="near" else 62.0) else "mid" if pixels>(17.0 if previous=="mid" else 20.0) else "far"
 	if level=="near" and not meshes.has(key+":near"):

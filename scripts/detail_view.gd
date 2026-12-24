@@ -1534,7 +1534,7 @@ func ensure_tree_group(key: String) -> void:
 	var node:=MultiMeshInstance3D.new();node.multimesh=multi;add_child(node);tree_instances[key]=node
 
 func update_tree_lods(camera: Camera3D) -> void:
-	var view_height:=get_viewport().get_visible_rect().size.y
+	var view_height:=get_viewport().get_visible_rect().size.y*get_window().content_scale_factor
 	if not tree_lod_dirty and tree_lod_camera.is_equal_approx(camera.global_position) and is_equal_approx(tree_lod_view_height,view_height):return
 	var refresh:=tree_lod_dirty
 	tree_lod_camera=camera.global_position;tree_lod_view_height=view_height;tree_lod_dirty=false

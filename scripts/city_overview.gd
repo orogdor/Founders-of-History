@@ -374,15 +374,17 @@ func make_card(key: String,icon: String,label: String) -> void:
 func set_card(key: String,value: String,sub: String,ratio: float=-1,warn:=false) -> void:
  var card: Dictionary=cards[key];card.panel.tooltip_text=value+" • "+sub;card.value.text=value;card.sub.text=sub;card.bar.visible=ratio>=0
  if ratio>=0:card.bar.value=clampf(ratio*100,0,100)
- card.box.border_color=Color("b88146") if warn else Color("594d36");card.box.bg_color=Color("473329") if warn else Color("142b36")
+ if card.get("warn",false)!=warn:
+  card.warn=warn
+  var box:=UiTheme.card_box(warn);box.set_content_margin_all(4);card.panel.add_theme_stylebox_override("panel",box)
  card.fill.bg_color=Color("dfa85f") if warn else Color("93b887")
 
 func open_screen() -> void:
  if not host.city_created:return
  var viewport_size:=get_viewport().get_visible_rect().size
- scroll.custom_minimum_size=Vector2(maxf(200,minf(560,viewport_size.x-90)),maxf(160,minf(560,viewport_size.y-240)))
- grid.columns=2 if viewport_size.x<500 else 3
- refresh();popup_centered();host.fit_game_dialog(self,Vector2i(620,700))
+ scroll.custom_minimum_size=Vector2(maxf(200,minf(880,viewport_size.x-90)),maxf(160,minf(780,viewport_size.y-240)))
+ grid.columns=2 if viewport_size.x<500 else 3 if viewport_size.x<900 else 4
+ refresh();popup_centered();host.fit_game_dialog(self,Vector2i(940,900))
 
 func open_era_goal()->void:
  var age:=int(host.game.ages[0])

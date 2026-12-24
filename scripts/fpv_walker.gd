@@ -211,7 +211,7 @@ func handle_input(event: InputEvent) -> bool:
 			if event.keycode==KEY_SPACE and not airborne and ladder_route.is_empty():vertical_speed=1.66*3.1;airborne=true
 		return true
 	if event is InputEventMouseMotion:
-		if Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:yaw-=event.relative.x*0.0024;pitch=clampf(pitch-event.relative.y*0.0022,-1.35,1.2);apply_camera()
+		if Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:yaw-=event.screen_relative.x*0.0024;pitch=clampf(pitch-event.screen_relative.y*0.0022,-1.35,1.2);apply_camera()
 		return true
 	if event is InputEventMouseButton:
 		if event.pressed and event.button_index==MOUSE_BUTTON_LEFT:Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)

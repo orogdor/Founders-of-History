@@ -1009,7 +1009,7 @@ msgstr "Silk weaver"
 
 msgctxt "Research"
 msgid "Siidkangas"
-msgstr "Silkcloth"
+msgstr "Silk cloth"
 
 msgctxt "Research"
 msgid "Sild"
@@ -1085,7 +1085,7 @@ msgstr "Soot-stained brick"
 
 msgctxt "Research"
 msgid "Tahutud kivi"
-msgstr "Cutstone"
+msgstr "Cut stone"
 
 msgctxt "Research"
 msgid "Taimne kiud"

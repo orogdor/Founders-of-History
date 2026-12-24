@@ -14,25 +14,29 @@ const TEXT_TITLE:=Color("f5dfa3")
 const GOOD:=Color("a8d9a7")
 const BAD:=Color("e8907a")
 const WARN:=Color("f2ca8a")
-const FONT_SIZE:=15
-const SMALL_FONT_SIZE:=13
+const FONT_SIZE:=16
+const SMALL_FONT_SIZE:=14
 const TITLE_HEIGHT:=40
 ## Puudutatava nupu väikseim kõrgus (telefonis ~44 px).
 const TOUCH_MIN:=36
 
 static var _theme: Theme
-static var _font: SystemFont
-static var _bold: SystemFont
+static var _faces:={}
 
-static func font() -> SystemFont:
-	if _font==null:
-		_font=SystemFont.new();_font.font_names=PackedStringArray(["Georgia","DejaVu Serif","Times New Roman","serif"])
-	return _font
+## The game brings its own typefaces, so that every machine shows the same page: Source
+## Sans 3 for reading and figures, Cinzel for titles. Both under the SIL Open Font License.
+static func face(file: String) -> Font:
+	if not _faces.has(file):
+		var main:FontFile=load("res://assets/ui/fonts/%s.woff2"%file)
+		var more:FontFile=load("res://assets/ui/fonts/%s.woff2"%file.replace("latin-","latin-ext-"))
+		var spare:=SystemFont.new();spare.font_names=PackedStringArray(["Segoe UI","Noto Sans","DejaVu Sans","sans-serif"])
+		main.fallbacks=[more,spare]
+		_faces[file]=main
+	return _faces[file]
 
-static func bold() -> SystemFont:
-	if _bold==null:
-		_bold=SystemFont.new();_bold.font_names=font().font_names;_bold.font_weight=700
-	return _bold
+static func font() -> Font:return face("source-sans-latin-400")
+static func bold() -> Font:return face("source-sans-latin-600")
+static func title_font() -> Font:return face("cinzel-latin-600")
 
 static func box(color: Color, border: Color, width:=1, radius:=4, margin_h:=10.0, margin_v:=6.0) -> StyleBoxFlat:
 	var style:=StyleBoxFlat.new()
@@ -50,8 +54,8 @@ static func panel_box(margin:=16.0) -> StyleBoxFlat:
 	return style
 
 ## Sisemine kaart (nt linna ülevaate näitajad).
-static func card_box(warn:=false) -> StyleBoxFlat:
-	return box(Color("473329") if warn else Color("142b36"),Color("b88146") if warn else Color("594d36"),1,8,10,8)
+static func card_box(warn:=false) -> StyleBox:
+	return plate(Color("55382a") if warn else Color("1b3543"),Color("38241c") if warn else Color("112430"),Color("c98a4a") if warn else Color("5f5439"),7,11,8,.07)
 
 # Nine-slice the HUD artwork so filigree stays sharp on long panels.
 class GiltBox extends StyleBox:
@@ -71,6 +75,48 @@ static func gilt(edge := 12.0, pad_x := 12.0, pad_y := 10.0, tint := Color.WHITE
 	style.content_margin_bottom = pad_y
 	return style
 
+## Raised plate for buttons, tabs and small cards: a soft fall of light, a fine gilt edge.
+static var _plates:={}
+static func plate(top: Color,bottom: Color,edge: Color,radius:=6,margin_h:=12.0,margin_v:=7.0,shine:=.16) -> StyleBoxTexture:
+	var key:=[top,bottom,edge,radius,shine]
+	if not _plates.has(key):
+		var s:=48;var image:=Image.create(s,s,false,Image.FORMAT_RGBA8)
+		for y in s:
+			for x in s:
+				var q:=Vector2(absf(x+.5-s*.5),absf(y+.5-s*.5))-Vector2.ONE*(s*.5-radius-.5)
+				var d:=Vector2(maxf(q.x,0),maxf(q.y,0)).length()+minf(maxf(q.x,q.y),0)-radius
+				var cover:=clampf(.5-d,0,1)
+				if cover<=0.0:continue
+				var ink:=top.lerp(bottom,smoothstep(0.0,1.0,float(y)/s))
+				var rim:=clampf(d+1.9,0,1)
+				if d>-3.0 and d<-1.4 and y<s*.5:ink=ink.lerp(Color.WHITE,shine)
+				ink=ink.lerp(edge,rim*edge.a);ink.a=lerpf(lerpf(top.a,bottom.a,float(y)/s),1.0,rim*edge.a)*cover
+				image.set_pixel(x,y,ink)
+		_plates[key]=ImageTexture.create_from_image(image)
+	var style:=StyleBoxTexture.new();style.texture=_plates[key]
+	style.set_texture_margin_all(radius+5.0)
+	style.content_margin_left=margin_h;style.content_margin_right=margin_h;style.content_margin_top=margin_v;style.content_margin_bottom=margin_v
+	return style
+
+static func button_plate(state:="normal",margin_h:=12.0,margin_v:=7.0) -> StyleBoxTexture:
+	match state:
+		"hover":return plate(Color("38566a"),Color("223d4f"),Color("e6c07a"),6,margin_h,margin_v,.24)
+		"pressed":return plate(Color("6b5327"),Color("8a6c33"),Color("f6d794"),6,margin_h,margin_v,.10)
+		"disabled":return plate(Color("16252f"),Color("132029"),Color("463f31"),6,margin_h,margin_v,.03)
+		"primary":return plate(Color("d9b160"),Color("a87c34"),Color("fbe3a8"),6,margin_h,margin_v,.40)
+		"danger":return plate(Color("7a3429"),Color("55221b"),Color("d98a6c"),6,margin_h,margin_v,.16)
+	return plate(Color("284253"),Color("182c3a"),Color("a5844a"),6,margin_h,margin_v)
+
+## Turn one button of a group into the obvious next step.
+static func make_primary(button: Button) -> void:
+	for state in ["normal","hover","pressed"]:button.add_theme_stylebox_override(state,button_plate("primary"))
+	for tint in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:button.add_theme_color_override(tint,Color("23170a"))
+	button.add_theme_font_override("font",bold())
+
+## Large calm panel with a fine double line.
+static func sheet(margin:=14.0) -> StyleBoxTexture:
+	return plate(Color(.075,.150,.205,.975),Color(.040,.090,.130,.985),Color("b8935090"),10,margin,margin,.10)
+
 static func shared() -> Theme:
 	if _theme==null:_theme=build()
 	return _theme
@@ -80,10 +126,10 @@ static func build() -> Theme:
 	theme.default_font=font()
 	theme.default_font_size=FONT_SIZE
 	# Nupud
-	var normal:=gilt(6.0,10,6,Color(1.21,1.28,1.29))
-	var hover:=gilt(7.0,10,6,Color(1.65,1.72,1.65))
-	var pressed:=box(Color("544b35"),Color("edce87"))
-	var disabled:=box(Color("15232c"),Color("4f4532"))
+	var normal:=button_plate()
+	var hover:=button_plate("hover")
+	var pressed:=button_plate("pressed")
+	var disabled:=button_plate("disabled")
 	var focus:=box(Color(0,0,0,0),Color("ffe2a0"),2)
 	for kind in ["Button","OptionButton","MenuButton"]:
 		theme.set_stylebox("normal",kind,normal)
@@ -123,7 +169,7 @@ static func build() -> Theme:
 		theme.set_color("caret_color",kind,GOLD_BRIGHT)
 		theme.set_color("selection_color",kind,Color(GOLD,0.35))
 	# Rippmenüüd
-	theme.set_stylebox("panel","PopupMenu",box(Color("142936"),Color("ba9b57"),1,5,6,6))
+	theme.set_stylebox("panel","PopupMenu",plate(Color("1a3344"),Color("0f212d"),Color("ba9b57"),7,8,8,.08))
 	theme.set_stylebox("hover","PopupMenu",hover)
 	theme.set_color("font_color","PopupMenu",TEXT)
 	theme.set_color("font_hover_color","PopupMenu",Color("fff0cc"))
@@ -153,16 +199,16 @@ static func build() -> Theme:
 	theme.set_constant("separation","HSeparator",10)
 	# Vahelehed
 	theme.set_stylebox("panel","TabContainer",box(Color(0,0,0,0),Color(0,0,0,0),0,0,0,8))
-	theme.set_stylebox("tab_selected","TabContainer",box(Color("30485a"),GOLD,1,5,14,6))
-	theme.set_stylebox("tab_unselected","TabContainer",box(NAVY_LIGHT,Color("5e4f33"),1,5,14,6))
-	theme.set_stylebox("tab_hovered","TabContainer",box(Color("223a4a"),GOLD_DIM,1,5,14,6))
+	theme.set_stylebox("tab_selected","TabContainer",button_plate("pressed",14,6))
+	theme.set_stylebox("tab_unselected","TabContainer",button_plate("normal",14,6))
+	theme.set_stylebox("tab_hovered","TabContainer",button_plate("hover",14,6))
 	theme.set_stylebox("tab_focus","TabContainer",StyleBoxEmpty.new())
 	theme.set_color("font_selected_color","TabContainer",Color("fff0cc"))
 	theme.set_color("font_unselected_color","TabContainer",TEXT_DIM)
 	theme.set_color("font_hovered_color","TabContainer",TEXT)
 	theme.set_constant("side_margin","TabContainer",0)
 	# Vihjed
-	theme.set_stylebox("panel","TooltipPanel",box(Color("102333"),GOLD_DIM,1,5,10,7))
+	theme.set_stylebox("panel","TooltipPanel",plate(Color("1a3344"),Color("0f212d"),GOLD_DIM,6,12,8,.08))
 	theme.set_color("font_color","TooltipLabel",TEXT)
 	theme.set_font_size("font_size","TooltipLabel",SMALL_FONT_SIZE+1)
 	# Aknad: üks raam, kuldne pealkiri ja ümmargune sulgemisnupp.
@@ -172,7 +218,7 @@ static func build() -> Theme:
 	theme.set_stylebox("embedded_border","Window",border)
 	var unfocused:=border.duplicate();unfocused.border_color=GOLD_DIM
 	theme.set_stylebox("embedded_unfocused_border","Window",unfocused)
-	theme.set_font("title_font","Window",bold())
+	theme.set_font("title_font","Window",title_font())
 	theme.set_font_size("title_font_size","Window",19)
 	theme.set_color("title_color","Window",TEXT_TITLE)
 	theme.set_constant("title_height","Window",TITLE_HEIGHT)
@@ -198,7 +244,7 @@ static func style_dialog(dialog: AcceptDialog, close_text:="Close") -> void:
 static func header(title: String, on_close: Callable, size:=19) -> HBoxContainer:
 	var row:=HBoxContainer.new();row.add_theme_constant_override("separation",8)
 	var label:=Label.new();label.name="Title";label.text=title;label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	label.add_theme_font_override("font",bold());label.add_theme_font_size_override("font_size",size);label.add_theme_color_override("font_color",TEXT_TITLE)
+	label.add_theme_font_override("font",title_font());label.add_theme_font_size_override("font_size",size);label.add_theme_color_override("font_color",TEXT_TITLE)
 	label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	row.add_child(label)
 	row.add_child(close_button(on_close))

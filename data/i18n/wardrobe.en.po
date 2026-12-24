@@ -1101,7 +1101,7 @@ msgstr "Backstitch"
 
 msgctxt "wardrobe"
 msgid "Tahutud kivi"
-msgstr "Cutstone"
+msgstr "Cut stone"
 
 msgctxt "wardrobe"
 msgid "Taimne kiud"

@@ -33,8 +33,8 @@ var tabs:=ScrollContainer.new()
 var search:=LineEdit.new()
 var filter:=OptionButton.new()
 var detail:=RichTextLabel.new()
-var heading_font:=SystemFont.new()
-var bold:=SystemFont.new()
+var heading_font:Font=preload("res://scripts/ui_theme.gd").title_font()
+var bold:Font=preload("res://scripts/ui_theme.gd").bold()
 var zoom_level:=1.
 var update_clock:=0.
 var last_state:=""
@@ -115,10 +115,6 @@ func _ready()->void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter=Control.MOUSE_FILTER_STOP
 	visible=false
-	heading_font.font_names=PackedStringArray(["Georgia","DejaVu Serif","serif"])
-	heading_font.font_weight=700
-	bold.font_names=PackedStringArray(["Open Sans","DejaVu Sans","sans-serif"])
-	bold.font_weight=650
 	var edge:=PanelFrame.new()
 	edge.texture=FRAME
 	add_child(edge)
@@ -251,7 +247,7 @@ func layout()->void:
 	if not compact:place(elements.crest,left,top,54,54)
 	var tx:=left+(0. if compact else 65.)
 	var tw:float=(right-q-6 if portrait else qx-10)-tx
-	elements.heading.add_theme_font_size_override("font_size",16 if compact else 25)
+	elements.heading.add_theme_font_size_override("font_size",13 if compact else 22)
 	place(elements.heading,tx,top,tw,20 if compact else 31)
 	place(elements.summary,tx,top+(18 if compact else 31),tw,19)
 	elements.summary.add_theme_font_size_override("font_size",11 if compact else 13)

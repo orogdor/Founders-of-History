@@ -1932,7 +1932,7 @@ msgstr "Õppimine"
 msgid "Luxuries"
 msgstr "Luksuskaubad"
 
-msgid "All your cities · %d"
+msgid "All your towns · %d"
 msgstr "Kõik sinu linnad · %d"
 
 msgid "Treasury"
@@ -1941,7 +1941,7 @@ msgstr "Riigikassa"
 msgid "Settler supplies"
 msgstr "Asuniku varud"
 
-msgid "By city"
+msgid "By town"
 msgstr "Linnade kaupa"
 
 msgid "Meals in city stores"
@@ -2496,7 +2496,7 @@ msgstr "Sõidukid"
 msgid "Pottery"
 msgstr "Keraamika"
 
-msgid "Cutstone"
+msgid "Cut stone"
 msgstr "Tahutud kivi"
 
 msgid "Copper"
@@ -2553,7 +2553,7 @@ msgstr "Linane kangas"
 msgid "Jewelry"
 msgstr "Ehted"
 
-msgid "Silkcloth"
+msgid "Silk cloth"
 msgstr "Siidkangas"
 
 msgid "Perfume"
