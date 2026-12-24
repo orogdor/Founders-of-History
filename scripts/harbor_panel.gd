@@ -90,7 +90,7 @@ func refresh(city:Dictionary,ctx:Dictionary,dock:Dictionary)->void:
 	var stranded:=0
 	var draft:=Ports.draft(age)
 	for b:Dictionary in ctx.economy.buildings:
-		if b.type!="dock" or not Ports.active(b):continue
+		if not Ports.is_berth(b) or not Ports.active(b):continue
 		count+=1
 		if Ports.depth(b)>=draft:available+=1
 		if b.has("unloadId"):busy+=1
@@ -117,9 +117,14 @@ func refresh(city:Dictionary,ctx:Dictionary,dock:Dictionary)->void:
 	if dock.get("waitCalls",0)>0:
 		lines.append(tr("Queue · mean %.1f s · longest %.1f s")%[float(dock.waitTotal)/dock.waitCalls,dock.maxWait])
 	if dock.has("tide"):
-		var channel:=tr("Deep basin") if dock.get("basin",false) else tr("Marked fairway") if dock.get("marked",false) else tr("Open water")
+		var channel:=tr("Deep basin") if dock.get("basin",false) else tr("Marked fairway") if dock.get("marked",false) or dock.get("lit",false) else tr("Open water")
 		lines.append(channel+" · "+tr("Tide %+.2f m")%float(dock.tide))
 		if dock.has("approach"):lines.append(tr("Mooring %.1f s · High water %.2f m")%[Ports.mooring_seconds(dock),Growth.Channel.high_water(dock)])
+	var help:=PackedStringArray()
+	if dock.get("craneNear",false):help.append(tr("harbour crane in reach"))
+	if dock.get("onQuay",false):help.append(tr("lands on a quay"))
+	if float(dock.get("shelter",0.))>0.:help.append(tr("sheltered from %d%% of the waves")%roundi(100.*float(dock.shelter)))
+	if not help.is_empty():lines.append(" · ".join(help))
 	if dock.has("portJob"):
 		var task:String=dock.portJob.task
 		lines.append(tr(Growth.LABELS[task])+" · %d%%"%int(100.*dock.portJob.done/Growth.DURATION[task]))

@@ -4,6 +4,11 @@ extends Node3D
 
 const Grounds:=preload("res://scripts/resource_grounds.gd")
 const Art:=preload("res://scripts/resource_art.gd")
+const MineralHill:=preload("res://scripts/mineral_hill.gd")
+const MineWorks:=preload("res://scripts/mine_works.gd")
+const Land:=preload("res://scripts/mine_ground.gd")
+const Rock:=preload("res://scripts/rock_kit.gd")
+const MapHill:=preload("res://scripts/mine_map.gd")
 const Terrain:=preload("res://scripts/world_terrain.gd")
 const LocalTerrain:=preload("res://scripts/detail_terrain.gd")
 const Grid:=preload("res://scripts/campaign_grid.gd")
@@ -19,31 +24,18 @@ static var carpets: Dictionary={}
 
 # ----------------------------------------------------------------- campaign map
 
-static func works_scale(place: Dictionary) -> float:
-	return clampf(float(place.radius)*4.2/34.0,.55,1.35)
-
-## Local yard of a mine: where the rock face meets the level ground.
-static func yard(place: Dictionary) -> float:
-	return .62 if place.good=="stone" else .44 if place.good in ["clay","oil"] else .30
-
 static func add_world(root: Node3D,host: Node,list: Array) -> void:
 	if list.is_empty():return
-	var batches:={};var cover:={}
+	var batches:={};var cover:={};var kits:={}
 	var samples:Variant=host.world_mesh_samples
 	var spot:=func(p: Vector2)->Vector3:
 		return Vector3((p.x-Grid.WORLD_CENTER_X)*SCALE,Terrain.mesh_elevation(samples,p.x,p.y),(p.y-Grid.WORLD_CENTER_Z)*SCALE)
 	for place:Dictionary in list:
 		var band:int=host.world_towns.tree_band(place.at) if host.world_towns!=null else 0
 		if place.hill:
-			var at:Vector3=spot.call(place.at);var low:=at.y;var size:=float(place.radius)*SCALE
-			for i in 6:low=minf(low,spot.call(place.at+Vector2.from_angle(TAU*i/6.0)*place.radius*.55).y)
-			at.y=lerpf(low,at.y,.5)
-			var turn:=Basis(Vector3.UP,place.yaw)
-			put(batches,[place.good+("_cut" if place.worked else "_wild"),place.variant,band,""],Transform3D(turn.scaled_local(Vector3(size,float(place.height)*SCALE,size)),at))
+			MapHill.collect(kits,place,band,spot)
 			if place.worked:
-				var front:Vector2=Vector2(sin(place.yaw),cos(place.yaw))*yard(place)*place.radius
-				var feet:Vector3=spot.call(place.at+front);feet.y=lerpf(feet.y,at.y,.5)
-				put(batches,["%s_works_%d"%[place.good,place.age],0,band,""],Transform3D(turn.scaled(Vector3.ONE*works_scale(place)*SCALE/4.2*2.0),feet))
+				put(batches,["%s_works_%d"%[place.good,place.age],0,band,""],Transform3D(Basis(Vector3.UP,place.yaw).scaled(Vector3.ONE*[1.05,1.35,1.75][int(place.size)]*SCALE/4.2*2.0),spot.call(MapHill.yard(place))))
 		else:
 			for item:Array in Grounds.plants(place,stretch(place.kind)):
 				var size:float=item[3]*SCALE/4.2*stretch(place.kind)*1.06
@@ -51,6 +43,7 @@ static func add_world(root: Node3D,host: Node,list: Array) -> void:
 			if place.worked:put(batches,[place.kind,place.age,band,"farm"],Transform3D(Basis(Vector3.UP,place.yaw).scaled(Vector3.ONE*SCALE/4.2*2.5),spot.call(Grounds.farm_spot(place))))
 			if not cover.has(band):cover[band]=[]
 			cover[band].append(place)
+	MapHill.install(root,host,kits)
 	for key:Array in batches:
 		var mesh:=Art.farmstead(key[0],key[1],true,true) if key[3]=="farm" else Art.mesh(key[0],key[1],not key[0].ends_with("_cut") and not key[0].ends_with("_wild"),true)
 		var node:=batch(mesh,batches[key]);root.add_child(node)
@@ -132,10 +125,9 @@ static func inside(p: Vector2) -> bool:
 func lift(x: float,z: float) -> float:
 	var most:=0.0
 	for item:Array in hills:
-		var place:Dictionary=item[0];var rel:Vector2=(Vector2(x,z)-item[1])/Grounds.XZ/float(place.radius)
-		if rel.length_squared()>1.25:continue
-		var u:=rel.x*cos(place.yaw)-rel.y*sin(place.yaw);var v:=rel.x*sin(place.yaw)+rel.y*cos(place.yaw)
-		most=maxf(most,Art.rise(place.good,place.variant,place.worked,u,v)*float(place.height)*3.8)
+		var place:Dictionary=item[0];var rel:Vector2=(Vector2(x,z)-item[1]).rotated(place.yaw)
+		if rel.length()>Land.reach(place.good,int(place.size))*1.4:continue
+		most=maxf(most,Land.rise(place.good,int(place.size),int(place.variant),place.worked,rel.x,rel.y))
 	return most
 
 func _process(delta: float) -> void:
@@ -145,12 +137,12 @@ func _process(delta: float) -> void:
 	if is_instance_valid(host) and signature(host.world_vegetation.grounds.over(tile))!=shown:redraw()
 
 static func signature(list: Array) -> int:
-	return hash(list.map(func(p):return [p.good,p.at,p.radius,p.worked,p.age]))
+	return hash(list.map(func(p):return [p.good,p.at,p.radius,p.get("size",0),p.worked,p.get("era",p.age),p.get("gear",{})]))
 
 func redraw() -> void:
 	for child in get_children():child.queue_free()
 	var list:Array=host.world_vegetation.grounds.over(tile)
-	shown=signature(list);hills.clear()
+	shown=signature(list);hills.clear();yards.clear();crags.clear()
 	var center:=Grid.center(tile.x,tile.y)
 	for place:Dictionary in list:
 		var at:Vector2=(place.at-center)*Grounds.XZ
@@ -184,16 +176,48 @@ func fitted(source: ArrayMesh,frame: Basis,at: Vector2,base: float,follow:=1.0) 
 	return node
 
 func hill(place: Dictionary,at: Vector2) -> void:
-	var radius:=float(place.radius);var base:=ground(at)
-	var frame:=Basis.from_scale(Vector3(4.5,1.0,3.9))*Basis(Vector3.UP,place.yaw).scaled_local(Vector3(radius,float(place.height)*3.8,radius))
-	var body:=fitted(Art.mesh(place.good+("_cut" if place.worked else "_wild"),place.variant,false,false),frame,at,base)
+	var good:String=place.good;var size:=int(place.size);var base:=ground(at)
+	var body:=MineralHill.node(host,tile,place,at,base,ground,inside)
 	if body!=null:body.name="MineralHill";add_child(body)
-	if not place.worked:return
-	var front:Vector2=Vector2(sin(place.yaw),cos(place.yaw))*yard(place)*radius*Grounds.XZ
-	var foot:=at+front;var size:=works_scale(place)*1.25
-	if not inside(foot):return
-	var works:=fitted(Art.mesh("%s_works_%d"%[place.good,place.age],0,false,false),Basis(Vector3.UP,place.yaw).scaled(Vector3.ONE*size),foot,ground(foot))
-	if works!=null:works.name="MineWorks";add_child(works)
+	var above:=func(p:Vector2)->float:return ground(p)+lift(p.x,p.y)
+	var turn:=Transform3D(Basis(Vector3.UP,place.yaw),Vector3(at.x,0,at.y));var kit:=Rock.new()
+	for stone:Array in Land.rocks(good,size,int(place.variant),place.worked):
+		var pose:Transform3D=turn*stone[2];var here:=Vector2(pose.origin.x,pose.origin.z)
+		if not inside(here):continue
+		var land:=ground(here);pose.origin.y+=land
+		# Soil clings to the foot of a rock: in a yard that is its floor, on a slope the turf.
+		if stone[0]=="crags":crags.append(Vector3(here.x,here.y,Land.CRAGS[stone[1]][0]*pose.basis.get_scale().x*.34))
+		kit.add(stone[0],stone[1],pose,land+(0. if place.worked and stone[0]!="stones" else lift(here.x,here.y)),stone[3])
+	var rocks:=Node3D.new();rocks.name="Rocks";add_child(rocks);kit.install(rocks,good,"Rock",60.0)
+	var away:=Vector2(sin(place.yaw),cos(place.yaw));var foot:=at+away*Land.foot(good,size)
+	if not place.worked or not inside(foot):return
+	# From the rock face to the mine building that the track runs to.
+	MineWorks.build(self,place,foot,Land.stand_off(good,size)-Land.foot(good,size)-7.0,above)
+	var middle:=at+away*Land.yard_z(good,size);var half:=Land.yard_radius(good,size)
+	yards.append({"x":middle.x,"z":middle.y,"rx":half*.92,"rz":half*.92,"yaw":place.yaw})
+	yards.append({"x":middle.x+away.x*half*.9,"z":middle.y+away.y*half*.9,"rx":half*.72,"rz":half*.55,"yaw":place.yaw})
+	clear_yards()
+
+## Miners fell the trees between the rock face and the end of their yard.
+var yards: Array=[]
+var crags: Array[Vector3]=[]
+## A walking player goes around standing rock, and always gets out of it.
+func solid(from: Vector2,to: Vector2) -> bool:
+	for rock:Vector3 in crags:
+		var middle:=Vector2(rock.x,rock.y)
+		if to.distance_to(middle)<rock.z and to.distance_to(middle)<from.distance_to(middle):return true
+	return false
+func clear_yards() -> void:
+	var view:=get_parent()
+	if view==null or not view.has_method("clear_area") or view.get("tree_cell")!=tile or view.resources.is_empty():return
+	for resource:Dictionary in view.resources:
+		if resource.kind!="tree" or resource.get("removed",false):continue
+		for area:Dictionary in yards:
+			var q:=(Vector2(resource.x,resource.z)-Vector2(area.x,area.z)).rotated(area.yaw).abs()
+			if q.x>area.rx or q.y>area.rz+1.5:continue
+			resource.removed=true;resource.cleared=true;resource.amount=0
+			view.hide_tree(resource.id)
+			break
 
 func field(place: Dictionary,at: Vector2,center: Vector2) -> void:
 	var blocks:={}

@@ -30,7 +30,12 @@ static func fit(city:Dictionary,dock:Dictionary,key:String,age:int)->bool:
 	return true
 
 static func repair_rate(dock:Dictionary)->float:
+	if dock.get("type","")=="quay":return 0.
 	return staff(dock)*(1.5 if dock.get("specialty","")=="navy" else 1.)*(.30 if dock.get("fittings",{}).has("slip") else .15)
+
+## Ships lie at jetties and at the marked stretches of a quay (waterfront.gd).
+static func is_berth(b:Dictionary)->bool:
+	return b.get("type","")=="dock" or (b.get("type","")=="quay" and b.get("berth",false))
 
 static func active(b:Dictionary)->bool:
 	return b.get("ready",false) and b.get("hp",0)>0 and not b.get("disabled",false) and not b.get("virtual",false)
@@ -48,8 +53,8 @@ static func landing(ctx:Dictionary,for_repairs:=false,required:=0.)->Dictionary:
 	for b:Dictionary in ctx.economy.buildings:
 		if not active(b) or depth(b)<required:continue
 		if b.type=="harbor" and not b.get("shipyardOnly",false) and dock.is_empty():dock=b
-		if b.type!="dock":continue
-		if dock.get("type","")!="dock":
+		if not is_berth(b):continue
+		if not is_berth(dock):
 			dock=b
 			continue
 		var candidate:=repair_rate(b) if for_repairs else rate(b)
@@ -67,6 +72,7 @@ static func upgrade(city:Dictionary,dock:Dictionary)->bool:
 	return true
 
 static func staff(dock:Dictionary)->float:
+	if dock.get("type","")=="quay":return float(dock.get("porters",0.)) if active(dock) else 0.
 	return clampf(float(dock.get("assigned",0)),0.,3.) if dock.get("harborOffice",false) and active(dock) else 0.
 
 static func context_at(city:Dictionary,stop:Dictionary)->Dictionary:
@@ -84,12 +90,12 @@ static func at(city:Dictionary,stop:Dictionary,cargo:Dictionary={})->Dictionary:
 	if ctx.is_empty():return {}
 	if cargo.has("assignedBerth"):
 		for b:Dictionary in ctx.economy.buildings:
-			if b.type in ["dock","harbor"] and active(b) and berth_id(b)==cargo.assignedBerth:return b
+			if (b.type=="harbor" or is_berth(b)) and active(b) and berth_id(b)==cargo.assignedBerth:return b
 	return landing(ctx)
 
 static func mooring_seconds(dock:Dictionary)->float:
 	if not dock.has("approach"):return 0.
-	return .6 if dock.get("basin",false) else 1.2 if dock.get("marked",false) else 2.4
+	return .6 if dock.get("basin",false) else 1.2 if dock.get("marked",false) or dock.get("lit",false) else 2.4
 
 static func port_key(stop:Dictionary)->String:
 	return "%d:%d:%d"%[stop.cityId,stop.c,stop.r]
@@ -134,14 +140,14 @@ static func assign_berth(state:Dictionary,city:Dictionary,stop:Dictionary,cargo:
 		if not active(b):
 			if b.get("unloadId",-1)==owner:vacate(b)
 			continue
-		if b.type!="dock" and not (b.type=="harbor" and not b.get("shipyardOnly",false)):continue
+		if not is_berth(b) and not (b.type=="harbor" and not b.get("shipyardOnly",false)):continue
 		# Finish a call already alongside, even if a storm silts up the entrance.
 		if depth(b)<required and b.get("unloadId",-1)!=owner:continue
 		if (not cargo.has("assignedBerth") and b.get("unloadId",-1)==owner) or cargo.get("assignedBerth","")==berth_id(b):
 			cargo.assignedBerth=berth_id(b)
 			if cargo.get("portStage","")!="queue" or not cargo.has("portArrival"):return b
 			queued=b
-		if b.type=="dock":choices.append(b)
+		if is_berth(b):choices.append(b)
 	if not queued.is_empty():return free_berth(state,choices,cargo,queued)
 	if cargo.has("assignedBerth"):
 		cargo.erase("assignedBerth")
@@ -199,7 +205,11 @@ static func cargo_rate(dock:Dictionary,cargo:Dictionary)->float:
 static func rate(dock:Dictionary)->float:
 	var kit:Dictionary=dock.get("fittings",{})
 	var condition:=1.-.48*clampf(maxf(dock.get("wear",0),dock.get("scour",0)),0.,1.)
-	return condition*(1.22 if dock.get("cargoYard",false) else 1.)*(BARE_RATE+staff(dock)*PORTER_RATE*(1.5 if kit.has("hoist") else 1.))*(1.25 if kit.has("quay") else 1.)
+	var lifting:bool=kit.has("hoist") or dock.get("craneNear",false)
+	if dock.get("type","")=="quay":
+		# Carts drive up to the ship; a crane works even before porters arrive.
+		return condition*1.25*(BARE_RATE*(2.2 if lifting else 1.4)+staff(dock)*PORTER_RATE*(1.5 if lifting else 1.))
+	return condition*(1.22 if dock.get("cargoYard",false) else 1.)*(BARE_RATE+staff(dock)*PORTER_RATE*(1.5 if lifting else 1.))*(1.25 if kit.has("quay") or dock.get("onQuay",false) else 1.)
 
 # Count work still on the quay only once per route search. Ships awaiting
 # storage or a replacement dock cannot occupy the berth.

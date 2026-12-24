@@ -193,6 +193,11 @@ static func berth(state:Dictionary, cargo:Dictionary, center:Vector2i, era:int, 
 			var length:float=SHIP_LENGTH[era]
 			# Deep modern hulls lie bow-to, as do ships in an older harbor
 			# which has outgrown the spacing of its original wooden piers.
+			if dock.type=="quay":
+				# Always broadside: that is what the long front is for.
+				var beside:float=3.4+length*.174-.1
+				return {"point":Ports.Channel.lane_point(pos,yaw,drift,beside),"heading":yaw+PI*.5,"origin":pos,"yaw":yaw,
+					"drift":drift,"offshore":beside,"bowTo":false,"length":length}
 			var bow_to:=length>=24. or absf(drift)>6.
 			if not bow_to:
 				for neighbor:Dictionary in Ports.context_at(city,destination).economy.buildings:
@@ -203,6 +208,7 @@ static func berth(state:Dictionary, cargo:Dictionary, center:Vector2i, era:int, 
 			var moored:=Ports.Channel.lane_point(pos,yaw,drift,offshore)
 			return {"point":moored,"heading":yaw if bow_to else yaw+PI*.5,"origin":pos,"yaw":yaw,
 				"drift":drift,"offshore":offshore,"bowTo":bow_to,"length":length}
+		if dock.type=="quay":offshore=3.4+float(SHIP_LENGTH[era])*.174-.1
 		pos -= inland*offshore
 		if waiting:
 			var rank:=maxi(1,int(cargo.get("berthRank",1)))

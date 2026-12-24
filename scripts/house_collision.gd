@@ -48,18 +48,21 @@ static func reach(detail: Node,building: Dictionary,age: int) -> float:
 # Returns the original designer's deck height relative to the building base.
 static func pier_surface(detail: Node,building: Dictionary,age: int,x: float,z: float,offset: Vector2=Vector2.ZERO) -> Variant:
  var type:=str(building.get("type",""))
+ if building.has("edge") and building.get("ready",false):return preload("res://scripts/waterfront.gd").deck(building,Vector2(x,z)-offset)
  if not building.get("ready",false) or building.get("inlandCoast",false):return null
  if type=="dock":
   var pier=preload("res://scripts/shore_dock.gd")
   var point:=(Vector2(x,z)-offset-Vector2(building.x,building.z)).rotated(float(building.get("shoreAngle",0.0)))
-  if building.has("moleSide") and point.y>=-20.01 and point.y<8.5:
-   var edge:=preload("res://scripts/harbor_channel.gd").arm(-point.y)*int(building.moleSide)
-   if absf(point.x-edge)<=.9:
-    var steps:=clampi(floori((point.y-5.5)*2.+.0001)+1,0,6)
-    return pier.DECK_HEIGHT+.685-.187*steps
+  if building.has("moleSide") and point.y>=-21.4 and point.y<8.5:
+   # The path on the crest; a foot glides over the four steps at its landward end.
+   var edge:=preload("res://scripts/harbor_channel.gd").arm(-minf(point.y,5.))*int(building.moleSide)
+   if absf(point.x-edge)<=.95:
+    var crest:=preload("res://scripts/waterfront.gd").CREST
+    return maxf(.04,crest-.47*maxf(0.,point.y-5.))
   if building.get("cargoYard",false):
    if Rect2(-8.95,-.925,5.7,6.97).has_point(point) or Rect2(-3.3,3.68,1.7,1.6).has_point(point):return pier.DECK_HEIGHT
-  return pier.DECK_HEIGHT if absf(point.x)<=pier.HALF_WIDTH and absf(point.y)<=pier.HALF_LENGTH else null
+  if absf(point.x)<=pier.HALF_WIDTH and absf(point.y)<=pier.HALF_LENGTH:return pier.DECK_HEIGHT
+  return plankway(detail,building,point,offset)
  if type not in ["fisher","harbor"]:return null
  var design: Dictionary=building.get("houseDesignV354",{})
  var id: String=detail.building_design_id(type,age,design)
@@ -75,6 +78,18 @@ static func pier_surface(detail: Node,building: Dictionary,age: int,x: float,z: 
  var plan:=Vector2(local_x,local_z)*Plan.PX_PER_M+PlanCollision.origin(design)
  if not Plan.inside(plan,outline) and Plan.nearest_wall(plan,Plan.edges(outline),0.11).is_empty():return null
  return 0.168*float(fit.scale[1])+float(fit.offset[1])
+
+# The boards between a jetty and the first dry ground (waterfront_models.gd).
+static func plankway(detail:Node,building:Dictionary,point:Vector2,offset:Vector2)->Variant:
+ if not building.has("landEntry") or point.y<6. or building.get("onQuay",false):return null
+ var from:=Vector2(building.x,building.z);var yaw:=float(building.get("shoreAngle",0.))
+ var to:=(Vector2(building.landEntry.x,building.landEntry.z)-from).rotated(yaw)
+ if point.y>to.y+.2 or to.y<7.:return null
+ var t:=clampf((point.y-6.)/maxf(.1,to.y-6.),0.,1.)
+ if absf(point.x-to.x*smoothstep(0.,1.,t))>1.15:return null
+ var world:=from+point.rotated(-yaw)+offset
+ var base:=float(building.get("baseY",.22))
+ return preload("res://scripts/waterfront_models.gd").way_level(t,float(detail.display_height(world.x,world.y))-base)
 
 # null means that this is a later/non-designer model and the caller must use
 # the normal game clearance. Empty collision lists are valid designer models.

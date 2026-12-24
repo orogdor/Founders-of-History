@@ -67,6 +67,14 @@ Eesmärk: kirjeldada soovitud lõppmängu, mitte väita, et kõik funktsioonid o
 - Peendetail on päris geomeetria, mis ilmub kaamera lähenedes. Kaugelt jäävad alles siluett, avad ja materjal. Detaili ei vähendata selleks, et mäng töötaks telefonis; jõudlust hoitakse kauguse järgi.
 - Katustel ja seintel on näha ilm ja aeg: lumi, märg pind, sammal, määrdunud sokkel.
 
+### Kaevandused, karjäärid ja saviaugud (24.12.2026)
+
+- Kivihunnikud ja kaevandused on kolmes suuruses: väike, keskmine ja suur (kasutaja soov 24.12.2026). Suurus näitab varu. **Uute maardlate varud (5600, 8400 ja 12 600) on esialgsed**; keskmine jääb samaks kui varem. Vanas mängus varu ei muutu.
+- Kivihunnik koosneb üksikutest murdunud kividest, mis on päriselt kuhja kukkunud. Suurematel ulatub maa seest välja kalju. Siledat künka kuju kivitekstuuriga ei kasutata.
+- Maavara maa on madal kaljunukk, mitte mägi: kõige suurem on umbes 45 m lai ja 10 m kõrge. Muru jätkub nõlval katkematult. Maailmakaardil on samad kaljud suurendatult.
+- Kaevandus on kaljudega ümbritsetud õu künka sees. Väikesel on šaht, keskmisel ja suurel viib toestatud käik kalju alla. Õues on aheraine- ja maagikuhjad, sorteerimisvarjualune ja tööriistad. Karjääris on murtud plokkide astmed ja kiviraiduri varjualune, saviaugus tellisekuivatus ja ahi.
+- Kaevandusele saab lisada neli varustuse osa: toestus (karjääris tellingud), šaht ja vints (karjääris kraana), vagunitee ning kuivendus. Iga osa kiirendab ainult selle ühe kaevanduse tööd ja on jalamil näha. **Praegune kiirendus (12–15% osa kohta) ja hinnad on esialgsed ja vajavad mängus tasakaalustamist.** Arvutilinnad varustavad oma kaevandusi samade reeglite ja hindadega.
+
 ### Müürid, tornid, väravad ja õueaiad (24.12.2026)
 
 - Vallil ja müüril on näha, et neid kasutatakse: palkvalli ees on rohtunud muldvall ja teritatud vaiad, käigul kivihunnikud, värava juures odahoidjad, tornil omaniku värvi lipp. Vana kivimüür kannab vihmajälgi, sammalt, samblikku ja luuderohtu.
@@ -91,6 +99,15 @@ Eesmärk: kirjeldada soovitud lõppmängu, mitte väita, et kõik funktsioonid o
 - New ships are built in a separate shipyard. The harbor master handles repairs to existing ships. A fisher can build their own small boat beside the fishing hut, where it may be stored against the wall. A separate boathouse is deferred.
 - A small settlement can exchange cargo at a spot beside its market. Larger cities use a separate trade yard for bulk exchange and a market for household purchases. A port can feed the yard or warehouse and then the market or onward transport. Navigable larger rivers support fishing boats and trade boats, with trade boats serving constructed docks.
 - Stone Age: spear fishing from riverbanks and coasts, with a much slower yield than later boat fishing. Bronze Age: add rod fishing from small boats on the sea and larger rivers, while keeping spear fishing. Iron Age: retain Bronze Age methods. Medieval: add nets for substantially greater yields. Renaissance: improve net fishing further. Exact catch rates and upgrade details remain open.
+
+### Quays, breakwaters and other harbor structures (24.12.2026)
+
+- The dock stays the first step of every harbor. From the Bronze Age on, the player draws quays along the water's edge the way walls are drawn. The sections follow the shore in straight runs, and neighboring sections join without a gap. Ships lie alongside a straight quay that is long enough for them and has no jetty in front of it.
+- A breakwater is drawn from the shore out into the sea and keeps waves away from the berths behind it. A harbor crane stands on a finished quay and helps every berth it can reach. A lighthouse stands on dry ground or at the head of a breakwater, watches the sea and guides ships in.
+- These structures use the ordinary build queue, builders and materials. A quay section unloads faster than a bare dock but does not replace the dock, the office or the shipyard. **Costs, build times, unloading rates and reach are provisional and need balancing in play.** The current values are in docs/HARBOR_WORKS.md.
+- Harbor structures look like the buildings of their age: piles, planks, dressed stone, tiles, ropes and goods in true human scale. They are built in visible stages.
+- A gentle beach no longer rules out a dock. A plankway carries people over the wet sand to the first dry ground, up to 44 m away. When the shore of an old save has moved, a stranded dock moves to the nearest free beach.
+- AI towns do not draw quays yet.
 
 ### Household needs and production
 

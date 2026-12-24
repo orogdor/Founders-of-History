@@ -1,8 +1,10 @@
 extends SceneTree
 ## Godot catalogue art is rendered from the same saved plans as play.
 ## Run with the graphical renderer, not --headless.
+## Arguments after "--": first age, last age, and optionally the kinds to draw, as dock,mine.
 const Period=preload("res://scripts/house_period_styles.gd")
 const Model=preload("res://scripts/house_plan_model.gd")
+const Waterfront=preload("res://scripts/waterfront_models.gd")
 const FILTER_COLORS := ["181915","756958","776b66","505959","57666b","5d5e5c","586d72"]
 const HORIZONS := ["7d765f","b4a289","aaa090","777e76","a2a1a2","938980","9faeaf"]
 const WIDTH:=420
@@ -14,6 +16,7 @@ var plinth: MeshInstance3D
 var plinth_material: StandardMaterial3D
 var first_age:=1
 var last_age:=6
+var kinds:=PackedStringArray()
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -26,6 +29,7 @@ func run() -> void:
 	var args:=OS.get_cmdline_user_args()
 	if not args.is_empty():first_age=clampi(int(args[0]),1,6)
 	if args.size()>1:last_age=clampi(int(args[1]),first_age,6)
+	if args.size()>2:kinds=args[2].split(",",false)
 	var directory:="res://assets/house_designer/period_portraits/"
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(directory))
 	setup()
@@ -33,7 +37,7 @@ func run() -> void:
 	for age in range(first_age,last_age+1):
 		var group:=0
 		for key: String in Period.Defaults.data:
-			if Period.age_of(key)!=age:
+			if Period.age_of(key)!=age or not kinds.is_empty() and key.get_slice("@",0) not in kinds:
 				continue
 			var design:=Period.get_plan(key)
 			if not await capture(design,directory+key+".jpg",age):
@@ -89,9 +93,12 @@ func setup() -> void:
 	stage.add_child(plinth)
 
 func capture(design: Dictionary,path: String,age: int) -> bool:
-	var model:=Model.new()
+	var model:Node3D
+	if str(design.id).get_slice("@",0)=="dock":model=Waterfront.dock(age,3,true)
+	else:
+		model=Model.new()
+		model.rebuild(design,abs(str(design.id).hash())%8)
 	stage.add_child(model)
-	model.rebuild(design,abs(str(design.id).hash())%8)
 	var extent:=bounds(model)
 	if extent.size.length_squared()<0.003:
 		extent=AABB(Vector3(-1,0,-1),Vector3(2,2,2))

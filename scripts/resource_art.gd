@@ -176,9 +176,14 @@ static func profile(kind: String,noise: FastNoiseLite,x: float,z: float,cut: boo
 			if d<1.0:h=minf(h,floorf(maxf(0.0,d-.24)*6.6)/6.6*1.05)
 		else:
 			# A level yard in front of the mine mouth, and a sheer face behind it.
-			var yard:=maxf(absf(x)/.40,(.30-z)/.02)
-			if yard<1.0:h=minf(h,0.0)
-			elif absf(x)<.52 and z>.28:h=minf(h,lerpf(0.0,h,(absf(x)-.40)/.12))
+			var edge:=.285+.035*noise.get_noise_2d(x*5.5+60.0,7.0);var half:=.40+.05*noise.get_noise_2d(9.0,z*6.0)
+			if absf(x)<half and z>edge:h=minf(h,0.0)
+			elif absf(x)<half+.12 and z>edge:h=minf(h,h*(absf(x)-half)/.12)
+			elif z>edge-.10 and absf(x)<half+.12:
+				# The face steps back in broken ledges.
+				var into:=clampf((edge-z)/.10,0.0,1.0)*4.0+.55*noise.get_noise_2d(x*4.0+20.0,z*5.0)
+				var ledge:=(floorf(into)+smoothstep(.30,.78,into-floorf(into)))/4.0
+				h=minf(h,h*clampf(ledge,.0,1.0)) if absf(x)<half else h*lerpf(clampf(ledge,0.0,1.0),1.0,(absf(x)-half)/.12)
 	return h-SKIRT*smoothstep(0.0,.22,-e)
 
 static func hill(kit: Kit,kind: String,variant: int,cut: bool,far: bool) -> void:

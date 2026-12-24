@@ -20,14 +20,15 @@ const Period=preload("res://scripts/house_period_styles.gd")
 const CityOverview=preload("res://scripts/city_overview.gd")
 const BUILD_ORDER=preload("res://data/build_catalog_order.json")
 const UI:="res://assets/ui/"
-const CATEGORIES:=[["all","All"],["housing","Homes"],["food","Food"],["resources","Production"],["military","Defence"],["science","Science"],["services","Infrastructure"]]
+const CATEGORIES:=[["all","All"],["housing","Homes"],["food","Food"],["resources","Production"],["harbor","Harbour"],["military","Defence"],["science","Science"],["services","Infrastructure"]]
 const CATEGORY_TYPES:={
 	"housing":"house well warehouse cellar market",
 	"food":"hunter fisher farm field pasture mill bakery watermill windmill",
 	"resources":"lumber forester saw quarry mason claypit pottery_kiln mine coal smelter smith coppermine tinmine bronze_foundry steelworks oilwell refinery nitrate powdermill engineworks master_workshop tailor tannery weaver flax_farm dye_garden",
-	"military":"barracks archery crossbow_range stable armorer armor_workshop palisade watchtower stonewall stonetower reinforced_wall gatehouse castle keep siegeworkshop harbor",
+	"military":"barracks archery crossbow_range stable armorer armor_workshop palisade watchtower stonewall stonetower reinforced_wall gatehouse castle keep siegeworkshop",
+	"harbor":"dock quay harborcrane breakwater lighthouse harbor",
 	"science":"library school public_school high_school study scriptorium academy university printer observatory monastery chapel polytechnic laboratory",
-	"services":"story_circle theater dock bridge road_depot cartwright guildhall merchant_house trade_yard trading_post taberna inn infirmary railstation powerplant autofactory airfield"
+	"services":"story_circle theater bridge road_depot cartwright guildhall merchant_house trade_yard trading_post taberna inn infirmary railstation powerplant autofactory airfield"
 }
 var host: Node
 var hud: Control
@@ -358,7 +359,7 @@ func rebuild_categories(available: Array) -> void:
 		var category:=building_category(str(host.build_select.get_item_metadata(i)))
 		counts[category]=int(counts.get(category,0))+1
 	var pictures := {"all":"hammer","commons":"design","housing":"parcel","food":"grain","resources":"tools",
-		"military":"castle","science":"book","services":"bridge","plans":"map"}
+		"harbor":"harbor","military":"castle","science":"book","services":"bridge","plans":"map"}
 	var compact := size.x<600
 	for entry in CATEGORIES.slice(0,1)+[["commons","Town life"]]+CATEGORIES.slice(1)+[["plans","Town plan"]]:
 		var id: String=entry[0]
@@ -917,7 +918,7 @@ func building_art(type: String, city: Dictionary) -> String:
 	var age: int = host.DetailView.Period.campaign_age(host.game,int(city.team))
 	var painted := UI+"buildings/"+type+".webp"
 	if age==0 and type=="house":return "tech/settlement"
-	if (age>=3 or type in ["mine","smelter","smith","forester","quarry","lumber"]) and ResourceLoader.exists(painted):
+	if (age>=3 or type in ["mine","smelter","smith","forester","quarry","lumber","quay","harborcrane","breakwater","lighthouse"]) and ResourceLoader.exists(painted):
 		return painted
 	if SCENES.has(type):return "tech/"+SCENES[type]
 	var portrait := Period.portrait_path(host.house_designer_id(type,city))
@@ -1076,7 +1077,7 @@ func choose_building(index: int) -> void:
 	if type=="house" and host.house_mode==0 and host.house_designer_id(type,city)!="house":
 		host.update_status("Click the gate spot by the street or drag the yard depth. Ctrl + mouse wheel rotates the house.")
 		return
-	host.update_status("Choose a dry spot within 32 m of the sea. Ships can be built from the shipyard panel." if type=="harbor" else "Choose a dry spot near the sea or a river. On a seashore the fisher's hut can build a boat." if type=="fisher" else "Place the boat jetty right at the waterline so one end stays on the bank." if type=="dock" else "Click for one rampart section or drag a longer rampart · C shape · T tier · R inner side." if type in ["palisade","stonewall","reinforced_wall"] else "Click a rampart to attach the tower or choose a free building spot." if type in ["watchtower","stonetower"] else "Choose a building spot on the detail map · Ctrl + mouse wheel rotates." if type!="field" else "Drag the field area on the detail map · Ctrl + mouse wheel rotates.")
+	host.update_status("Drag along the water's edge: the quay follows the shore in straight runs. A click adds one section." if type=="quay" else "Drag from the shore out into the sea. A breakwater shelters the berths behind it." if type=="breakwater" else "Choose a spot on the edge of a finished quay." if type=="harborcrane" else "Choose dry ground near the sea or the head of a breakwater." if type=="lighthouse" else "Choose a dry spot within 50 m of the sea. Ships can be built from the shipyard panel." if type=="harbor" else "Choose a dry spot near the sea or a river. On a seashore the fisher's hut can build a boat." if type=="fisher" else "Place the boat jetty right at the waterline so one end stays on the bank." if type=="dock" else "Click for one rampart section or drag a longer rampart · C shape · T tier · R inner side." if type in ["palisade","stonewall","reinforced_wall"] else "Click a rampart to attach the tower or choose a free building spot." if type in ["watchtower","stonetower"] else "Choose a building spot on the detail map · Ctrl + mouse wheel rotates." if type!="field" else "Drag the field area on the detail map · Ctrl + mouse wheel rotates.")
 
 func open_market(tab:String)->void:
 	open_menu("market")

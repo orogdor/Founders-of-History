@@ -63,7 +63,7 @@ func run() -> void:
 	check(shared>0,"Some landmarks cross a tile line")
 	# Detail map: people and trees stand on the hill.
 	for place:Dictionary in found:
-		if place.good!="ore" or place.radius<12.0:continue
+		if place.good!="ore" or place.size<2:continue
 		var tile:Vector2i=place.tile
 		var heights:Array=main.DetailTerrainScript.tile_heights(main.grid,tile.x,tile.y)
 		var view:=View.new();root.add_child(view);view.setup(main,tile,heights,main.detail_visual_for(tile.x,tile.y))

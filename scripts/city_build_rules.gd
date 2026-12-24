@@ -27,6 +27,7 @@ static func urban_rule(state: Dictionary, city: Dictionary, cell: Dictionary, ty
 	if type == "bridge" and not cell.get("river",false): return "A bridge can only be built on a river tile."
 	if type == "bridge" and cell.get("bridge",false): return "There is already a bridge on this tile."
 	if type=="harbor" and not is_coast:return "A harbour needs a coastal tile connected to the sea."
+	if type in ["quay","breakwater","harborcrane","lighthouse"] and not is_coast:return "This building needs a seashore on the same tile."
 	if type in ["dock","fisher"] and not (is_coast or near_river or cell.get("river",false)): return "This building needs the sea or a river nearby."
 	if type == "watermill" and not near_river and not cell.get("river",false): return "A watermill needs a river on the same or a neighbouring tile."
 	if type == "windmill" and not cell.get("deposits",{}).get("grain",false): return "A windmill needs open fertile land."

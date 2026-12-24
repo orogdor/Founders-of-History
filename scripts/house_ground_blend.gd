@@ -46,7 +46,7 @@ func lines(model:Node3D,design:Dictionary)->Array:
 
 ## Every new building raises the whole town again; what stood before keeps its plants.
 func add(model:Node3D,building:Dictionary,design:Dictionary)->void:
-	if not building.get("ready",true) or building.type in ["field","bridge","dock","harbor"]:return
+	if not building.get("ready",true) or building.type in ["field","bridge","dock","harbor","quay","breakwater","harborcrane"]:return
 	var known:Dictionary=view.get_meta("wall_foot",{})
 	view.set_meta("wall_foot",known)
 	var key:=hash([building.x,building.z,building.type,age,model.transform,building.get("wallAngle",0),design.hash()])

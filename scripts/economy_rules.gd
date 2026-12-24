@@ -147,6 +147,7 @@ static func build_rule(state: Dictionary, team: int, type: String, at: Vector2, 
 			var yard:=Vector2(b.x,b.z)+Vector2(-6.1,2.5).rotated(-float(b.get("shoreAngle",0)))
 			if yard.distance_to(at)<9.:return {"error":"Another building is too close."}
 		if Walls.shares_wall({"type":type,"x":at.x,"z":at.y,"team":team},b):continue
+		if preload("res://scripts/waterfront.gd").shares({"type":type},b):continue
 		if site_angle!=null and type in Walls.Profile.GATES and Walls.gate_joins_flank({"type":type,"x":at.x,"z":at.y,"team":team,"wallAngleV175":site_angle},b):continue
 		if type == "market" or b.type == "market":
 			var x_size := (11.0 if type == "market" else 5.0)+(11.0 if b.type == "market" else 5.0)+1.5

@@ -11,6 +11,7 @@ const StoneDwelling=preload("res://scripts/stone_map_dwelling.gd")
 const Styles=preload("res://scripts/house_period_styles.gd")
 const CultureVenues=preload("res://scripts/culture_venues.gd")
 const PaintedMaterials=preload("res://scripts/painted_building_materials.gd")
+const Waterfront=preload("res://scripts/waterfront.gd")
 
 const SIZES:={"story_circle":7.8,"theater":12.8,"hall":10.0,"house":7.0,"lumber":8.4,"quarry":9.0,"well":3.0,"farm":9.0,"barracks":9.2,"archery":9.2,"hunter":8.4,"fisher":9.2,"study":8.6,"pasture":9.0,"mason":8.0,"claypit":7.0,"pottery_kiln":6.0,"watchtower":4.0,"palisade":7.0,"woodgate":6.0,"stonewall":7.0,"stonetower":5.0,"cellar":5.0,"storage":7.0,"warehouse":8.0,"mill":7.0,"bakery":6.0,"coppermine":8.0,"tinmine":8.0,"bronze_foundry":7.0,"forester":7.0,"saw":7.0,"road_depot":7.0}
 const MODELS:={"hall":"peamaja","house":"house","lumber":"lumber","forester":"lumber","saw":"lumber","quarry":"quarry","farm":"farm","well":"well","hunter":"hunter","fisher":"fisher","pasture":"pasture","mason":"mason","barracks":"barracks","archery":"archery","claypit":"claypit","pottery_kiln":"pottery_kiln","study":"study","watchtower":"watchtower","palisade":"palisade","woodgate":"woodgate","stonewall":"palisade","stonetower":"watchtower","cellar":"house","storage":"house","warehouse":"house","mill":"farm","bakery":"house","coppermine":"quarry","tinmine":"quarry","bronze_foundry":"pottery_kiln","road_depot":"lumber"}
@@ -38,6 +39,7 @@ static func stamp(buildings: Array, age := 0) -> String:
 			if not b.get("houseDesignV354",{}).is_empty():
 				parts.append(str(hash(b.houseDesignV354)))
 			if b.type=="field":parts.append(str([b.get("width",16),b.get("depth",16)]))
+		if b.has("edge"):parts.append(str(roundi(float(b.edge.l)*10.)))
 		if b.has("shoreAngle") or b.has("palisadeSpanV167") or b.has("extendedPalisadeV166") or b.has("wallAxis"):
 			parts.append(str(hash([b.get("shoreAngle",0),b.get("palisadeSpanV167",0),b.get("cliffEmbedStartV179",0),b.get("cliffEmbedEndV179",0),b.get("extendedPalisadeV166",false),b.get("wallAxis",false)])))
 	return "|".join(parts)
@@ -127,13 +129,14 @@ static func build(buildings: Array,origin: Vector3,height: Callable,tile:=Vector
 	root.set_meta("layout_factor",town.scale)
 	var room:=growth(buildings,age)
 	add_fortifications(root,buildings,origin,height,age,float(town.scale),room)
+	add_waterfront(root,buildings,origin,height,age,float(town.scale),room)
 	var groups: Dictionary={}
 	var plans: Dictionary={}
 	var kinds: Dictionary={}
 	for item in town.list:
 		var b: Dictionary=item.building
 		# Fields are painted into the ground by world_town_plan.gd at their true size.
-		if FortProfile.uses_model(b) or b.type=="field":continue
+		if FortProfile.uses_model(b) or b.type=="field" or b.type in Waterfront.TYPES:continue
 		var name: String=MODELS.get(b.type,"house") if age==0 else PeriodLod.category(b.type,age)
 		var saved: Dictionary = b.get("houseDesignV354",{})
 		if saved.has("proportionsV1"):
@@ -218,6 +221,34 @@ static func build(buildings: Array,origin: Vector3,height: Callable,tile:=Vector
 		root.add_child(visual)
 	return root
 
+## Quays, breakwaters, cranes and lights in their true size and place.
+static func add_waterfront(root:Node3D,buildings:Array,origin:Vector3,height:Callable,age:int,factor:float,room:Dictionary)->void:
+	var scale:=Vector3(.04*factor/4.5,.04*factor/4.2,.04*factor/3.9)
+	var groups:Dictionary={}
+	for b:Dictionary in buildings:
+		if b.type not in Waterfront.TYPES or not Waterfront.alive(b):continue
+		if not groups.has(b.type):groups[b.type]=[]
+		groups[b.type].append(b)
+	for kind:String in groups:
+		var batch:=MultiMesh.new()
+		batch.transform_format=MultiMesh.TRANSFORM_3D
+		batch.mesh=preload("res://scripts/waterfront_models.gd").map_mesh(kind,age)
+		batch.instance_count=groups[kind].size()
+		var anchors:=PackedVector3Array();var growing:=PackedFloat32Array();var names:=[]
+		for i in groups[kind].size():
+			var b:Dictionary=groups[kind][i]
+			var long:=float(b.get("edge",{}).get("l",1.))
+			var basis:=Basis.from_scale(scale)*Basis(Vector3.UP,float(b.get("shoreAngle",0.)))*Basis.from_scale(Vector3(long,1. if b.get("ready",false) else .45,1.))
+			var point:=Vector3(float(b.x)*scale.x,0,float(b.z)*scale.z)
+			point.y=float(height.call(origin+point))-float(height.call(origin))
+			batch.set_instance_transform(i,Transform3D(basis,point))
+			anchors.append(point);growing.append(-1.25 if kind in Waterfront.LINES else float(room.get(key_of(b),1.)));names.append(key_of(b))
+		var visual:=MultiMeshInstance3D.new()
+		visual.name="Waterfront_"+kind
+		visual.multimesh=batch
+		visual.set_meta("atlas_anchors",anchors);visual.set_meta("atlas_growth",growing);visual.set_meta("atlas_names",names)
+		root.add_child(visual)
+
 static func add_fortifications(root:Node3D,buildings:Array,origin:Vector3,height:Callable,age:int,factor:float,room:Dictionary) -> void:
 	var scale:=Vector3(.04*factor/4.5,.04*factor/4.2,.04*factor/3.9)
 	var groups:Dictionary={}
@@ -253,7 +284,7 @@ static func growth(buildings: Array,age: int) -> Dictionary:
 		var b:Dictionary=item.building
 		if b.type=="field":continue
 		var half:=map_size(b.type,age)*.43
-		if b.type in FortProfile.WALLS:half=1.1
+		if b.type in FortProfile.WALLS+Waterfront.LINES:half=1.1
 		spots.append({"id":key_of(b),"at":Vector2(b.x,b.z),"half":half})
 	var out:Dictionary={}
 	for one:Dictionary in spots:

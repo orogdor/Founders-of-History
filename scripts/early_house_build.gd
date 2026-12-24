@@ -33,7 +33,11 @@ static func prepare(wrapper:Node3D,plan:Dictionary)->Dictionary:
 			if item.visible and item.has_meta("blender_furniture"):stage_nodes[3].append(item)
 	# Heritage shells raise their own posts and timbers at the second stage.
 	if court or model.has_meta("heritage_house") or plan.get("rooms",[]).is_empty():
-		return {"groups":stage_nodes,"stage":-1,"site":true,"frame":null}
+		# A lighthouse rises inside its scaffold.
+		var poles:Node=model.get_node_or_null("Scaffold")
+		if poles!=null:
+			for group:Array in stage_nodes:group.erase(poles)
+		return {"groups":stage_nodes,"stage":-1,"site":true,"frame":poles}
 	for room in plan.get("rooms",[]):
 		var outline:=Plan.room_polygon(room)
 		if outline.size()<3:continue
@@ -130,4 +134,4 @@ static func update(state:Dictionary,ratio:float)->void:
 			if node.has_meta("early_lookup"):
 				var data:Array=node.get_meta("early_lookup")
 				node.mesh=Town.mesh(data[0],data[1],true,stage)
-	if is_instance_valid(state.frame):state.frame.visible=stage==1
+	if is_instance_valid(state.frame):state.frame.visible=stage==1 or (stage==2 and state.get("site",false))

@@ -1,5 +1,6 @@
 class_name LumberProduction
 extends RefCounted
+const MineGear=preload("res://scripts/mine_gear.gd")
 const Aside=preload("res://scripts/aside.gd")
 const Batch=preload("res://scripts/production_batch.gd")
 const Shifts=preload("res://scripts/resident_shifts.gd")
@@ -340,7 +341,7 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 					if nav.move(worker,Nav.door(mine),work_dt,3.0,true):
 						worker.working=true;worker.action="dig" if mine.type=="claypit" and state.ages[city.team]==0 else "mine"
 						worker.heading=atan2(mine.x-worker.x,mine.z-worker.z)
-						var mined:=Minerals.harvest(world,mine,definition,work_dt,rate/4.5*(STONE_WORK_FACTOR if output=="stone" else 1.0)*float(mine.get("fixtureOutput",1.)))
+						var mined:=Minerals.harvest(world,mine,definition,work_dt,rate/4.5*(STONE_WORK_FACTOR if output=="stone" else 1.0)*float(mine.get("fixtureOutput",1.))*MineGear.bonus(mine))
 						if mined>0:
 							LandMarket.supply(owner_city,mine,ingredients,true)
 							var p:=Nav.door(mine)

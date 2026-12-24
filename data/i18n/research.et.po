@@ -2143,7 +2143,7 @@ msgid "High school"
 msgstr "Keskkool"
 
 msgid "Harbour"
-msgstr "Laevatehas"
+msgstr "Sadam"
 
 msgid "Hunter’s hut"
 msgstr "Jahimehe onn"

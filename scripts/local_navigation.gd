@@ -406,7 +406,7 @@ const FencePlans=preload("res://scripts/house_fence.gd")
 const FenceGeometry=preload("res://scripts/house_plan_geometry.gd")
 const FenceCollision=preload("res://scripts/house_plan_collision.gd")
 
-const FOOTPRINTS := {"story_circle":[4.1,4.1],"theater":[6.7,7.8],"hall":[5.6,5.0],"house":[4,3.6],"merchant_house":[4,3.6],"lumber":[4.8,5],"quarry":[4.6,5],"hunter":[4.6,5],"fisher":[4.9,4.6],"dock":[2.0,6.0],"farm":[4.8,5],"well":[3.2,3.2],"barracks":[5,5],"study":[5,5],"warehouse":[5.6,5],"cellar":[5,4.4],"market":[11,10.2],"archery":[5,5],"forester":[4.8,5],"claypit":[4.7,4.4],"pottery_kiln":[4.7,4.6],"pasture":[4.8,4.8],"mason":[4.8,5],"saw":[5,5],"mill":[4.8,5],"bakery":[5,5],"mine":[5,6],"coal":[5,6],"smelter":[5,6],"smith":[5,6],"stable":[5,6],"steelworks":[5.4,5.3],"engineworks":[5.4,5.3],"polytechnic":[5.4,5.3],"railstation":[5.6,6],"printer":[5.5,5.3],"powdermill":[5.5,5.3],"inn":[6,5],"trade_yard":[5,6],"siegeworkshop":[5,6],"watermill":[6,5],"harbor":[5.3,8.3],"cartwright":[5,6],"coppermine":[5,6],"tinmine":[5,6],"bronze_foundry":[5.3,6],"road_depot":[5.2,5],"keep":[5.7,5.3],"gatehouse":[5.4,5.1],"woodgate":[3.5,2.1],"guildhall":[5.3,5],"chapel":[5.3,5.1],"monastery":[5.4,5.1],"watchtower":[4.7,4.6],"stonetower":[5.2,5.0]}
+const FOOTPRINTS := {"story_circle":[4.1,4.1],"theater":[6.7,7.8],"hall":[5.6,5.0],"house":[4,3.6],"merchant_house":[4,3.6],"lumber":[4.8,5],"quarry":[4.6,5],"hunter":[4.6,5],"fisher":[4.9,4.6],"dock":[2.0,6.0],"quay":[4.0,3.4],"breakwater":[4.0,2.2],"harborcrane":[1.6,1.6],"lighthouse":[2.7,2.7],"farm":[4.8,5],"well":[3.2,3.2],"barracks":[5,5],"study":[5,5],"warehouse":[5.6,5],"cellar":[5,4.4],"market":[11,10.2],"archery":[5,5],"forester":[4.8,5],"claypit":[4.7,4.4],"pottery_kiln":[4.7,4.6],"pasture":[4.8,4.8],"mason":[4.8,5],"saw":[5,5],"mill":[4.8,5],"bakery":[5,5],"mine":[5,6],"coal":[5,6],"smelter":[5,6],"smith":[5,6],"stable":[5,6],"steelworks":[5.4,5.3],"engineworks":[5.4,5.3],"polytechnic":[5.4,5.3],"railstation":[5.6,6],"printer":[5.5,5.3],"powdermill":[5.5,5.3],"inn":[6,5],"trade_yard":[5,6],"siegeworkshop":[5,6],"watermill":[6,5],"harbor":[5.3,8.3],"cartwright":[5,6],"coppermine":[5,6],"tinmine":[5,6],"bronze_foundry":[5.3,6],"road_depot":[5.2,5],"keep":[5.7,5.3],"gatehouse":[5.4,5.1],"woodgate":[3.5,2.1],"guildhall":[5.3,5],"chapel":[5.3,5.1],"monastery":[5.4,5.1],"watchtower":[4.7,4.6],"stonetower":[5.2,5.0]}
 
 static func clearance(building: Dictionary) -> Variant:
 	if building.is_empty() or building.type in ["bridge","field"]:return null
@@ -429,6 +429,13 @@ static func clearance(building: Dictionary) -> Variant:
 		var yaw:=FortProfile.angle(building)
 		var extent:=radius*(absf(cos(yaw))+absf(sin(yaw)))
 		return {"rx":extent,"rz":extent}
+	if building.has("edge"):
+		# A section of quay or breakwater, at whatever angle it was drawn.
+		var half:=float(building.edge.l)*.5
+		var deep:=3.4 if building.type=="quay" else 2.2
+		var yaw:=float(building.shoreAngle)
+		var c:=absf(cos(yaw));var s:=absf(sin(yaw))
+		return {"rx":c*half+s*deep,"rz":s*half+c*deep}
 	var footprint: Array = FOOTPRINTS.get(building.get("shellType",building.type),[5.0,5.0])
 	var rx := maxf(footprint[0],float(building.get("navWidth",0)))
 	var rz := maxf(footprint[1],float(building.get("navDepth",0)))
@@ -617,6 +624,18 @@ func rebuild(buildings: Array,resources: Array) -> void:
 				for side in [-1,1]:
 					if b.get("wallAxis",false):paint(b.x,float(b.z)+side*offset,0.95,post,false)
 					else:paint(float(b.x)+side*offset,b.z,post,0.95,false)
+			continue
+		if b.has("edge"):
+			# The deck is walked by script only; its ramp stays open to everybody.
+			var extent:Dictionary=clearance(b)
+			var long:=float(b.edge.l)*.5+.3
+			var deep:=3.5 if b.type=="quay" else 2.4
+			for z in range(floori(float(b.z)-extent.rz)-1,ceili(float(b.z)+extent.rz)+2):
+				for x in range(floori(float(b.x)-extent.rx)-1,ceili(float(b.x)+extent.rx)+2):
+					var cell:=index(x,z)
+					if cell<0:continue
+					var q:=(Vector2(x,z)-Vector2(b.x,b.z)).rotated(float(b.shoreAngle)).abs()
+					if q.x<=long and q.y<=deep:mask[cell]=0
 			continue
 		if b.type in FortProfile.TOWERS and FortProfile.uses_model(b):
 			var half:=FortProfile.tower_radius(b)+.35

@@ -1,4 +1,5 @@
 extends Node3D
+const PitFixtures:=preload("res://scripts/pit_fixtures.gd")
 const YardWork=preload("res://scripts/yard_work.gd")
 const YardSurface=preload("res://scripts/yard_surface.gd")
 const EarlyKit=preload("res://scripts/early_house_kit.gd")
@@ -513,6 +514,14 @@ func add_plan_item(design:Dictionary,item:Dictionary,towers:Array,age:int,height
  # Orchard trees with individual branches, fruit and leaves are also
  # suitable for the medieval orchards. Keep their per-tree variation.
  if age==3 and type=="fruitTree" and IronSites.place(self,type,at,design):return
+ if age>0 and PitFixtures.ROOM.has(type):
+  var pit:=PitFixtures.create(type,design,age,texture_variant)
+  if pit!=null:
+   pit.position=at
+   if item.get("turnAround",false):pit.rotation.y=PI
+   if design.get("openSite",false) and design.get("plot") is Array:pit.set_meta("yard_anchor",at)
+   add_child(pit)
+   return
  if (type in ["tools","spears","scrolls","target","basket","rack"] or type in YardWork.PIT_PARTS) and age<=3:
   var fitting:=YardWork.fitting(type,str(design.id).get_slice("@",0),age,texture_variant)
   if fitting:

@@ -2448,7 +2448,7 @@ func build_ui() -> void:
 	build_row.add_child(build_primary)
 	build_select = OptionButton.new()
 	build_select.custom_minimum_size.x = 220
-	for type in ["story_circle","theater","lumber","house","quarry","hunter","fisher","dock","well","study","farm","field","saw","mill","bakery","warehouse","cellar","forester","claypit","coppermine","tinmine","mine","gem_mine","pottery_kiln","mason","bronze_foundry","cartwright","road_depot","coal","smelter","smith","scriptorium","library","academy","vegetable_garden","orchard","dairy","spice_garden","coffee_farm","flax_farm","silk_farm","dye_garden","cocoa_farm","rubber_farm","weaver","tailor","tannery","jeweler","silk_weaver","perfumery","chocolatier","electronics_factory","civic_watch_house","barracks","archery","harbor","market","merchant_house","pasture","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory","printer","nitrate","powdermill","steelworks","engineworks","oilwell","refinery","powerplant","autofactory","watermill","windmill","guildhall","master_workshop","armor_workshop","infirmary","trade_yard","trading_post","taberna","inn","railstation","airfield","stable","crossbow_range","siegeworkshop","bridge","palisade","stonewall","reinforced_wall","woodgate","gatehouse","watchtower","stonetower","keep"]:
+	for type in ["story_circle","theater","lumber","house","quarry","hunter","fisher","dock","quay","harborcrane","breakwater","lighthouse","well","study","farm","field","saw","mill","bakery","warehouse","cellar","forester","claypit","coppermine","tinmine","mine","gem_mine","pottery_kiln","mason","bronze_foundry","cartwright","road_depot","coal","smelter","smith","scriptorium","library","academy","vegetable_garden","orchard","dairy","spice_garden","coffee_farm","flax_farm","silk_farm","dye_garden","cocoa_farm","rubber_farm","weaver","tailor","tannery","jeweler","silk_weaver","perfumery","chocolatier","electronics_factory","civic_watch_house","barracks","archery","harbor","market","merchant_house","pasture","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory","printer","nitrate","powdermill","steelworks","engineworks","oilwell","refinery","powerplant","autofactory","watermill","windmill","guildhall","master_workshop","armor_workshop","infirmary","trade_yard","trading_post","taberna","inn","railstation","airfield","stable","crossbow_range","siegeworkshop","bridge","palisade","stonewall","reinforced_wall","woodgate","gatehouse","watchtower","stonetower","keep"]:
 		var label: String=Economy.DATA.data.buildings[type].name
 		build_select.add_item(Research.translated(label))
 		build_select.set_item_metadata(build_select.item_count-1,type)
@@ -3072,6 +3072,12 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2, offer
 		coast=shore_placement(city,type,target,runtime.heights,float(rotation) if rotation!=null else 0.0)
 		if coast.has("error"):return {"error":coast.error,"point":requested}
 		target=Vector2(coast.p.x,coast.p.z)
+	if type in ["harborcrane","lighthouse"]:
+		var chart:Array=harbor_lines().soundings(city)
+		coast=HarborBuilder.Rules.site(type,target,chart[0],chart[1],city.economy.buildings)
+		if coast.has("error"):return {"error":coast.error,"point":requested}
+		if chart[2].call(coast.p.x,coast.p.z) or chart[2].call(coast.landEntry.x,coast.landEntry.z):return {"error":"The shore is too steep here.","point":requested}
+		target=Vector2(coast.p.x,coast.p.z)
 	if MineralSites.TYPES.has(type):
 		var deposit:=MineralSites.placement(city.world,type,{"x":target.x,"z":target.y},city.economy.buildings)
 		if deposit.has("error"):return {"error":deposit.error,"point":target}
@@ -3079,7 +3085,7 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2, offer
 	var shape:=int(house_choice.get("shape",-1))
 	var site_age:=int(game.ages[int(city.team)])
 	var design:Dictionary={}
-	var needs_plan:=type not in FortProfile.TYPES and type not in ["field","bridge","dock"]
+	var needs_plan:=type not in FortProfile.TYPES and type not in ["field","bridge","dock","harborcrane","lighthouse"]
 	if needs_plan:
 		design=offer.get("design",{}) if not offer.is_empty() else game.get("houseDesignTemplatesV354",{}).get(type,{})
 		if house_choice.has("design"):design=house_choice.design
@@ -3123,7 +3129,7 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2, offer
 	if not attachment.is_empty():candidate.buildingRotationV228=attachment.angle
 	if coast.has("seaFooting"):candidate.merge(coast,true)
 	if coast.has("landEntry"):candidate.landEntry=coast.landEntry
-	if attachment.is_empty() and rotation!=null and type!="dock" and not offer.has("outline"):candidate.buildingRotationV228=float(rotation);candidate.freeRotationV243=true
+	if attachment.is_empty() and rotation!=null and type not in ["dock","harborcrane","lighthouse"] and not offer.has("outline"):candidate.buildingRotationV228=float(rotation);candidate.freeRotationV243=true
 	elif coast.has("shoreAngle"):candidate.shoreAngle=coast.get("shoreAngle",0.0)
 	if coast.has("landEntry"):
 		var hall: Dictionary={}
@@ -3143,7 +3149,7 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2, offer
 	if footprint!=null:
 		for other in physical:
 			if other.get("virtual",false) or float(other.get("hp",0))<=0:continue
-			if WallDraw.shares_wall(candidate,other):continue
+			if WallDraw.shares_wall(candidate,other) or HarborBuilder.Rules.shares(candidate,other):continue
 			if type in FortProfile.GATES and not attachment.is_empty() and other.type in FortProfile.WALLS:
 				if WallDraw.gate_joins_flank(candidate,other):continue
 				if not WallDraw.tower_intersects_wall(candidate,other,Vector2(FortProfile.span(candidate)*.5+.25,2.2)):continue
@@ -3163,7 +3169,7 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2, offer
 			if absf(float(other.x)-target.x)<(float(existing.rx)+float(footprint.rx))*factor+margin and absf(float(other.z)-target.y)<(float(existing.rz)+float(footprint.rz))*factor+margin:
 				return {"error":"Another structure is too close. Leave room between structures.","point":target,
 					"preview_obstacle":{"type":other.type,"centre":Vector2(other.x,other.z),"extent":Vector2(existing.rx,existing.rz)}}
-	if type=="dock":passable=func(_x,_z,_team):return true
+	if type in ["dock","harborcrane","lighthouse"]:passable=func(_x,_z,_team):return true
 	if needs_plan and not UrbanParcels.available(candidate,site_age,UrbanParcels.index(physical,site_age)):
 		return {"error":"The building's roof or wall would reach the neighbouring building.","point":target,"preview_candidate":candidate}
 	if type not in FortProfile.TYPES and preload("res://scripts/fortress_frontage.gd").blocks_passage(LandMarket.footprint(candidate,int(game.ages[city.team])),physical):
@@ -3269,7 +3275,7 @@ func update_building_preview(screen: Vector2) -> void:
 	if coast.has("baseY"):elevation=elevation+float(coast.baseY)-ground if coast.get("riverBankV276",false) else float(coast.baseY)
 	building_preview.position=Vector3(point.x,elevation+0.12,point.y)
 	building_preview.show()
-	var placement_yaw:=float(build_angle) if build_angle!=null and type!="dock" else float(coast.get("shoreAngle",0.0))
+	var placement_yaw:=float(build_angle) if build_angle!=null and type not in ["dock","harborcrane","lighthouse"] else float(coast.get("shoreAngle",0.0))
 	if house.has("yaw"):placement_yaw=house.yaw
 	if not check.get("attachment",{}).is_empty():placement_yaw=check.attachment.angle
 	building_preview.set_meta("placement_yaw",placement_yaw)
@@ -3319,7 +3325,7 @@ func update_building_preview(screen: Vector2) -> void:
 		build_preview_note = "%s%s · %s"%[tr(str(Economy.DATA.data.buildings[type].name)),size_note,build_preview_note]
 		if not preview_touch_site.is_empty():
 			build_preview_note += " " + tr("Tap this spot again to build.")
-		elif build_angle!=null and type not in ["bridge","dock"] and not house.has("quote"):
+		elif build_angle!=null and type not in ["bridge","dock","harborcrane","lighthouse"] and not house.has("quote"):
 			build_preview_note += " " + tr("Rotation: %d°.")%(roundi(fposmod(rad_to_deg(placement_yaw),360.0))%360)
 		if house.has("quote"):
 			build_preview_note += "\n" + tr("%s · %.0f m² · %s · %.0f gold.")%[HouseSites.ROMAN_NAMES[int(house.shape)+1],float(house.design.lotArea),tr(str(house.quote.label)),float(house.quote.fee)]
@@ -3846,6 +3852,7 @@ func step_town(city:Dictionary,plan:Lumber.Batch,max_step:float) -> void:
 	var active: bool=city_created and not settler_mode and not detail_inspection and is_same(city,game.cities[active_city_index])
 	var rival: bool=int(city.team)>0
 	HarborGrowth.tick(self,city)
+	MineGear.consider(game,city,DistrictContexts.contexts(city))
 	var upgrade_rule=func(ctx,type):return CityRules.urban_rule(game,ctx,city_cell_data(ctx),type,is_coast(int(ctx.c),int(ctx.r)),city_has_river(ctx),DistrictContexts.all_buildings(city))
 	AIRoadGates.tick(game,city,ensure_city_runtime,upgrade_rule)
 	AIHousing.refresh_models(game,city,false,refresh_house_context,building_climate)
@@ -5513,6 +5520,14 @@ func configure_ocean_climate(material: ShaderMaterial) -> void:
 			material.set_shader_parameter("planet_depth",true)
 			material.set_shader_parameter("shelf_map",Coast.water_cells)
 
+## Deep water along the quays and jetties of a tile, also when it is seen from next door.
+func harbor_pools(c: int,r: int) -> Array:
+	for parent:Dictionary in game.get("cities",[]):
+		if int(parent.c)==c and int(parent.r)==r:return HarborBuilder.Rules.pools(parent.economy.buildings)
+		var ctx:Variant=parent.get("districts",{}).get(DistrictContexts.key(Vector2i(c,r)))
+		if ctx is Dictionary:return HarborBuilder.Rules.pools(ctx.economy.buildings)
+	return []
+
 func detail_ocean_for(c: int,r: int,heights: Array,visual: PackedVector4Array) -> ShaderMaterial:
 	var key := detail_surface_key(c, r, game)
 	if detail_ocean_cache.has(key):
@@ -5522,6 +5537,7 @@ func detail_ocean_for(c: int,r: int,heights: Array,visual: PackedVector4Array) -
 	var outlets:=WorldRivers.marine_outlets(grid,world_height_samples,c,r,world_river_graph)
 	var material:=DetailOcean.make_material(heights,visual,Grid.center(c,r),outlets)
 	configure_ocean_climate(material)
+	DetailOcean.dredge(material,harbor_pools(c,r))
 	detail_ocean_cache[key]=material
 	while detail_ocean_cache.size()>60:detail_ocean_cache.erase(detail_ocean_cache.keys()[0])
 	return material
@@ -6536,7 +6552,7 @@ func place_city_building() -> void:
 		cost=house_choice.quote.cost if house_choice.has("quote") else placement_cost(city,type,int(house_choice.get("shape",-1)))
 		target=check.point;coast_placement=check.coast;deposit_id=check.deposit_id;attachment=check.attachment
 	var passable: Callable=build_terrain_passable
-	if type=="dock":passable=func(_x,_z,_team):return true
+	if type in ["dock","harborcrane","lighthouse"]:passable=func(_x,_z,_team):return true
 	if type in FortProfile.TOWERS and coast_placement.has("seaFooting"):passable=func(x,z,_team):return Vector2(x,z).is_equal_approx(target)
 	var economy:=placement_economy(city)
 	var design:Dictionary=game.get("houseDesignTemplatesV354",{}).get(type,{})
@@ -6571,7 +6587,7 @@ func place_city_building() -> void:
 			if coast_placement.has(key):result.building[key]=coast_placement[key]
 	if not attachment.is_empty():
 		result.building.buildingRotationV228=attachment.angle
-	elif build_angle!=null and type!="dock" and rental.is_empty():
+	elif build_angle!=null and type not in ["dock","harborcrane","lighthouse"] and rental.is_empty():
 		result.building.buildingRotationV228=float(build_angle);result.building.freeRotationV243=true
 	elif not house_choice.is_empty():
 		result.building.buildingRotationV228=house_choice.yaw;result.building.freeRotationV243=true
@@ -7945,6 +7961,12 @@ func ai_field_site(city: Dictionary,runtime: Dictionary,farm: Variant=null,paren
 const HarborRoad=preload("res://scripts/harbor_road.gd")
 const HarborGrowth=preload("res://scripts/harbor_growth.gd")
 
+## A jetty has moved to the present shore: draw the open tile again.
+func show_moved_buildings(ctx:Dictionary)->void:
+	var draw:=func()->void:
+		if detail_mode and int(selected.x)==int(ctx.c) and int(selected.y)==int(ctx.r):detail_root.sync_buildings(ctx,DetailView.Period.campaign_age(game,int(ctx.team)))
+	Aside.settled(draw)
+
 func expand_harbor(parent:Dictionary,ctx:Dictionary,dock:Dictionary)->bool:
 	var age:=int(game.ages[parent.team])
 	if age<1 or parent.team!=ctx.team or not dock.has("shoreAngle"):return false
@@ -8035,7 +8057,11 @@ func shore_placement(city: Dictionary,type: String,p: Vector2,heights: Array,ang
 			if not sea_exit:return {"error":"A harbour needs a neighbouring sea tile where the ship can be launched."}
 		return ShorePlacement.inland(type,p,surface,detail,ocean,river.nearest,angle,sea_possible)
 	var sea:=ShorePlacement.sea(type,p,surface,detail,ocean)
-	if not sea.has("error"):return sea
+	if not sea.has("error"):
+		# No jetty at the foot of a cliff: nobody could carry anything up from it.
+		for spot:Vector2 in [Vector2(sea.p.x,sea.p.z),(Vector2(sea.p.x,sea.p.z)+Vector2(sea.landEntry.x,sea.landEntry.z))*.5,Vector2(sea.landEntry.x,sea.landEntry.z)]:
+			if cliff_ground.blocks(Grid.center(int(city.c),int(city.r))+spot/Vector2(4.5,3.9)):return {"error":"The shore is too steep here."}
+		return sea
 	var bank:=ShorePlacement.river(type,p,surface,detail,river.nearest)
 	return sea if bank.has("error") else bank
 
@@ -8736,7 +8762,7 @@ func district_is_county(ctx: Dictionary) -> bool:
 
 func district_county_rule(ctx: Dictionary,type: String) -> String:
 	if not district_is_county(ctx):return ""
-	var allowed:=["field","farm","pasture","hunter","fisher","lumber","forester","quarry","mine","coal","coppermine","tinmine","claypit","oilwell","well","bridge","harbor","dock","road_depot","windmill","watermill","palisade","woodgate","stonewall","reinforced_wall","gatehouse","watchtower","stonetower"]
+	var allowed:=["field","farm","pasture","hunter","fisher","lumber","forester","quarry","mine","coal","coppermine","tinmine","claypit","oilwell","well","bridge","harbor","dock","quay","breakwater","harborcrane","lighthouse","road_depot","windmill","watermill","palisade","woodgate","stonewall","reinforced_wall","gatehouse","watchtower","stonetower"]
 	for building_type in CityRules.DATA.data.good_buildings:
 		if CityRules.DATA.data.good_buildings[building_type].get("deposit")!=null:allowed.append(building_type)
 	# Permit a small group of farm / mining homes on a surveyed AI site.
@@ -8839,14 +8865,25 @@ func tick_city_districts(parent: Dictionary,delta: float,production_dt: float,ba
 
 
 func wall_drawing_active() -> bool:
-	return build_placement_mode and can_build_on_detail() and city_created and not settler_mode and build_select.item_count>0 and str(build_select.get_item_metadata(build_select.selected)) in ["palisade","stonewall","reinforced_wall"]
+	return build_placement_mode and can_build_on_detail() and city_created and not settler_mode and build_select.item_count>0 and str(build_select.get_item_metadata(build_select.selected)) in ["palisade","stonewall","reinforced_wall","quay","breakwater"]
+
+const HarborBuilder:=preload("res://scripts/harbor_builder.gd")
+const MineGear:=preload("res://scripts/mine_gear.gd")
+var harbor_hand:RefCounted
+
+## Quays and breakwaters are drawn with the same drag as the town walls.
+func harbor_lines() -> RefCounted:
+	if harbor_hand==null:harbor_hand=HarborBuilder.new(self)
+	return harbor_hand
 
 func toggle_wall_shape() -> void:
+	if harbor_lines().drawing():return
 	wall_shape="curved" if wall_shape=="straight" else "straight"
 	if not wall_stroke.is_empty():show_wall_preview(wall_points_rotated(wall_stroke))
 	update_status("Wall shape: "+("kumer" if wall_shape=="curved" else "sirge")+" · drag on the map.")
 
 func toggle_wall_interior() -> void:
+	if harbor_lines().drawing():return
 	wall_interior_flipped=not wall_interior_flipped
 	if not wall_stroke.is_empty():show_wall_preview(wall_points_rotated(wall_stroke))
 	else:update_building_preview(preview_cursor)
@@ -8904,6 +8941,7 @@ func wall_snap_buildings() -> Array:
 
 func wall_points_rotated(points: Array) -> Array:
 	# A drag follows the cursor; rotation only affects single-click pieces.
+	if harbor_lines().drawing():return points
 	return WallDraw.snap_ends(points,wall_snap_buildings())
 
 const RaidBattle=preload("res://scripts/raid_battle.gd")
@@ -8933,6 +8971,7 @@ func wall_terrain_passable(x: float,z: float) -> bool:
 	return river==null or river.passable(lx,lz)
 
 func single_wall_points(at: Vector2) -> Array:
+	if harbor_lines().drawing():return [WallDraw.as_point(at)]
 	var angle:=float(build_angle) if build_angle!=null else 0.0
 	var half:=Vector2(cos(angle),-sin(angle))*WallDraw.SPACING/2.0
 	return WallDraw.snap_ends([WallDraw.as_point(at-half),WallDraw.as_point(at+half)],wall_snap_buildings())
@@ -8961,6 +9000,7 @@ func plan_wall_placement(points: Array) -> Dictionary:
 	return result
 
 func show_wall_preview(points: Array) -> void:
+	if harbor_lines().drawing():harbor_lines().preview(points);return
 	clear_wall_preview()
 	if points.size()<2:return
 	var result:=plan_wall_placement(points)
@@ -9008,6 +9048,10 @@ func finish_wall_stroke(screen: Vector2) -> void:
 	var points:=wall_points_rotated(wall_stroke)
 	if p!=null and drag_origin.distance_to(screen)<5.0 and WallDraw.clean(wall_stroke).size()<=2:
 		points=single_wall_points(Vector2(p.x,p.z))
+	if harbor_lines().drawing():
+		wall_stroke=[]
+		harbor_lines().finish(points)
+		return
 	var result:=plan_wall_placement(points);wall_stroke=[];clear_wall_preview()
 	if result.has("error"):update_status(result.error);return
 	var type:String=build_select.get_item_metadata(build_select.selected)

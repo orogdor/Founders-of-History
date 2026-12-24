@@ -248,7 +248,7 @@ static func access_points(design:Dictionary,locate:Callable,walls:Array,terraced
 static func reachable_terrace(building:Dictionary,sample:Callable,dry:Callable,nearby:Dictionary={})->bool:
 	var design:Dictionary=building.houseDesignV354
 	if not design.get("yard") is Array or design.get("rooms",[]).is_empty():return false
-	if building.type in ["fisher","harbor","watermill","dock"]:return false
+	if building.type in ["fisher","harbor","watermill","dock","quay","breakwater","harborcrane","lighthouse"]:return false
 	var center:=Vector2(building.x,building.z)
 	var angle:=-float(building.get("buildingRotationV228",0.))
 	var locate:=func(vertex:Vector2)->Vector2:
@@ -289,7 +289,7 @@ static func fit(model:Node3D,design:Dictionary,sample:Callable,sites:Dictionary=
 	model.remove_meta("terraced_yard")
 	if design.is_empty() or model.get_child_count()==0:return
 	var kind:=str(design.get("id","")).get_slice("@",0)
-	if kind in ["field","bridge","dock","harbor","fisher","shipyard","watermill","theater","story_circle"] or kind in preload("res://scripts/fortification_profile.gd").TYPES:return
+	if kind in ["quay","breakwater","harborcrane","lighthouse","field","bridge","dock","harbor","fisher","shipyard","watermill","theater","story_circle"] or kind in preload("res://scripts/fortification_profile.gd").TYPES:return
 	var raw:Node3D=model.get_child(0)
 	var pose:=model.transform*raw.transform
 	var origin:=Collision.origin(design)

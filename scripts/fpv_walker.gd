@@ -228,8 +228,8 @@ func pier_height(x: float,z: float) -> Variant:
 			# A curved breakwater can cross the seam into an open sea tile.
 			if absf(x-offset.x)>146. or absf(z-offset.y)>131.:continue
 			for building in city.economy.buildings:
-				if building.get("type","") not in ["fisher","harbor","dock"] or not building.get("ready",false) or float(building.get("hp",0))<=0:continue
-				if tile!=at and not building.has("moleSide"):continue
+				if building.get("type","") not in ["fisher","harbor","dock","quay","breakwater"] or not building.get("ready",false) or float(building.get("hp",0))<=0:continue
+				if tile!=at and not building.has("moleSide") and building.type!="breakwater":continue
 				var bx:=float(building.x)+offset.x;var bz:=float(building.z)+offset.y
 				if absf(x-bx)>35 or absf(z-bz)>35:continue
 				var surface:Variant=HouseCollision.pier_surface(host.detail_root,building,Period.campaign_age(host.game,int(city.team)),x,z,offset)
@@ -372,6 +372,8 @@ func blocked(x: float,z: float) -> bool:
 	if is_instance_valid(host.mythic_world) and host.mythic_world.blocks_walker(x,z):return true
 	var roads:Node=host.detail_root.get_node_or_null("DetailRoads")
 	if roads!=null and roads.blocks_port_wall(Vector2(x,z)):return true
+	var rocks:Node=host.detail_root.get_node_or_null("ResourceGrounds")
+	if rocks!=null and rocks.solid(Vector2(pos.x,pos.z),Vector2(x,z)):return true
 	if "port_view" in host.detail_root and host.detail_root.port_view.checkpoint.obstructs(Vector2(x,z)):return true
 	var dc:=floori((x+112.5)/225.0);var dr:=floori((z+97.5)/195.0);var at:=current_tile()+Vector2i(dc,dr)
 	if at.x<0 or at.y<0 or at.x>=Grid.COLS or at.y>=Grid.ROWS:return true
@@ -403,6 +405,11 @@ func blocked(x: float,z: float) -> bool:
 					if tower.model.has_meta("tower_storeys"):continue
 					if tower_blocks(tower,x,z):return true
 					continue
+			if b.has("edge"):continue
+			if b.type in ["harborcrane","lighthouse"]:
+				var away:=Vector2(x-dc*225.,z-dr*195.).distance_to(Vector2(b.x,b.z))
+				if float(b.get("hp",0))>0 and away<(1.25 if b.type=="harborcrane" else 2.75):return true
+				continue
 			if b.type=="dock":
 				var local:=Vector2(x-dc*225.,z-dr*195.)
 				if HouseCollision.quay_solid(b,local,Period.campaign_age(host.game,int(city.team))):return true

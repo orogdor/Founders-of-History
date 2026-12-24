@@ -61,18 +61,21 @@ static func refresh_beacons(state:Dictionary)->void:
 	for city:Dictionary in state.cities:
 		if int(state.ages[city.team])<2:continue
 		for ctx:Dictionary in preload("res://scripts/district_context.gd").contexts(city):
+			var sight:=0
 			for building:Dictionary in ctx.economy.buildings:
-				if building.type!="dock" or not building.get("fittings",{}).has("beacon"):continue
+				var tall:bool=building.type=="lighthouse"
+				if not tall and (building.type!="dock" or not building.get("fittings",{}).has("beacon")):continue
 				if not preload("res://scripts/port_operations.gd").active(building):continue
-				lights.append({"team":city.team,"c":ctx.c,"r":ctx.r})
-				reveal(state,int(city.team),int(ctx.c),int(ctx.r),4)
-				break
+				sight=maxi(sight,preload("res://scripts/waterfront.gd").LIGHT_SIGHT if tall else 4)
+			if sight>0:
+				lights.append({"team":city.team,"c":ctx.c,"r":ctx.r,"sight":sight})
+				reveal(state,int(city.team),int(ctx.c),int(ctx.r),sight)
 	state.harborLights=lights
 
 static func visible_now(state: Dictionary,team: int,where: Dictionary) -> bool:
 	if not where.has("c") or not where.has("r"):return false
 	for beacon in state.get("harborLights",[]):
-		if int(beacon.team)==team and in_range(beacon,where,4):return true
+		if int(beacon.team)==team and in_range(beacon,where,int(beacon.get("sight",4))):return true
 	for city in state.get("cities",[]):
 		if int(city.team)==team and in_range(city,where,maxi(2,int(city.get("radius",1)))):return true
 	for band in state.get("settlers",[]):

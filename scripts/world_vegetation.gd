@@ -340,7 +340,7 @@ func build_chunk(key: String,serial: int) -> void:
 			if host.get("mythic_world")!=null:clearings.append_array(host.mythic_world.glades(Vector2i(c,r)))
 			var places:=grounds.for_tile(c,r)
 			landmarks.append_array(places)
-			clearings.append_array(grounds.glades(Vector2i(c,r)))
+			clearings.append_array(grounds.glades(Vector2i(c,r),true))
 			var biome: String=host.visual_biome(index)
 			add_groves(sets,biome,c,r,index,clearings)
 			if cell.get("river",false):add_riverside(sets,biome,c,r,index,clearings)

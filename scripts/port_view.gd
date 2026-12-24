@@ -7,6 +7,7 @@ const Humans=preload("res://scripts/human_factory.gd")
 const Motion=preload("res://scripts/human_motion.gd")
 const Equipment=preload("res://scripts/human_equipment.gd")
 const Pier=preload("res://scripts/shore_dock.gd")
+const Waterfront=preload("res://scripts/waterfront.gd")
 const CYCLE:=12.
 var booths:Dictionary={}
 var waterfront:Node3D
@@ -49,6 +50,8 @@ func update_frontage(view:Node3D,city:Dictionary,buildings:Array,age:int)->void:
 				if Geometry2D.get_closest_point_to_segment(p,a,b).distance_to(p)<5.:clear=false;break
 			for other:Vector2 in points:
 				if other!=a and other!=b and other.distance_to((a+b)*.5)<a.distance_to(b)*.5:clear=false;break
+			for quay:Dictionary in buildings:
+				if clear and quay.get("type","")=="quay" and quay.has("edge") and Waterfront.alive(quay) and Geometry2D.get_closest_point_to_segment(Waterfront.centre(quay),a,b).distance_to(Waterfront.centre(quay))<9.:clear=false
 			if clear:Works.new().promenade(view,waterfront,a,b,age)
 
 # Bridge the last few metres from the end of the district road to the
@@ -100,17 +103,6 @@ func office(view:Node3D,origin:Vector3,yaw:float)->Node3D:
 	view.add_child(post)
 	post.position=origin
 	post.rotation.y=yaw
-	var wood:=Models.material(Color("754526"),"period_navalPlank",1)
-	var clay:=Models.material(Color("b8623d"))
-	var cloth:=Models.material(Color("315677"))
-	Models.block(post,Vector3(0,.15,0),Vector3(3.2,.3,2.4),wood)
-	Models.block(post,Vector3(0,1.25,1.),Vector3(3,2.2,.14),wood)
-	for x:float in [-1.4,1.4]:
-		for z:float in [-1.,1.]:Models.block(post,Vector3(x,1.25,z),Vector3(.16,2.5,.16),wood)
-		var roof:=Models.block(post,Vector3(x*.61,2.8,0),Vector3(1.95,.16,2.9),clay)
-		roof.rotation.z=-signf(x)*.45
-	Models.block(post,Vector3(0,.75,-.78),Vector3(2.9,1.,.44),wood)
-	Models.block(post,Vector3(-.84,1.74,-1.12),Vector3(.58,.93,.06),cloth)
 	return post
 
 static func load_kind(resource:String)->String:
@@ -134,6 +126,66 @@ static func porter_pose(phase:float)->Dictionary:
 	return {"distance":distance,"turn":turn,"moving":walking,"loaded":carrying,
 		"action":"carry" if carrying else "gather" if phase<.047 or (phase>=.467 and phase<.5) else ""}
 
+## The people who carry a cargo ashore. `path` gives the place on deck for a share of the
+## way inland and a lane beside the middle.
+func crew(view:Node3D,city:Dictionary,dock:Dictionary,slot:String,count:int,time:float,age:int,used:Dictionary,path:Callable,yaw:float)->void:
+	var kind:=load_kind(dock.get("unloadKind",""))
+	for i in count:
+		var key:=slot+"/%d/%d/%s"%[i,age,kind]
+		used[key]=true
+		if not porters.has(key) or not is_instance_valid(porters[key].model):
+			var model:Node3D=Humans.resident(Humans.pick_body(key,"market_woman"),age,"market_woman",Humans.stable_hash(key),city)
+			view.add_child(model)
+			model.scale=Vector3.ONE*1.52
+			model.set_meta("motion_no_turn",true)
+			var pack:=Equipment.load_for(model,kind)
+			if pack==null:
+				pack=Models.block(model,Vector3(0,.63,.3),Vector3(.44,.34,.36),Models.material(Color("b8844c"),"period_navalPlank",1))
+			else:model.set_meta("job_load",pack)
+			porters[key]={"model":model,"motion":Motion.new(),"pack":pack}
+		var worker:Dictionary=porters[key]
+		var phase:=fposmod((time-float(dock.get("unloadStart",time)))/CYCLE+float(i)/count,1.)
+		var pose:=porter_pose(phase)
+		var at:Vector3=path.call(pose.distance,(float(i)-.5*(count-1))*.94)
+		worker.model.position=at
+		worker.model.rotation.y=yaw+pose.turn
+		worker.pack.visible=pose.loaded
+		worker.motion.apply(worker.model,time,pose.moving,pose.action,1.,worker.motion.distance_at(Vector2(at.x,at.z)))
+
+static func unloading(b:Dictionary,time:float)->bool:
+	return b.get("ready",false) and float(b.get("unloadUntil",0))>time and time>=float(b.get("unloadStart",0))
+
+## Cranes swing and porters walk where a ship lies along a quay.
+func quayside(view:Node3D,city:Dictionary,buildings:Array,time:float,age:int,used:Dictionary)->void:
+	var nodes:Node=view.building_root if "building_root" in view and is_instance_valid(view.building_root) else null
+	for index in buildings.size():
+		var b:Dictionary=buildings[index]
+		match b.get("type",""):
+			"quay":
+				if not b.get("berth",false) or not unloading(b,time):continue
+				var count:=ceili(Ports.staff(b))
+				if count<1:continue
+				var yaw:=float(b.shoreAngle)
+				crew(view,city,b,"%s/%s/quay%.1f/%.1f"%[city.c,city.r,b.x,b.z],count,time,age,used,func(way:float,lane:float)->Vector3:
+					var pos:=Waterfront.centre(b)+Waterfront.inland(yaw)*lerpf(-2.7,6.4,way)+Waterfront.along(yaw)*lane
+					var level:Variant=Waterfront.deck(b,pos)
+					var y:=float(view.display_height(pos.x,pos.y))
+					return Vector3(pos.x,y if level==null else maxf(y,Waterfront.BASE+float(level)),pos.y),yaw)
+			"harborcrane":
+				if nodes==null or not Waterfront.active(b):continue
+				var model:Node3D=nodes.get_node_or_null("Building_%d"%index)
+				if model==null:continue
+				var ship:={}
+				for other:Dictionary in buildings:
+					if Ports.is_berth(other) and unloading(other,time) and Waterfront.centre(other).distance_to(Waterfront.centre(b))<Waterfront.CRANE_REACH:ship=other;break
+				Works.animate(model,time-float(ship.get("unloadStart",time)),not ship.is_empty())
+			"lighthouse":
+				if nodes==null or not Waterfront.active(b):continue
+				var fire:Node3D=nodes.get_node_or_null("Building_%d/Fire"%index)
+				if fire!=null and age<4:
+					fire.scale.y=.94+.09*sin(time*6.6)+.06*sin(time*11.31)
+					fire.rotation.y=time*1.21
+
 func update(view:Node3D,city:Dictionary,time:float,age:int)->void:
 	var used:={}
 	var buildings:Array=city.economy.get("buildings",[])
@@ -150,7 +202,7 @@ func update(view:Node3D,city:Dictionary,time:float,age:int)->void:
 		var yaw:=float(dock.get("shoreAngle",0))
 		var inland:=Vector2(sin(yaw),cos(yaw))
 		var side:=Vector2(inland.y,-inland.x)
-		var slot:="%s/%s/%s/%s/%s/%s"%[city.c,city.r,place,age,yaw,hash([dock.get("fittings",{}),Works.district_key(dock)])]
+		var slot:="%s/%s/%s/%s/%s/%s"%[city.c,city.r,place,age,yaw,hash([dock.get("fittings",{}),dock.get("onQuay",false),dock.get("team",0),Works.district_key(dock)])]
 		used[slot]=true
 		var deck_y:=float(dock.get("baseY",.22))+Pier.DECK_HEIGHT
 		if "building_root" in view and is_instance_valid(view.building_root):
@@ -169,29 +221,10 @@ func update(view:Node3D,city:Dictionary,time:float,age:int)->void:
 			fire.scale.y=.94+.09*sin(time*6.6)+.06*sin(time*11.31)
 			fire.rotation.y=time*1.21
 		if not working:continue
-		var kind:=load_kind(dock.get("unloadKind",""))
-		for i in count:
-			var key:=slot+"/%d/%d/%s"%[i,age,kind]
-			used[key]=true
-			if not porters.has(key) or not is_instance_valid(porters[key].model):
-				var model:Node3D=Humans.resident(Humans.pick_body(key,"market_woman"),age,"market_woman",Humans.stable_hash(key),city)
-				view.add_child(model)
-				model.scale=Vector3.ONE*1.52
-				model.set_meta("motion_no_turn",true)
-				var pack:=Equipment.load_for(model,kind)
-				if pack==null:
-					pack=Models.block(model,Vector3(0,.63,.3),Vector3(.44,.34,.36),Models.material(Color("b8844c"),"period_navalPlank",1))
-				else:model.set_meta("job_load",pack)
-				porters[key]={"model":model,"motion":Motion.new(),"pack":pack}
-			var worker:Dictionary=porters[key]
-			var phase:=fposmod((time-float(dock.get("unloadStart",time)))/CYCLE+float(i)/count,1.)
-			var pose:=porter_pose(phase)
-			var lane:=(float(i)-.5*(count-1))*.94
-			var pos:=place+inland*lerpf(-4.65,4.75,pose.distance)+side*lane
-			worker.model.position=Vector3(pos.x,maxf(deck_y,view.display_height(pos.x,pos.y)),pos.y)
-			worker.model.rotation.y=yaw+pose.turn
-			worker.pack.visible=pose.loaded
-			worker.motion.apply(worker.model,time,pose.moving,pose.action,1.,worker.motion.distance_at(pos))
+		crew(view,city,dock,slot,count,time,age,used,func(way:float,lane:float)->Vector3:
+			var pos:=place+inland*lerpf(-4.65,4.75,way)+side*lane
+			return Vector3(pos.x,maxf(deck_y,view.display_height(pos.x,pos.y)),pos.y),yaw)
+	quayside(view,city,buildings,time,age,used)
 	dray.update(view,city,time,age,last_load,manifest)
 	for storage:Dictionary in [booths,porters]:
 		for key:String in storage.keys():

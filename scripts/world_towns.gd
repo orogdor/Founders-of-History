@@ -99,7 +99,7 @@ func settle_on_land(place: Dictionary,earlier: Dictionary={}) -> void:
 	var spots: Array[Vector2]=[]
 	for item:Dictionary in Layout.layout(place.buildings,place.age).list:
 		var type:=str(item.building.type)
-		if type in ["dock","harbor","fisher","shipyard"] or type in Layout.FortProfile.WALLS and spots.size()>24:continue
+		if type in ["dock","harbor","fisher","shipyard"]+Layout.Waterfront.TYPES or type in Layout.FortProfile.WALLS and spots.size()>24:continue
 		spots.append(Vector2(item.x,item.z))
 	if spots.is_empty():return
 	# A sample is enough, and a new house must not cost a visible pause.
@@ -138,7 +138,7 @@ func wet_buildings(place: Dictionary) -> Dictionary:
 	var out:Dictionary={}
 	if float(place.reach)<1.05:return out
 	for item:Dictionary in Layout.layout(place.buildings,place.age).list:
-		if str(item.building.type) in ["dock","harbor","fisher","shipyard"]:continue
+		if str(item.building.type) in ["dock","harbor","fisher","shipyard"]+Layout.Waterfront.TYPES:continue
 		var spot:=Vector2(item.x,item.z)
 		if dry(place.center+spot) and not dry(place.center+place.shift+spot*float(place.reach)):out[Layout.key_of(item.building)]=true
 	return out

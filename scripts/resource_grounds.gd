@@ -12,13 +12,13 @@ const Minerals:=preload("res://scripts/mineral_sites.gd")
 const Contexts:=preload("res://scripts/district_context.gd")
 const Period:=preload("res://scripts/house_period_styles.gd")
 const Campaign:=preload("res://scripts/campaign_state.gd")
+const Land:=preload("res://scripts/mine_ground.gd")
 const XZ:=Vector2(4.5,3.9) # metres of the detail map in one atlas unit
 const HILLS:=["stone","ore","copper","tin","gems","clay","oil"]
 ## How readily a deposit becomes the landmark of its neighbourhood.
 const WEIGHTS:={"ore":3.0,"copper":3.2,"tin":3.4,"gems":1.5,"stone":1.15,"clay":.55,"oil":1.2,
 	"fruit":2.0,"spices":1.5,"coffee":1.5,"flax":1.3,"silk":1.5,"dyes":1.6,"cocoa":1.5,"rubber":1.4,"grain":.30}
 const FARMS:={"orchard":"fruit","spice_garden":"spices","coffee_farm":"coffee","flax_farm":"flax","silk_farm":"silk","dye_garden":"dyes","cocoa_farm":"cocoa","rubber_farm":"rubber"}
-const HEIGHTS:={"stone":7.4,"ore":8.0,"copper":7.4,"tin":8.2,"gems":8.0,"clay":2.3,"oil":1.8}
 const NAMES:={"stone":"Quarry hills","ore":"Iron mountain","copper":"Copper mountain","tin":"Tin mountain","gems":"Gem mountain","clay":"Clay banks","oil":"Oil seeps",
 	"vine":"Vineyards","olive":"Olive groves","apple":"Orchards","nut":"Hazel groves","banana":"Banana groves","cocoa":"Cocoa groves","rubber":"Rubber trees","coffee":"Coffee slopes","tea":"Tea slopes","pepper":"Spice gardens","cane":"Sugar cane","flax":"Flax fields","dyes":"Dye fields","mulberry":"Mulberry groves","wheat":"Wild wheat"}
 var host: Node
@@ -117,15 +117,22 @@ func worksites(town: Dictionary,_tile: Vector2i) -> Array:
 	for b:Dictionary in town.context.economy.buildings:
 		var good:String=Minerals.TYPES.get(b.type,FARMS.get(b.type,""))
 		if good=="" or not b.get("ready",false) or b.get("virtual",false) or float(b.get("hp",0))<=0.0:continue
-		list.append({"good":good,"x":float(b.x),"z":float(b.z),"age":clampi(age,0,4),"team":int(town.city.team)})
+		list.append({"good":good,"x":float(b.x),"z":float(b.z),"age":clampi(age,0,4),"era":clampi(age,0,6),"gear":b.get("mineGear",{}).duplicate(),"team":int(town.city.team)})
 	return list
 
 func made(good: String,tile: Vector2i,at: Vector2,radius: float,yaw: float,worked: bool,age: int) -> Dictionary:
 	var kind:=good if good in HILLS else plant_for(good,tile.x,tile.y)
 	var place:={"good":good,"kind":kind,"hill":good in HILLS,"at":at,"radius":radius,"yaw":yaw,"worked":worked,"age":age,
 		"variant":posmod(hash(Vector3i(tile.x,tile.y,good.hash()%997)),3),"tile":tile}
-	if place.hill:place.height=float(HEIGHTS[good])*clampf(radius/14.0,.45,1.15)*lerpf(.88,1.12,roll(tile.x,tile.y,5))
+	if place.hill:place.size=size_of(good,tile)
 	return place
+
+## A deposit is small, middling or large: 0, 1 or 2. The stock of the deposit decides
+## where it is known; otherwise the tile does, the same way on both maps.
+func size_of(good: String,tile: Vector2i) -> int:
+	for resource:Dictionary in towns.get(tile,{}).get("context",{}).get("world",{}).get("resources",[]):
+		if resource.kind==good and resource.get("depositSite",false) and resource.has("capacity"):return Minerals.size_of(resource,tile)
+	return Minerals.tile_size(good,tile)
 
 ## The largest hill or field that fits beside a mine or a farm, its working side
 ## turned to the building.
@@ -133,18 +140,30 @@ func beside(site: Dictionary,town: Dictionary,tile: Vector2i,held: Dictionary,fo
 	var center:=Grid.center(tile.x,tile.y);var spot:=center+Vector2(site.x,site.z)/XZ
 	for old:Dictionary in held.get("list",[]):
 		if old.good==site.good and old.worked and old.get("spot",Vector2.INF)==spot and fits(old.at,old.radius,tile,town,old.hill,spot):
-			old.age=site.age;return old
+			old.age=site.age;old.era=site.get("era",site.age);old.gear=site.get("gear",{});return old
+	var radii:Array=[14.0,12.0,10.0,8.4,7.0,5.6,4.6]
+	if site.good in HILLS:
+		var size:=size_of(site.good,tile);radii=[]
+		for step in range(size,-1,-1):radii.append(Land.reach(site.good,step)/4.2)
 	var outward:=Vector2(site.x,site.z).angle() if Vector2(site.x,site.z).length()>1.0 else roll(tile.x,tile.y,3)*TAU
-	for radius:float in [14.0,12.0,10.0,8.4,7.0,5.6,4.6]:
+	for radius:float in radii:
 		for step in 16:
 			var turn:=outward+(1.0 if step%2 else -1.0)*ceilf(step/2.0)*PI/8.0
-			var at:=spot+Vector2.from_angle(turn)*(radius+1.5)
+			var gap:=radius+1.5 if not site.good in HILLS else Land.stand_off(site.good,nearest_size(site.good,radius))/4.2
+			var at:=spot+Vector2.from_angle(turn)*gap
 			if clashes(at,radius,found) or not fits(at,radius,tile,town,site.good in HILLS,spot):continue
 			var toward:=(spot-at).normalized()
 			var place:=made(site.good,tile,at,radius,atan2(toward.x,toward.y),true,site.age)
 			place.spot=spot;place.team=site.team
+			if place.hill:place.size=nearest_size(site.good,radius)
+			place.era=site.get("era",site.age);place.gear=site.get("gear",{})
 			return place
 	return {}
+
+static func nearest_size(good: String,radius: float) -> int:
+	for size in 3:
+		if absf(Land.reach(good,size)/4.2-radius)<.1:return size
+	return 0
 
 static func clashes(at: Vector2,radius: float,found: Array) -> bool:
 	for other:Dictionary in found:
@@ -155,7 +174,11 @@ func wild(good: String,tile: Vector2i,town: Dictionary,held: Dictionary,found: A
 	for old:Dictionary in held.get("list",[]):
 		if old.good==good and not old.worked and fits(old.at,old.radius,tile,town,old.hill):return old
 	var center:=Grid.center(tile.x,tile.y);var phase:=roll(tile.x,tile.y,1)*TAU
-	var sizes:=[13.0,10.5,8.0] if not town.is_empty() else [18.5,16.0,13.0,10.5,8.0] if good in HILLS else [24.0,20.0,16.0,13.0,10.0]
+	var sizes:=[13.0,10.5,8.0] if not town.is_empty() else [24.0,20.0,16.0,13.0,10.0]
+	if good in HILLS:
+		sizes=[]
+		# A landmark is never one of the small ones.
+		for step in range(maxi(1,size_of(good,tile)),0,-1):sizes.append(Land.reach(good,step)/4.2)
 	for radius:float in sizes:
 		for step in 9:
 			var room:=8.0 if town.is_empty() else 32.0-radius*.6
@@ -164,7 +187,9 @@ func wild(good: String,tile: Vector2i,town: Dictionary,held: Dictionary,found: A
 			if not town.is_empty() and off.length()<9.0:continue
 			if not fits(at,radius,tile,town,good in HILLS):continue
 			if clashes(at,radius,found):continue
-			return made(good,tile,at,radius,yaw_at(at,phase),false,0)
+			var place:=made(good,tile,at,radius,yaw_at(at,phase),false,0)
+			if place.hill:place.size=nearest_size(good,radius)
+			return place
 	return {}
 
 ## The open side of a hill looks down the slope; rows of plants run across it.
@@ -261,9 +286,9 @@ func title(tile: Vector2i) -> String:
 		return name+" · "+TranslationServer.translate("worked") if place.worked else str(name)
 	return ""
 
-func glades(tile: Vector2i) -> Array[Vector3]:
+func glades(tile: Vector2i,overview:=false) -> Array[Vector3]:
 	var list:Array[Vector3]=[]
-	for place:Dictionary in over(tile):list.append(Vector3(place.at.x,place.radius*(.62 if place.hill else .90 if place.worked else .74),place.at.y))
+	for place:Dictionary in over(tile):list.append(Vector3(place.at.x,place.radius*(2.1 if place.hill and overview else .95 if place.hill else .90 if place.worked else .74),place.at.y))
 	return list
 
 # ---------------------------------------------------------------------- planting

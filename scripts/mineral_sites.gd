@@ -5,6 +5,18 @@ const Terrain=preload("res://scripts/detail_terrain.gd")
 const TYPES:={"quarry":"stone","mine":"ore","coppermine":"copper","tinmine":"tin","claypit":"clay","gem_mine":"gems","oilwell":"oil"}
 const KINDS:=["stone","ore","copper","tin","clay","gems","oil"]
 
+## Small, middling and large deposits: 0, 1 and 2. A tile keeps its size for good.
+const STOCK:=[5600.,8400.,12600.]
+static func tile_size(kind:String,tile:Vector2i)->int:
+	var draw:=posmod(hash(Vector3i(tile.x,tile.y,kind.hash()%997)),100)
+	return 0 if draw<40 else 1 if draw<75 else 2
+
+static func size_of(site:Dictionary,tile:Vector2i)->int:
+	var stock:=float(site.get("capacity",0.))
+	# Deposits of older games all held the same; there the tile decides.
+	if stock<=0. or is_equal_approx(stock,8400.) or site.kind=="oil":return tile_size(site.kind,tile)
+	return 0 if stock<7000. else 1 if stock<=12000. else 2
+
 static func distance(a: Dictionary,b: Dictionary) -> float:
 	return sqrt(pow(float(a.x)-b.x,2)+pow(float(a.z)-b.z,2))
 
@@ -54,7 +66,7 @@ static func consolidate(world: Dictionary,cell: Dictionary,buildings: Array=[],i
 			candidates.sort_custom(func(a,b):return a.order<b.order if a.score==b.score else a.score<b.score)
 			if candidates.is_empty():continue
 			var choice: Dictionary=candidates[(int(cell.c)*7+int(cell.r)*11+kind.length())%mini(8,candidates.size())]
-			site={"id":world.resources.size(),"kind":kind,"x":choice.x,"z":choice.z,"amount":12000 if kind=="oil" else 8400,"removed":false}
+			site={"id":world.resources.size(),"kind":kind,"x":choice.x,"z":choice.z,"amount":12000 if kind=="oil" else STOCK[tile_size(kind,Vector2i(int(cell.c),int(cell.r)))],"removed":false}
 			world.resources.append(site)
 		var amount:=0.0
 		if existing.is_empty():amount=site.amount

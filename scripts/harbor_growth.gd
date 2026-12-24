@@ -1,4 +1,5 @@
 extends RefCounted
+const ShoreRepair=preload("res://scripts/shore_repair.gd")
 const Aside=preload("res://scripts/aside.gd")
 ## A harbor is a group of real buildings on one shoreline. State lives on
 ## the primary pier and individual berths, never in the current camera view.
@@ -6,6 +7,7 @@ const Economy=preload("res://scripts/economy_rules.gd")
 const Ports=preload("res://scripts/port_operations.gd")
 const Road=preload("res://scripts/harbor_road.gd")
 const Channel=preload("res://scripts/harbor_channel.gd")
+const Waterfront=preload("res://scripts/waterfront.gd")
 const WINDOW:=300.
 const COST:={
 	"channel":{"wood":6.,"plank":3.},
@@ -88,7 +90,8 @@ static func yard_space(ctx:Dictionary,dock:Dictionary)->bool:
 
 static func start(city:Dictionary,b:Dictionary,task:String,side:=0,ctx:Dictionary={})->bool:
 	Aside.breathe()
-	if not COST.has(task) or not Ports.active(b) or b.type!="dock" or b.has("portJob"):return false
+	if not COST.has(task) or not Ports.active(b) or b.has("portJob"):return false
+	if b.type!="dock" and not (Ports.is_berth(b) and task in ["dredge","repair"]):return false
 	if task in ["channel","basin"] and (not b.get("harborOffice",false) or not b.has("approach") or b.get("riverBankV276",false)):return false
 	if task=="channel" and b.get("marked",false):return false
 	if task=="basin" and (not b.get("marked",false) or not b.get("cargoYard",false) or b.get("basin",false)):return false
@@ -134,8 +137,8 @@ static func advance(b:Dictionary,dt:float,weather:Dictionary)->void:
 	var river:bool=b.get("riverBankV276",false)
 	var storm:=smoothstep(.64,.97,float(weather.get("amount",0)))
 	var ice:=float(weather.get("cover",0))
-	var exposed:=float(b.get("exposure",1.))*(.34 if b.has("moleSide") else 1.)
-	var masonry:=.52 if b.get("fittings",{}).has("quay") else 1.
+	var exposed:=float(b.get("exposure",1.))*(.34 if b.has("moleSide") else 1.)*(1.-.72*float(b.get("shelter",0.)))
+	var masonry:=.52 if b.get("fittings",{}).has("quay") or b.get("type","")=="quay" else 1.
 	var hours:=dt/3600.
 	b.silt=minf(4.,float(b.get("silt",0))+hours*(.24 if river else .09)*(1.+storm*2.)*(1.4 if b.has("moleSide") else 1.))
 	b.scour=minf(1.,float(b.get("scour",0))+hours*(.055+.29*storm)*exposed*masonry)
@@ -209,6 +212,19 @@ static func schedule_crew(state:Dictionary,city:Dictionary,ctx:Dictionary,dock:D
 			return
 	dock.portStandby=true
 
+## Berths along a quay share the porters, the cranes and the light of the harbour.
+static func tend_quays(host,ctx:Dictionary,group:Array,age:int,now:float,dt:float)->void:
+	Waterfront.refresh(ctx,age)
+	var berths:=Waterfront.berths(ctx)
+	if berths.is_empty():return
+	if group.is_empty():Channel.refresh(host,ctx,Waterfront.obstacles(ctx))
+	var weather:Dictionary=host.weather_at(Vector2i(ctx.c,ctx.r))
+	for b:Dictionary in berths:
+		if b.has("unloadId"):Ports.expire(host.game,b)
+		if not b.has("channelDepth"):survey(b,host.detail_visual_for(int(ctx.c),int(ctx.r)))
+		b.tide=Channel.tide(now)
+		advance(b,dt,weather)
+
 static func tick(host,city:Dictionary)->void:
 	Aside.breathe()
 	var now:=float(host.game.time)
@@ -224,7 +240,9 @@ static func tick(host,city:Dictionary)->void:
 	var open_offices:=0
 	var sites:=[]
 	for ctx:Dictionary in all:
+		if ShoreRepair.tend(host,ctx) and host.has_method("show_moved_buildings"):host.show_moved_buildings(ctx)
 		var group:=docks(ctx)
+		if age>0:tend_quays(host,ctx,group,age,now,now-previous)
 		if group.is_empty():continue
 		total+=group.size()
 		for berth:Dictionary in group:
@@ -234,7 +252,7 @@ static func tick(host,city:Dictionary)->void:
 	for pair:Array in sites:
 		var ctx:Dictionary=pair[0]
 		var group:Array=pair[1]
-		if age>0:Channel.refresh(host,ctx,group)
+		if age>0:Channel.refresh(host,ctx,group+Waterfront.obstacles(ctx))
 		var root:Dictionary=group[0]
 		var weather:Dictionary=host.weather_at(Vector2i(ctx.c,ctx.r))
 		for dock:Dictionary in group:

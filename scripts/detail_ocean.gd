@@ -70,6 +70,15 @@ static func make_material(heights: Array,visual_heights:=PackedVector4Array(),at
 	bind_outlets(material,outlets)
 	return material
 
+## Ships lie in deep water: darken the sea along the strokes [a, b] of a harbour.
+static func dredge(material:ShaderMaterial,strokes:Array)->void:
+	if material==null or (strokes.is_empty() and int(material.get_shader_parameter("pool_count") if material.get_shader_parameter("pool_count")!=null else 0)==0):return
+	var packed:=PackedVector4Array();packed.resize(32)
+	var count:=mini(strokes.size(),32)
+	for i in count:packed[i]=Vector4(strokes[i][0].x,strokes[i][0].y,strokes[i][1].x,strokes[i][1].y)
+	material.set_shader_parameter("pools",packed)
+	material.set_shader_parameter("pool_count",count)
+
 static func bind_outlets(material:ShaderMaterial,outlets:Array) -> void:
 	if not outlets.is_empty():
 		var axes:=PackedVector4Array();axes.resize(4)

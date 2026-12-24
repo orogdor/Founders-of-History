@@ -153,7 +153,7 @@ static func box_of(poly:PackedVector2Array)->Rect2:
 	return box
 
 static func solid(building:Dictionary)->bool:
-	return float(building.get("hp",0))>0 and not building.get("virtual",false) and building.type not in Profile.TYPES and building.type not in ["field","bridge","dock","road"] and (building.type!="pasture" or building.get("houseDesignV354",{}).has("proportionsV1"))
+	return float(building.get("hp",0))>0 and not building.get("virtual",false) and building.type not in Profile.TYPES and building.type not in ["field","bridge","dock","road","quay","breakwater","harborcrane","lighthouse"] and (building.type!="pasture" or building.get("houseDesignV354",{}).has("proportionsV1"))
 
 static func record(building:Dictionary,age:int,margin:=0.)->Dictionary:
 	var poly:=outline(building,age,margin)

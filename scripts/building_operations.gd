@@ -26,7 +26,7 @@ static func rotate(state: Dictionary,city: Dictionary,building: Dictionary,passa
 	Aside.breathe()
 	if not valid(state,city,building):return {"error":"Choose a building in your own town."}
 	if building.has("retainedLot"):return {"error":"The structure is tied to the boundaries of a family's plot."}
-	if building.type in ["bridge","dock","fisher","harbor"] or building.has("landEntry") or building.has("accessEntry"):return {"error":"This structure's position depends on the terrain or the shape of the field."}
+	if building.type in ["bridge","dock","fisher","harbor","quay","breakwater","harborcrane","lighthouse"] or building.has("landEntry") or building.has("accessEntry"):return {"error":"This structure's position depends on the terrain or the shape of the field."}
 	if building.get("wallUpgradeV184")!=null:return {"error":"Wait for the wall upgrade to finish."}
 	if state.has("units") and not Fortifications.guards(state,city,building).is_empty():return {"error":"First call back the soldiers on the wall."}
 	var candidate:=building.duplicate(true);var old: Variant=Nav.clearance(building)

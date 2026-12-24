@@ -61,6 +61,9 @@ static func mole_fits(host,ctx:Dictionary,dock:Dictionary,side:int)->bool:
 
 static func blocked(point:Vector2,other:Dictionary,clearance:float)->bool:
 	var p:=(point-Vector2(other.x,other.z)).rotated(float(other.get("shoreAngle",0.)))
+	if other.has("edge"):
+		var deep:=3.4 if other.type=="quay" else 3.
+		return absf(p.x)<float(other.edge.l)*.5+clearance*.6 and absf(p.y)<deep+clearance
 	if absf(p.x)<1.7+clearance and absf(p.y)<6.+clearance:return true
 	if not other.has("moleSide"):return false
 	var dx:=p.x*float(other.moleSide)
@@ -84,7 +87,7 @@ static func route(host,ctx:Dictionary,dock:Dictionary,piers:Array)->Dictionary:
 			var p:=center+Vector2(x,-distance).rotated(-yaw)
 			var clear:=true
 			for other:Dictionary in piers:
-				if blocked(p,other,2.4):clear=false;break
+				if not is_same(other,dock) and blocked(p,other,2.4):clear=false;break
 			if not clear:
 				limit=0.
 				break
@@ -102,12 +105,13 @@ static func refresh(host,ctx:Dictionary,piers:Array)->void:
 	Aside.breathe()
 	var signature:=[]
 	for dock:Dictionary in piers:
-		signature.append([dock.get("x",0),dock.get("z",0),dock.get("shoreAngle",0.),dock.get("moleSide",0),dock.get("ready",false)])
+		signature.append([dock.get("x",0),dock.get("z",0),dock.get("shoreAngle",0.),dock.get("moleSide",0),dock.get("ready",false),dock.get("berth",false)])
 	var rev:=hash([signature,host.game.get("terrainRevision",0)])
 	if ctx.get("chartRevision")==rev:return
 	ctx.chartRevision=rev
 	for b:Dictionary in piers:
 		if b.get("riverBankV276",false) or not b.get("ready",false):continue
+		if b.has("edge") and not b.get("berth",false):continue
 		var plan:=route(host,ctx,b,piers)
 		if plan.is_empty():b.erase("approach")
 		else:b.approach=plan
@@ -120,6 +124,8 @@ static func water_depth(dock:Dictionary)->float:
 	if dock.has("approach"):base=minf(base,2.45+2.5*float(dock.approach.sounding))
 	var head:=0. if dock.get("riverBankV276",false) else float(dock.get("tide",0.))
 	var extra:=.8 if dock.get("basin",false) else 0.
+	# The front of a quay stands in deeper water than the head of a jetty.
+	if dock.get("type","")=="quay":extra+=.6
 	return maxf(0.,base+head+extra-float(dock.get("silt",0.)))
 
 static func high_water(dock:Dictionary)->float:
@@ -130,7 +136,7 @@ static func high_water(dock:Dictionary)->float:
 
 static func waiting_for_tide(ctx:Dictionary,draft:float)->bool:
 	for b:Dictionary in ctx.economy.buildings:
-		if b.type!="dock" or not b.get("ready",false) or b.get("disabled",false) or b.get("hp",0)<=0:continue
+		if not (b.type=="dock" or b.get("berth",false)) or not b.get("ready",false) or b.get("disabled",false) or b.get("hp",0)<=0:continue
 		if water_depth(b)<draft and high_water(b)>=draft:return true
 	return false
 

@@ -9,6 +9,19 @@ uniform sampler2D painted_water : source_color, filter_linear_mipmap, repeat_ena
 uniform float grid_size=9.0;
 uniform vec2 atlas_origin=vec2(0.);
 varying vec2 atlas_position;
+// Water dug out along quays and jetties: strokes in metres from the middle of the tile.
+uniform int pool_count=0;
+uniform vec4 pools[32];
+
+float dredged(vec2 at) {
+	float gap=1000.;
+	for(int i=0;i<pool_count;i++) {
+		vec2 run=pools[i].zw-pools[i].xy;
+		float along=clamp(dot(at-pools[i].xy,run)/max(dot(run,run),.001),0.,1.);
+		gap=min(gap,distance(at,pools[i].xy+run*along));
+	}
+	return 1.-smoothstep(3.,17.,gap);
+}
 #include "res://scripts/detail_outlet.gdshaderinc"
 
 void vertex() {
@@ -29,6 +42,17 @@ void fragment() {
 	float fresh=mouth.x;
 	vec2 tilt;float foam;float shore;
 	vec3 ink=sea_ink_with_outflow(atlas_position,depth,pigment.rgb,fresh*.94,tilt,foam,shore);
+	// A dug basin takes the colour of deep water with a soft, uneven rim and no surf.
+	float basin=pool_count>0 ? dredged((atlas_position-atlas_origin)*vec2(4.5,3.9)+(pigment.rg-.5)*9.) : 0.;
+	if(basin>.002) {
+		vec2 calm_tilt;float calm_foam;float calm_shore;
+		vec3 deep=sea_ink_with_outflow(atlas_position,max(depth,1.12),pigment.rgb,fresh*.94,calm_tilt,calm_foam,calm_shore);
+		ink=mix(ink,deep,basin);
+		tilt=mix(tilt,calm_tilt*.6,basin);
+		foam=mix(foam,calm_foam*.3,basin);
+		shore=mix(shore,calm_shore,basin);
+		depth=mix(depth,max(depth,1.12),basin);
+	}
 	if(fresh>.001) {
 		ink=mix(ink,outlet_ink(atlas_position,current,mouth,1.-smoothstep(.0,.62,depth)),smoothstep(.02,.94,fresh));
 		tilt*=1.-fresh*.72;

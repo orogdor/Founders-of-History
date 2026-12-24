@@ -20,13 +20,13 @@ func update(view:Node3D,city:Dictionary,age:int)->void:
 	if next.is_empty():return
 	var origin:=Vector2(yard.x,yard.z)
 	var length:=float({"fishing_boat":5.5,"dispatch":7.2,"warship":10.2,"ram_galley":11.4}.get(job.kind,9.2))
-	# A dry slip straddles the high water mark. Shipyards may be up to 32 m
+	# A dry slip straddles the high water mark. Shipyards may be up to 52 m
 	# inland and the tidal shelf need not be deep enough to float a hull.
 	var berth:=Vector2.INF
 	var outward:=Vector2.ZERO
 	var elevation:=0.
 	var visual:PackedVector4Array=view.visual_heights if "visual_heights" in view else PackedVector4Array()
-	for radius in range(9,39):
+	for radius in range(9,58):
 		for i in 32:
 			var direction:=Vector2.RIGHT.rotated(TAU*float(i)/32.)
 			var at:=origin+direction*float(radius)

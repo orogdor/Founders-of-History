@@ -1,4 +1,5 @@
 extends Node3D
+const RockKit:=preload("res://scripts/rock_kit.gd")
 const Grid = preload("res://scripts/campaign_grid.gd")
 const Terrain = preload("res://scripts/detail_terrain.gd")
 const RiverCrossing = preload("res://scripts/period_river_crossing.gd")
@@ -473,6 +474,24 @@ static func building_design_id(type: String,age: int,design: Dictionary,tier:=1)
 	var id := designer_id(type,maxi(int(BUILD_RULES.data.age.get(type,0)),age))
 	return "palisade-tier2" if id=="palisade" and tier==2 else id
 
+const Waterfront:=preload("res://scripts/waterfront.gd")
+const WaterfrontModels:=preload("res://scripts/waterfront_models.gd")
+
+## The landing stage, with the movable fittings a player has set on its deck.
+func dock_model(age:int,design:Dictionary,variation:int,ready:=true,for_footprint:=false,reach:=12.)->Node3D:
+	var dock:=WaterfrontModels.dock(age,variation,ready,reach)
+	if age==0 or reach<11.:return dock
+	var deck_plan:=design if design.has("items") else Period.get_plan(Period.designer_id("dock",age))
+	if deck_plan.get("items",[]).is_empty():return dock
+	var equipment:=deck_plan.duplicate()
+	equipment.plot=null
+	equipment.lotOrigin={"x":480,"y":310}
+	var fittings:=(HousePlanModel.footprint_geometry(equipment,variation,true) if for_footprint else HousePlanModel.from_design(equipment,variation,true))
+	fittings.position.y=preload("res://scripts/shore_dock.gd").DECK_HEIGHT
+	fittings.set_meta("early_stage",3)
+	dock.add_child(fittings)
+	return dock
+
 func create_designed_building(type: String,age: int,design: Dictionary={},tier:=1,variation:=0,inland_coast:=false,for_footprint:=false) -> Node3D:
 	if type=="civic_watch_house" and not design.has("proportionsV1"):
 		var post:=create_designed_building("barracks",age,{},1,variation,inland_coast,for_footprint)
@@ -497,23 +516,8 @@ func create_designed_building(type: String,age: int,design: Dictionary={},tier:=
 	if type in preload("res://scripts/fortification_profile.gd").TYPES and design.is_empty():
 		if type=="watchtower" and age==0 and tier==1 and not OS.get_cmdline_user_args().has("--classic-homes"):tier=3
 		return preload("res://scripts/fortification_models.gd").create({"type":type,"woodFortTierV1757":tier,"x":0,"z":0},age)
-	if type=="dock":
-		var dock:=MeshInstance3D.new()
-		if age<=1 and not OS.get_cmdline_user_args().has("--classic-homes"):
-			dock.mesh=EarlyBuild.Town.mesh("Jetty",variation,true)
-			dock.set_meta("jetty_variant",variation)
-			dock.set_meta("early_parts",true)
-		else:dock.mesh=preload("res://scripts/shore_dock.gd").mesh()
-		if age==0:return dock
-		var deck_plan:=design if design.has("items") else Period.get_plan(Period.designer_id(type,age))
-		if not deck_plan.get("items",[]).is_empty():
-			var equipment:=deck_plan.duplicate()
-			equipment.plot=null
-			equipment.lotOrigin={"x":480,"y":310}
-			var fittings:=(HousePlanModel.footprint_geometry(equipment,variation,true) if for_footprint else HousePlanModel.from_design(equipment,variation,true))
-			fittings.position.y=preload("res://scripts/shore_dock.gd").DECK_HEIGHT
-			dock.add_child(fittings)
-		return dock
+	if type in Waterfront.TYPES:return WaterfrontModels.create({"type":type},age,variation)
+	if type=="dock":return dock_model(age,design,variation,true,for_footprint)
 	var id := building_design_id(type,age,design,tier)
 	if id.is_empty():
 		return null
@@ -728,11 +732,17 @@ func add_nature(biome: String) -> void:
 			continue
 		if resource.get("removed",false) or float(resource.get("amount",0))<=0:continue
 		if resource.get("depositSite",false):
+			var size:=MineralSites.size_of(resource,tree_cell)
+			if resource.kind not in ["clay","oil"]:
+				var pile:=RockKit.deposit(resource.kind,size,int(resource.id),Vector2(resource.x,resource.z),func(p):return display_height(p.x,p.y))
+				add_child(pile);deposit_models[resource.id]=pile
+				continue
 			var file: String="res://assets/world/deposit_"+str(resource.kind)+".glb"
 			if ResourceLoader.exists(file):
 				var deposit: Node3D=load(file).instantiate()
 				apply_vertex_colors(deposit)
 				paint_deposit(deposit,resource.kind)
+				deposit.scale*=[.7,1.,1.4][size]
 				deposit.position=Vector3(resource.x,display_height(resource.x,resource.z),resource.z)
 				add_child(deposit);deposit_models[resource.id]=deposit
 				continue
@@ -1186,6 +1196,14 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 				area.rx=maxf(.1,float(b.get("width",16))*.5-.25)
 				area.rz=maxf(.1,float(b.get("depth",16))*.5-.25)
 				area.yaw=float(b.get("buildingRotationV228",0.))
+			elif b.type=="quay" and b.has("edge"):
+				# Nothing grows through the deck and its ramp.
+				var middle:=Waterfront.at(b,.5,(Waterfront.BACK+Waterfront.RAMP-Waterfront.FRONT)*.5)
+				area={"x":middle.x,"z":middle.y,"rx":float(b.edge.l)*.5+.4,"rz":(Waterfront.FRONT+Waterfront.BACK+Waterfront.RAMP)*.5,"yaw":float(b.shoreAngle)}
+			elif b.type=="dock" and b.has("landEntry") and b.has("shoreAngle"):
+				var end:=Vector2(b.landEntry.x,b.landEntry.z);var from:=Vector2(b.x,b.z)
+				var way:=(end+from)*.5
+				cover_areas.append({"x":way.x,"z":way.y,"rx":1.5,"rz":end.distance_to(from)*.5,"yaw":atan2(end.x-from.x,end.y-from.y)})
 			cover_areas.append(area)
 		if b.type=="hall" and is_instance_valid(hall_model) and not b.get("virtual",false) and float(b.get("hp",0))>0:
 			street_center=Vector2(b.x,b.z)
@@ -1223,6 +1241,10 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 		var plan:Dictionary=b.get("houseDesignV354",{})
 		if preload("res://scripts/fortification_profile.gd").uses_model(b):
 			model=preload("res://scripts/fortification_models.gd").create(b,age,fort_neighbors)
+		elif b.type in Waterfront.TYPES:
+			model=WaterfrontModels.create(b,age,variation,city.economy.buildings)
+		elif b.type=="dock":
+			model=dock_model(age,plan,variation,b.get("ready",false),false,WaterfrontModels.jetty_reach(b,city.economy.buildings))
 		else:
 			var shell:String=b.get("shellType",b.type)
 			if yard_walls.has(building_index):plan=yard_collision[Vector2(b.x,b.z)].houseDesignV354
@@ -1248,7 +1270,8 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 		configure_wall_transform(model,b)
 		model.name="Building_"+str(building_index)
 		building_root.add_child(model)
-		var design:=placed_design(model,plan) if b.type not in ["field","bridge","dock"] else {}
+		if b.type=="dock":WaterfrontModels.add_approach(model,b,age,display_height)
+		var design:=placed_design(model,plan) if b.type not in ["field","bridge","dock"]+Waterfront.TYPES else {}
 		if not b.has("baseY"):Foundation.fit(model,design,display_height,foundation_sites)
 		add_period_building_ground(model,design)
 		if b.type not in Fortifications.WALLS and note_worn_ground(model,design,worn_shapes):worn_plots[Vector2(b.x,b.z)]=true
@@ -1288,9 +1311,14 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 			for rotor in model.find_children(pattern,"Node3D",true,false):
 				mill_rotors.append(rotor)
 
+	var sea:=get_node_or_null("SeaSurface") as MeshInstance3D
+	if sea!=null:DetailOcean.dredge(sea.material_override,Waterfront.pools(city.economy.buildings))
 	ramparts.rebuild(city.economy.buildings,fort_models,age,display_height)
 	patrol_revision=-1
 	if shade_count>0:ContactShades.install(building_root,shade)
+	if is_instance_valid(resource_places) and "yards" in resource_places:
+		resource_places.clear_yards()
+		cover_areas.append_array(resource_places.yards)
 	if ground_cover!=null:
 		ground_cover.set_worn_shapes(worn_shapes,worn_plots)
 		ground_cover.set_areas(cover_areas)

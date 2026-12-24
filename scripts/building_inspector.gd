@@ -1,6 +1,7 @@
 extends PanelContainer
 
 const ActionArt=preload("res://scripts/ui_action_art.gd")
+const MineGear=preload("res://scripts/mine_gear.gd")
 
 const BuildFeedback = preload("res://scripts/build_feedback.gd")
 const Economy=preload("res://scripts/economy_rules.gd")
@@ -61,6 +62,10 @@ var harbor_panel:=preload("res://scripts/harbor_panel.gd").new()
 const Growth=preload("res://scripts/harbor_growth.gd")
 var harbor_buttons:Dictionary={}
 var office:Button
+const Waterfront=preload("res://scripts/waterfront.gd")
+var harbor_tools:Dictionary={}
+var pit_gear:HFlowContainer
+var gear_buttons:Dictionary={}
 var pier:Button
 var hull_buttons:Dictionary={}
 var refit_button:Button
@@ -203,6 +208,21 @@ func _ready() -> void:
 	pier=Button.new();pier.text="Boat jetty";pier.tooltip_text="Place a separate boat jetty at the waterline"
 	ActionArt.decorate(pier,"tech/harbor_cranes",22)
 	pier.pressed.connect(func():host.game_hud.dock_menu.choose_building_type("dock"));slipway.add_child(pier)
+	for part:Array in [["quay","Draw a quay","Ships lie along a straight quay. Drag it along the water's edge."],["harborcrane","Set up a crane","Faster unloading for every berth within 15 m"],["breakwater","Draw a breakwater","Shelters the berths behind it from waves"],["lighthouse","Build a lighthouse","Watch six tiles of sea and mark the approach"]]:
+		var tool_:=Button.new()
+		tool_.text=tr(part[1]);tool_.tooltip_text=tr(part[2])+" · "+BuildFeedback.format(Economy.DATA.data.buildings[part[0]].cost)
+		ActionArt.decorate(tool_,"fleet/"+str({"quay":"quay","harborcrane":"hoist","breakwater":"quay","lighthouse":"beacon"}[part[0]]),34)
+		var kind:String=part[0]
+		tool_.pressed.connect(func():host.game_hud.dock_menu.choose_building_type(kind))
+		slipway.add_child(tool_)
+		harbor_tools[kind]=tool_
+	pit_gear=HFlowContainer.new();body.add_child(pit_gear)
+	for part:String in MineGear.PARTS:
+		var item:=Button.new()
+		ActionArt.decorate(item,"fleet/pit_"+part,34)
+		item.pressed.connect(fit_pit.bind(part))
+		pit_gear.add_child(item)
+		gear_buttons[part]=item
 	rotate=Button.new();rotate.text="Rotate 90°";rotate.pressed.connect(rotate_building);actions.add_child(rotate)
 	remove=Button.new();remove.text="Delete the building";remove.pressed.connect(request_removal);actions.add_child(remove)
 	var staff:=Button.new();staff.text="Workers";staff.pressed.connect(func():host.show_basic_labor());actions.add_child(staff)
@@ -280,9 +300,23 @@ func refresh_port_view()->void:
 	if host.detail_mode and is_instance_valid(host.detail_root):
 		host.detail_root.port_view.update(host.detail_root,host.current_build_context(),float(host.elapsed),int(host.game.ages[0]))
 
+## What a section of the waterfront does at this moment.
+func waterfront_note(ctx:Dictionary,b:Dictionary)->String:
+	var near:=0;var best:=0.
+	for other:Dictionary in ctx.economy.buildings:
+		if not PortWorks.is_berth(other) or not PortWorks.active(other):continue
+		best=maxf(best,float(other.get("shelter",0.)))
+		if b.type=="harborcrane" and Waterfront.centre(other).distance_to(Waterfront.centre(b))<Waterfront.CRANE_REACH:near+=1
+	match b.type:
+		"quay":return tr("Ships unload alongside.") if b.get("berth",false) else tr("Part of a quay. A ship needs %d m of straight quay without jetties.")%ceili(Waterfront.berth_span(int(host.game.ages[int(b.get("team",0))])))
+		"harborcrane":return tr("Lifts cargo at %d berths")%near if near>0 else tr("No berth within 15 m yet")
+		"breakwater":return tr("Keeps up to %d%% of the waves from the berths")%roundi(100.*best) if best>0. else tr("No berth lies behind it yet")
+	return tr("Watches six tiles of sea. Ships find every berth of this harbour faster.")
+
 func order_harbor_work(job:String)->void:
 	var dock:Variant=selected()
-	if not dock is Dictionary or dock.type!="dock" or not PortWorks.active(dock):return
+	if not dock is Dictionary or not PortWorks.is_berth(dock) or not PortWorks.active(dock):return
+	if dock.type!="dock" and job not in ["dredge","repair"]:return
 	var city:Dictionary=host.game.cities[host.active_city_index]
 	var ctx:Dictionary=host.current_build_context()
 	if city.team!=0 or ctx.team!=0 or not ctx.economy.buildings.has(dock) or int(host.game.ages[0])<1:return
@@ -308,6 +342,17 @@ func fit_pier(key:String)->void:
 		host.update_resources_status()
 		refresh()
 	else:host.update_status(tr("Check materials, era and dock status."))
+
+func fit_pit(part:String)->void:
+	var pit:Variant=selected()
+	if not pit is Dictionary or host.detail_inspection and host.detail_district.is_empty():return
+	var city:Dictionary=host.game.cities[host.active_city_index]
+	if int(city.team)!=0 or host.current_build_context().team!=0:return
+	if MineGear.fit(city,pit,part,int(host.game.ages[0]),host.game.research[0].known):
+		host.update_status(tr("%s is ready. This mine works %d%% faster.")%[tr(MineGear.title(pit.type,part)),roundi(100.*float(MineGear.PARTS[part].bonus))])
+		host.update_resources_status()
+		refresh()
+	else:host.update_status(tr("Not enough materials")+" · "+BuildFeedback.format(MineGear.PARTS[part].cost))
 
 func open_office()->void:
 	var dock:Variant=selected()
@@ -509,11 +554,27 @@ func refresh() -> void:
 			owner_options.tooltip_text+="\nNext purchase · %s · %s"%[entry[0],BuildFeedback.format(preload("res://scripts/city_properties.gd").item_cost(item))]
 	elif b.get("ready",false):
 		caption.text+="\nOwner · town"
-	slipway.visible=b.type in ["fisher","harbor","dock"] and int(city.team)==0 and b.get("ready",false)
-	harbor_panel.visible=slipway.visible and b.type=="dock"
+	var waterside:bool=b.type in Waterfront.TYPES
+	var berth:=PortWorks.is_berth(b)
+	slipway.visible=(b.type in ["fisher","harbor","dock"] or waterside) and int(city.team)==0 and b.get("ready",false)
+	harbor_panel.visible=slipway.visible and berth
+	if waterside and b.get("ready",false):caption.text+="\n"+waterfront_note(city,b)
+	pit_gear.visible=b.type in MineGear.TYPES and int(city.team)==0 and b.get("ready",false)
+	if pit_gear.visible:
+		var fitted:=PackedStringArray()
+		for part:String in gear_buttons:
+			var item:Button=gear_buttons[part]
+			item.visible=MineGear.open(b,part,int(host.game.ages[0]),host.game.research[0].known)
+			item.text=tr(MineGear.title(b.type,part))
+			item.tooltip_text=tr("%d%% faster work in this mine")%roundi(100.*float(MineGear.PARTS[part].bonus))+" · "+BuildFeedback.format(MineGear.PARTS[part].cost)
+			if b.get("mineGear",{}).has(part):fitted.append(tr(MineGear.title(b.type,part)))
+		if not fitted.is_empty():caption.text+="\n"+tr("Equipment: %s · work ×%.2f")%[", ".join(fitted),MineGear.bonus(b)]
 	if harbor_panel.visible:harbor_panel.refresh(owning_city,city,b)
 	if slipway.visible:
-		pier.visible=b.type!="dock"
+		pier.visible=b.type!="dock" and not waterside
+		for kind:String in harbor_tools:
+			var tech:String=Research.DATA.data.build_tech.get(kind,"")
+			harbor_tools[kind].visible=(b.type=="dock" or waterside) and int(host.game.ages[0])>=int(host.CityRules.DATA.data.age.get(kind,9)) and (tech.is_empty() or tech in host.game.research[0].known) and not b.get("riverBankV276",false)
 		var can_specialize:bool=b.get("cargoYard",false) and not b.has("specialty")
 		var sea_lane:bool=b.has("approach") and b.get("harborOffice",false)
 		var jobs:={"channel":sea_lane and not b.get("marked",false),
@@ -522,7 +583,7 @@ func refresh() -> void:
 			"mole":b.get("cargoYard",false) and not b.has("moleSide") and not b.get("riverBankV276",false),
 			"dredge":b.get("silt",0)>=.1,"repair":maxf(b.get("wear",0),b.get("scour",0))>=.1,"expand":true}
 		for job:String in harbor_buttons:
-			harbor_buttons[job].visible=b.type=="dock" and int(host.game.ages[0])>=1 and jobs[job] and not b.has("portJob")
+			harbor_buttons[job].visible=(b.type=="dock" or (berth and job in ["dredge","repair"])) and int(host.game.ages[0])>=1 and jobs[job] and not b.has("portJob")
 		office.visible=b.type=="dock" and not b.get("harborOffice",false)
 		for key:String in fit_buttons:
 			fit_buttons[key].visible=b.type=="dock" and b.get("harborOffice",false) and int(host.game.ages[0])>=int(PortWorks.FITTINGS[key].age) and not b.get("fittings",{}).has(key)
@@ -606,7 +667,7 @@ func refresh() -> void:
 	toggle.visible=b.type!="hall";toggle.text=("Resume work" if disabled else "Pause work") if ready else ("Resume construction" if disabled else "Pause construction")
 	toggle.tooltip_text=toggle.text
 	ActionArt.decorate(toggle,"play" if disabled else "pause",20)
-	remove.visible=b.type!="hall";rotate.disabled=b.type in ["bridge","fisher","harbor","dock"]
+	remove.visible=b.type!="hall";rotate.disabled=b.type in ["bridge","fisher","harbor","dock"]+Waterfront.TYPES
 	remove.text = "Cancel construction" if not ready else "Demolish the building"
 	var unused := BuildingOperations.unused_construction_materials(b)
 	remove.tooltip_text = "Returned: " + BuildFeedback.format(unused) if not unused.is_empty() else ""

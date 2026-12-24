@@ -26,9 +26,12 @@ func run():
 		var art:Texture2D=load("res://assets/ui/fleet/"+key+".webp")
 		check(art!=null and art.get_width()==192,"Fleet artwork "+key)
 	var shallow:=func(x,_z):return x*.014
-	var wet:=func(x,_z):return x*.008
+	var gentle:=func(x,_z):return x*.005
+	var wet:=func(x,_z):return x*.0014
 	var sea:=func(x,_z):return x<0.
 	check(Coast.sea("dock",Vector2.ZERO,shallow,shallow,sea).has("landEntry"),"Piled jetty with dry approach")
+	var plank:=Coast.sea("dock",Vector2.ZERO,gentle,gentle,sea)
+	check(plank.has("landEntry") and float(plank.landEntry.x)>13.,"A plankway crosses a gentle beach up to dry ground")
 	check(Coast.sea("dock",Vector2.ZERO,wet,wet,sea).has("error"),"Reject flooded entry")
 	var flat:=TidalFlat.new()
 	root.add_child(flat)

@@ -115,6 +115,10 @@ func rebuild() -> void:
 					var normal := Vector2(-direction.y, direction.x) * 1.19 * float(WIDTHS[level]) * 0.86
 					if not clear_segment(a_local, b_local, obstacles, normal.length()):
 						continue
+					# Nobody lays a road over a mine hill: it ends at the foot on both sides.
+					var crest:=(a_local+b_local)*.5
+					if view!=null and view.has_method("resource_lift") and view.resource_lift(crest.x,crest.y)>1.2:
+						continue
 					var draw_start := a_local + tile_offset
 					var draw_finish := b_local + tile_offset
 					if age > 0:

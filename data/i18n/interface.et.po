@@ -431,3 +431,273 @@ msgstr "Siin pole ühtegi kahjustatud müüri."
 
 msgid "Not enough materials for the repair."
 msgstr "Parandamiseks pole piisavalt materjali."
+
+msgid "Quay"
+msgstr "Kai"
+
+msgid "Lighthouse"
+msgstr "Tuletorn"
+
+msgid "Draw a quay"
+msgstr "Joonista kai"
+
+msgid "Ships lie along a straight quay. Drag it along the water's edge."
+msgstr "Laevad seisavad piki sirget kaid. Lohista kai mööda veepiiri."
+
+msgid "Set up a crane"
+msgstr "Pane kraana püsti"
+
+msgid "Faster unloading for every berth within 15 m"
+msgstr "Kiirem lossimine igal kaikohal kuni 15 m kaugusel"
+
+msgid "Draw a breakwater"
+msgstr "Joonista lainemurdja"
+
+msgid "Shelters the berths behind it from waves"
+msgstr "Kaitseb taga olevaid kaikohti lainete eest"
+
+msgid "Build a lighthouse"
+msgstr "Ehita tuletorn"
+
+msgid "Watch six tiles of sea and mark the approach"
+msgstr "Valvab kuut mereruutu ja näitab laevadele teed"
+
+msgid "Ships unload alongside."
+msgstr "Laevad lossivad siin otse kaile."
+
+msgid "Part of a quay. A ship needs %d m of straight quay without jetties."
+msgstr "Kai osa. Laev vajab %d m sirget kaid, mille ees pole paadisildu."
+
+msgid "Lifts cargo at %d berths"
+msgstr "Tõstab kaupa %d kaikohal"
+
+msgid "No berth within 15 m yet"
+msgstr "15 m raadiuses pole veel kaikohta"
+
+msgid "Keeps up to %d%% of the waves from the berths"
+msgstr "Hoiab kaikohtadest eemal kuni %d%% lainetest"
+
+msgid "No berth lies behind it yet"
+msgstr "Selle taga pole veel kaikohta"
+
+msgid "Watches six tiles of sea. Ships find every berth of this harbour faster."
+msgstr "Valvab kuut mereruutu. Laevad leiavad selle sadama kaikohad kiiremini."
+
+msgid "%s is ready. This mine works %d%% faster."
+msgstr "%s on valmis. See kaevandus töötab %d%% kiiremini."
+
+msgid "Not enough materials"
+msgstr "Materjali ei jätku"
+
+msgid "%d%% faster work in this mine"
+msgstr "Töö selles kaevanduses on %d%% kiirem"
+
+msgid "Equipment: %s · work ×%.2f"
+msgstr "Varustus: %s · töö ×%.2f"
+
+msgid "This structure's position depends on the terrain or the shape of the field."
+msgstr "Selle rajatise koht sõltub maastikust või põllu kujust."
+
+msgid "This building needs a seashore on the same tile."
+msgstr "See hoone vajab samal ruudul mereranda."
+
+msgid "The bank has no dry access."
+msgstr "Kaldalt ei pääse kuiva jalaga maale."
+
+msgid "The building's landward entrance has no dry access."
+msgstr "Hoone maapoolse sissepääsuni ei saa kuiva jalaga."
+
+msgid "Choose a spot within 50 m of the sea."
+msgstr "Vali koht kuni 50 m kaugusel merest."
+
+msgid "Choose a spot within 50 m of the sea or 30 m of a river."
+msgstr "Vali koht kuni 50 m kaugusel merest või 30 m kaugusel jõest."
+
+msgid "Drag along the water's edge: the quay follows the shore in straight runs. A click adds one section."
+msgstr "Lohista mööda veepiiri: kai järgib kallast sirgete lõikudena. Klõps lisab ühe lõigu."
+
+msgid "Drag from the shore out into the sea. A breakwater shelters the berths behind it."
+msgstr "Lohista kaldalt merele. Lainemurdja kaitseb enda taga olevaid kaikohti."
+
+msgid "Choose a spot on the edge of a finished quay."
+msgstr "Vali koht valmis kai serval."
+
+msgid "Choose dry ground near the sea or the head of a breakwater."
+msgstr "Vali kuiv koht mere lähedal või lainemurdja otsas."
+
+msgid "Choose a dry spot within 50 m of the sea. Ships can be built from the shipyard panel."
+msgstr "Vali kuiv koht kuni 50 m kaugusel merest. Laevu saab ehitada laevatehase paneelilt."
+
+msgid "Choose a dry spot near the sea or a river. On a seashore the fisher's hut can build a boat."
+msgstr "Vali kuiv koht mere või jõe lähedal. Mererannas saab kalurimaja juures paadi ehitada."
+
+msgid "Place the boat jetty right at the waterline so one end stays on the bank."
+msgstr "Pane paadisild otse veepiirile, nii et üks ots jääb kaldale."
+
+msgid "Click for one rampart section or drag a longer rampart · C shape · T tier · R inner side."
+msgstr "Klõps teeb ühe müürilõigu, lohistamine pikema müüri · C kuju · T aste · R sisekülg."
+
+msgid "Click a rampart to attach the tower or choose a free building spot."
+msgstr "Klõpsa müüril, et torn selle külge panna, või vali vaba ehituskoht."
+
+msgid "Choose a building spot on the detail map · Ctrl + mouse wheel rotates."
+msgstr "Vali detailkaardil ehituskoht · Ctrl + hiireratas pöörab."
+
+msgid "Drag the field area on the detail map · Ctrl + mouse wheel rotates."
+msgstr "Lohista detailkaardil põllu ala · Ctrl + hiireratas pöörab."
+
+msgid "harbour crane in reach"
+msgstr "sadamakraana ulatub siia"
+
+msgid "lands on a quay"
+msgstr "avaneb kaile"
+
+msgid "sheltered from %d%% of the waves"
+msgstr "varjatud %d%% lainete eest"
+
+msgid "The shore is too steep here."
+msgstr "Kallas on siin liiga järsk."
+
+msgid "%d sections · %s"
+msgstr "%d lõiku · %s"
+
+msgid "ships alongside: %d"
+msgstr "laevu korraga: %d"
+
+msgid "too short for a ship yet"
+msgstr "laeva jaoks veel liiga lühike"
+
+msgid "Esc finishes"
+msgstr "Esc lõpetab"
+
+msgid "Construction started: %d quay sections. Keep dragging · Esc finishes."
+msgstr "Ehitus algas: %d kailõiku. Lohista edasi · Esc lõpetab."
+
+msgid "Construction started: %d breakwater sections. Keep dragging · Esc finishes."
+msgstr "Ehitus algas: %d lainemurdja lõiku. Lohista edasi · Esc lõpetab."
+
+msgid "Drag along the shore."
+msgstr "Lohista mööda kallast."
+
+msgid "Not enough places in the build queue: %d free."
+msgstr "Ehitusjärjekorras pole piisavalt kohti: vabu on %d."
+
+msgid "Missing: "
+msgstr "Puudu: "
+
+msgid "Builders cannot reach this part of the shore."
+msgstr "Ehitajad ei pääse selle kaldaosani."
+
+msgid "Pit timbering"
+msgstr "Käikude toestus"
+
+msgid "Scaffolding"
+msgstr "Tellingud"
+
+msgid "Pit walls"
+msgstr "Augu toestus"
+
+msgid "Shaft and windlass"
+msgstr "Šaht ja vints"
+
+msgid "Quarry crane"
+msgstr "Karjäärikraana"
+
+msgid "Clay hoist"
+msgstr "Savitõstuk"
+
+msgid "Cart track"
+msgstr "Vagunitee"
+
+msgid "Stone wagons"
+msgstr "Kivivagunid"
+
+msgid "Barrow way"
+msgstr "Kärutee"
+
+msgid "Drainage"
+msgstr "Kuivendus"
+
+msgid "Drainage ditch"
+msgstr "Kuivenduskraav"
+
+msgid "Water channel"
+msgstr "Veerenn"
+
+msgid "Draw the quay on the open map tile."
+msgstr "Joonista kai avatud kaardiruudule."
+
+msgid "Draw the breakwater on the open map tile."
+msgstr "Joonista lainemurdja avatud kaardiruudule."
+
+msgid "Draw the quay along the water's edge of a seashore."
+msgstr "Joonista kai mereranna veepiirile."
+
+msgid "The shore between these points is broken. Draw the quay in shorter parts."
+msgstr "Kallas nende punktide vahel katkeb. Joonista kai lühemate osadena."
+
+msgid "The front of the quay must reach the sea."
+msgstr "Kai esikülg peab ulatuma merre."
+
+msgid "The shore turns too sharply for a quay here."
+msgstr "Kallas pöörab kai jaoks siin liiga järsult."
+
+msgid "The new quay meets the old one at too sharp an angle."
+msgstr "Uus kai kohtub vanaga liiga terava nurga all."
+
+msgid "At most %d sections in one go."
+msgstr "Korraga kuni %d lõiku."
+
+msgid "The whole quay must fit on this detail map."
+msgstr "Kogu kai peab mahtuma sellele detailkaardile."
+
+msgid "The back of the quay must rest on the shore."
+msgstr "Kai tagakülg peab toetuma kaldale."
+
+msgid "There is no dry ground behind the quay."
+msgstr "Kai taga pole kuiva maad."
+
+msgid "The quay would overlap another structure."
+msgstr "Kai kattuks teise rajatisega."
+
+msgid "A breakwater starts at the shore or at the end of another one."
+msgstr "Lainemurdja algab kaldalt või teise lainemurdja otsast."
+
+msgid "The breakwater turns too sharply here."
+msgstr "Lainemurdja pöörab siin liiga järsult."
+
+msgid "There is no dry ground at the root of the breakwater."
+msgstr "Lainemurdja alguses pole kuiva maad."
+
+msgid "The whole breakwater must fit on this detail map."
+msgstr "Kogu lainemurdja peab mahtuma sellele detailkaardile."
+
+msgid "Draw the breakwater out into the sea."
+msgstr "Joonista lainemurdja merele."
+
+msgid "Keep the ships' approach to the berths open."
+msgstr "Jäta laevadele kaikohtade juurde vaba tee."
+
+msgid "The breakwater would overlap another structure."
+msgstr "Lainemurdja kattuks teise rajatisega."
+
+msgid "A harbour crane stands on a quay. Build a quay first."
+msgstr "Sadamakraana seisab kail. Ehita enne kai."
+
+msgid "Finish this part of the quay first."
+msgstr "Ehita see kaiosa enne valmis."
+
+msgid "Another crane stands too close."
+msgstr "Teine kraana on liiga lähedal."
+
+msgid "Keep the way to the jetty clear."
+msgstr "Jäta tee paadisillale vabaks."
+
+msgid "The whole building must fit on this detail map."
+msgstr "Kogu hoone peab mahtuma sellele detailkaardile."
+
+msgid "A lighthouse needs dry ground or the head of a breakwater."
+msgstr "Tuletorn vajab kuiva maad või lainemurdja otsa."
+
+msgid "The ground is too steep for the building."
+msgstr "Maapind on hoone jaoks liiga järsk."

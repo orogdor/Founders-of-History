@@ -5,6 +5,7 @@ const Ports=preload("res://scripts/port_operations.gd")
 const Channel=preload("res://scripts/harbor_channel.gd")
 const Models=preload("res://scripts/merchant_models.gd")
 const Works=preload("res://scripts/quay_works.gd")
+const Gear=preload("res://scripts/port_gear.gd")
 var samples:=0
 var checks:=0
 var failed:=0
@@ -85,11 +86,11 @@ func _initialize()->void:
 	old.erase("marked")
 	check(Ports.mooring_seconds(old)>Ports.mooring_seconds(dock),"faster approach")
 	for age in range(1,7):
-		var works:=Works.new()
+		var gear:=Gear.new(age,3)
 		var root_3d:=Node3D.new()
-		works.district(dock,age)
-		works.finish(root_3d)
-		check(root_3d.get_child_count()>0 and root_3d.get_child_count()<=9,"bounded draw groups, era %s"%age)
+		gear.district(root_3d,dock)
+		gear.kit.install(root_3d,"Works")
+		check(root_3d.get_child_count()>0 and root_3d.get_child_count()<=16,"bounded draw groups, era %s"%age)
 		print("DISTRICT era=",age," batches=",root_3d.get_child_count())
 		root_3d.free()
 	var cargo:=ship(100,stop)

@@ -37,7 +37,7 @@ static func load_value(goods:Dictionary)->float:
 static func has_sea_activity(state: Dictionary) -> bool:
 	for city in state.get("cities",[]):
 		for building in buildings(city):
-			if building.type in ["dock","harbor"] and building.get("ready",false) and float(building.get("hp",0))>0 and not building.get("disabled",false):return true
+			if building.type in ["dock","quay","harbor"] and building.get("ready",false) and float(building.get("hp",0))>0 and not building.get("disabled",false):return true
 	for cargo in state.get("shipments",[]):
 		if cargo.get("mode","")=="sea":return true
 	return false
@@ -236,7 +236,7 @@ static func merchant_route(state: Dictionary,from: Dictionary,to: Dictionary,tea
 				docking[port_id]=Ports.mooring_seconds(dock)
 				var capacity:=0.
 				for berth:Dictionary in context.economy.buildings:
-					if berth.type=="dock" and Ports.active(berth) and Ports.depth(berth)>=required:capacity+=Ports.rate(berth)
+					if Ports.is_berth(berth) and Ports.active(berth) and Ports.depth(berth)>=required:capacity+=Ports.rate(berth)
 				capacities[port_id]=maxf(rates[port_id],capacity)
 				stops.append({"id":port_id,"cityId":city.id,"team":city.team,"c":context.c,"r":context.r,"port":true,"exit":exit,"restSeconds":rest,"tariff":tariff if dock.get("harborOffice",false) else 0.})
 	var first:="city:"+str(int(from.id));var target:="city:"+str(int(to.id));var start: Dictionary={}

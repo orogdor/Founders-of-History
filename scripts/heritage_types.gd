@@ -30,7 +30,7 @@ static func covers(plan:Dictionary)->bool:
 	var id:=str(plan.get("id",""))
 	if id.is_empty() or plan.get("build","wall")=="tower" or plan.get("classicShell",false):return false
 	if plan.get("openSite",false) and not plan.has("proportionsV1"):return false
-	return age_of(plan)<=LAST_AGE and kind_of(plan) not in ["dock","palisade","woodgate","gatehouse","stonewall","reinforced_wall","stonetower","watchtower","bridge","field","quarry","claypit","well","theater","story_circle","observatory"]
+	return age_of(plan)<=LAST_AGE and kind_of(plan) not in ["quay","breakwater","harborcrane","lighthouse","dock","palisade","woodgate","gatehouse","stonewall","reinforced_wall","stonetower","watchtower","bridge","field","quarry","claypit","well","theater","story_circle","observatory"]
 
 static func age_of(plan:Dictionary)->int:
 	return int(plan.get("proportionsV1",{}).get("age",Period.age_of(str(plan.get("id","")))))
