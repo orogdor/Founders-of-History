@@ -71,7 +71,7 @@ static func exposure(local_view:bool,mode:String)->float:
 static func apply_tone(environment:Environment,local_view:bool,daylight:=1.0)->void:
 	environment.tonemap_mode=Environment.TONE_MAPPER_FILMIC
 	environment.tonemap_white=3.0
-	environment.tonemap_exposure=1.30 if local_view else 1.06
+	environment.tonemap_exposure=1.30 if local_view else .93
 	environment.adjustment_contrast=1.02 if local_view else 1.04
 	environment.adjustment_saturation=.98 if local_view else lerpf(.66,.95,daylight)
 

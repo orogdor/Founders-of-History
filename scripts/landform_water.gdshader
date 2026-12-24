@@ -70,7 +70,7 @@ void fragment(){
 		float glass=fringe*beat*smoothstep(.37,.72,rip);
 		ALBEDO=mix(ALBEDO,vec3(.39,.47,.33),glass*.44);
 		// From above a marsh pool is dark, reedy water that melts into its wet meadow.
-		ALBEDO=mix(ALBEDO,mix(vec3(.052,.170,.190),vec3(.150,.250,.120),smoothstep(.10,.80,edge)),open_light*.92);
+		ALBEDO=mix(ALBEDO,mix(vec3(.085,.235,.225),vec3(.170,.290,.130),smoothstep(.10,.80,edge)),open_light*.92);
 		NORMAL=normalize(mix(NORMAL,(VIEW_MATRIX*vec4(0.,1.,0.,0.)).xyz,open_light));
 		ALPHA=.90*(1.-smoothstep(mix(.84,.35,open_light),mix(1.03,.98,open_light),margin));
 		ROUGHNESS=.42+.17*shoal;

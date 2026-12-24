@@ -450,7 +450,7 @@ func build_chunk(key: String,serial: int) -> void:
 				if pond_material==null:pond_material=Art.finish("pool").duplicate();pond_material.set_shader_parameter("open_light",1.0)
 				node.material_override=pond_material
 			# The nearest view of this map is about 21.
-			if family in ["reeds","meadow"]:node.set_meta("last_zoom",27.0)
+			if family in ["reeds","meadow","pool"]:node.set_meta("last_zoom",27.0)
 			elif family=="shrub":node.set_meta("last_zoom",42.0)
 			elif family in ["rock","talus"]:node.set_meta("last_zoom",46.0)
 			elif grows:node.set_meta("last_zoom",92.0) # beyond this the painted woodland floor shows a wood
