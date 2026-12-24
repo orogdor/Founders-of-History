@@ -398,7 +398,9 @@ async function main() {
     // The original TreeGen library is excluded from all shipping presets.
     // The heritage coverings, ground layers and twigs are modelled at their final
     // resolution. Their height, stone centres and import settings must stay exact.
-    const files = all.filter(name => !name.startsWith("assets/sapling-trees/") && !name.startsWith("assets/heritage/"));
+    // The world-map swatches are one tall strip of eight layers: twice as tall would
+    // no longer fit into a WebP file.
+    const files = all.filter(name => !name.startsWith("assets/sapling-trees/") && !name.startsWith("assets/heritage/") && !name.startsWith("assets/world/ground/"));
     for (const f of files) if (/\.(png|jpe?g|webp)$/i.test(f)) loose.add(f);
     stats.loose = loose.size;
     for (const name of files.filter(name => name.endsWith(".glb"))) await indexModel(name);
