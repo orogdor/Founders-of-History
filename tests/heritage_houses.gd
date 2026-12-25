@@ -12,6 +12,7 @@ const Roofs=preload("res://scripts/heritage_roofs.gd")
 const Marks=preload("res://scripts/heritage_marks.gd")
 const Materials=preload("res://scripts/heritage_materials.gd")
 const Fittings=preload("res://scripts/heritage_fittings.gd")
+const Sites=preload("res://scripts/house_site_plans.gd")
 var checks:=0
 var failures:=0
 var view:View
@@ -30,6 +31,9 @@ func _initialize()->void:
 	houses_differ()
 	designer_choices()
 	saved_plans()
+	houses_do_not_tower()
+	shallow_fronts_share_a_roof()
+	new_homes_are_drawn_out()
 	view.free()
 	Model.clear_cache()
 	print("HERITAGE_HOUSES checks=",checks," failures=",failures)
@@ -111,6 +115,7 @@ func every_building()->void:
 					check(n.visibility_range_end>0.,"%s draws %s at any distance"%[name,n.name])
 				finest=maxi(finest,parts)
 				check(parts>0,name+" has no fittings near the camera")
+				if era>0:stands_well(model,kind,name)
 				check(faces<64000,"%s needs %d faces"%[name,faces])
 				var lone:=view.create_designed_building(kind,era,plan,1,variant,false,true)
 				check(signature(model)==signature(lone),name+" is measured from another shell than the one shown")
@@ -219,3 +224,76 @@ func saved_plans()->void:
 	check(shell_nodes(classic).is_empty(),"--classic-houses must keep the former shells")
 	classic.free()
 	Types.active=true
+
+## Sides, wall top and ridge of the main body in metres, with a drawn upper floor on top.
+func stature(model:Node)->Dictionary:
+	var raised:=([model]+model.find_children("*","",true,false)).filter(func(n):return n.has_meta("stature"))
+	if raised.is_empty():return {}
+	var body:Dictionary=raised[0].get_meta("stature").duplicate()
+	for second:Node in raised.slice(1):
+		if second.name!="SecondStorey":continue
+		for part:String in ["plate","ridge"]:body[part]=second.position.y+float(second.get_meta("stature")[part])
+	body.narrow=minf(body.sides.x,body.sides.y);body.wide=maxf(body.sides.x,body.sides.y)
+	return body
+
+func stands_well(model:Node,kind:String,name:String)->void:
+	var body:=stature(model)
+	if kind=="house":check(not body.is_empty(),name+" does not say how it stands")
+	if body.is_empty():return
+	var carries:=maxf(3.45,(body.narrow+(body.wide-body.narrow)*.15)*1.36)
+	check(body.plate<=carries,"%s has walls of %.1f m on %.1f x %.1f m"%[name,body.plate,body.wide,body.narrow])
+	if kind=="house":check(body.ridge<=body.narrow*1.56,"%s is %.1f m high and %.1f m wide"%[name,body.ridge,body.narrow])
+
+func houses_do_not_tower()->void:
+	for age in range(1,4):
+		for v in range(-2,3):
+			var model:=view.create_designed_building("house",age,Prop.fresh("house",age,v))
+			stands_well(model,"house","house %d/%d"%[age,v])
+			model.free()
+
+func room(x:float,z:float,wide:float,deep:float,metre:float)->Dictionary:
+	return {"type":"rect","a":{"x":x*metre,"y":z*metre},"b":{"x":(x+wide)*metre,"y":(z+deep)*metre}}
+
+func shallow_fronts_share_a_roof()->void:
+	for age in [1,2]:
+		var id:="house@%d"%age;var metre:=73./float(Prop.Fits.data[id].scale[0])
+		var plan:=Period.get_plan(id).duplicate(true)
+		# A front range 1.2 m deep along the street and a broader room behind it.
+		plan.rooms=[room(4.,5.,6.8,1.2,metre),room(4.,2.7,4.4,2.3,metre)]
+		plan.openings=[{"type":"door","group":"outer","style":"plank","point":{"x":7.*metre,"y":6.2*metre}}]
+		plan.inner=[];plan.items=[];plan.erase("upper");plan.erase("courtRoof")
+		var model:=view.create_designed_building("house",age,plan)
+		var body:=stature(model)
+		check(absf(body.wide-4.4)<.1 and absf(body.narrow-3.5)<.1,"House %d keeps a front %.1f m deep under a roof of its own"%[age,body.narrow])
+		check(shell_nodes(model).any(func(n):return n.get_meta("heritage")=="roof"),"No roof over a house with a shallow front")
+		model.free()
+
+func new_homes_are_drawn_out()->void:
+	for age in range(1,4):
+		var id:="house@%d"%age;var metre:=float(Prop.Fits.data[id].scale[0])/73.
+		for shape in 2:
+			var base:=Sites.design(id,shape,0)
+			for tried:Dictionary in [base,Sites.street_house(base.duplicate(true),Vector2(3,shape+4)),Sites.proportioned(base,.74),Sites.with_storey(Sites.proportioned(base,.74))]:
+				if tried.has("courtRoof") or tried.rooms.any(func(r):return r.get("type","")!="rect"):continue
+				var before:=JSON.stringify(tried)
+				var plan:=Sites.roomier(tried)
+				check(JSON.stringify(tried)==before,"Drawing a house out must leave the offered plan alone")
+				var least:=3.9 if plan.get("upper") is Dictionary else 2.6
+				for r:Dictionary in plan.rooms:
+					var size:=Vector2(absf(r.a.x-r.b.x),absf(r.a.y-r.b.y))*metre
+					check(minf(size.x,size.y)>least-.16,"%s/%d has a room of %.1f x %.1f m"%[id,shape,size.x,size.y])
+				# Doors and windows are still in a wall, furniture still in a room.
+				var walls:=[]
+				for r:Dictionary in plan.rooms:walls.append(Rect2(Vector2(minf(r.a.x,r.b.x),minf(r.a.y,r.b.y)),Vector2(absf(r.a.x-r.b.x),absf(r.a.y-r.b.y))))
+				for o:Dictionary in plan.get("openings",[]):
+					if o.get("group","outer")!="outer" or tried.openings.is_empty():continue
+					var at:=Vector2(o.point.x,o.point.y)
+					check(walls.any(func(w):return w.grow(1.5).has_point(at) and not w.grow(-1.5).has_point(at)),"%s/%d lost a %s from its wall"%[id,shape,o.type])
+				check(plan.rooms.size()==tried.rooms.size() and plan.get("items",[]).size()==tried.get("items",[]).size(),"Nothing may be lost when a house is drawn out")
+	# Both floors of a house belong to one type, and to one that has two floors.
+	for i in 12:
+		var tall:=Sites.with_storey(Sites.proportioned(Sites.design("house@2",0,0),.74))
+		tall.yard.append({"x":500.+i*17,"y":420.+i*31});tall.lotOrigin={"x":480.,"y":350.}
+		var type:=Types.default_type(tall,2,0)
+		check(Types.default_type(Model.upper_plan(tall),2,0)==type,"The upper floor is of another type")
+		check(Types.Data.data.types[type].has("storeys") or Types.Data.data.types[type].roof=="flat",type+" was given two full storeys")

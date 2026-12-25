@@ -453,16 +453,11 @@ static func header(title: String, on_close: Callable, size:=20) -> HBoxContainer
 	row.add_child(close_button(on_close))
 	return row
 
-## The bar along the top: enamel over a carved moulding that repeats along the screen.
-class BarBox extends StyleBox:
-	func _draw(item:RID,rect:Rect2)->void:
-		var bar:=Gilt.kit("header");var px:=bar.get_size()
-		var k:=(rect.size.y+7.)/66.;var step:=120.*k;var x:=rect.position.x
-		while x<rect.end.x:
-			var w:=minf(step,rect.end.x-x)
-			RenderingServer.canvas_item_add_texture_rect_region(item,Rect2(x,rect.position.y,w,66.*k),bar.get_rid(),Rect2(0,0,px.x*w/step,px.y))
-			x+=step
-	func _get_draw_rect(rect:Rect2)->Rect2:return rect.grow(8.)
+## The bar along the top: one calm surface with a thin gilt edge below and no ornament.
+static func bar() -> StyleBoxTexture:
+	var box:=plate(Color("20384a"),Color("0c1a25"),Color("c39a54"),3,0,0,.05)
+	box.expand_margin_left=8;box.expand_margin_right=8;box.expand_margin_top=8
+	return box
 
 static func close_button(on_close: Callable) -> TextureButton:
 	var close:=round_button("close","Close (Esc)",on_close,TOUCH_MIN)

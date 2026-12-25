@@ -606,6 +606,9 @@ msgstr "Saadetise jälgimine lõppes"
 msgid "Scout cutter"
 msgstr "Luurepaat"
 
+msgid "Fishing boat"
+msgstr "Kalapaat"
+
 msgid "Ram galley"
 msgstr "Rammgaleer"
 

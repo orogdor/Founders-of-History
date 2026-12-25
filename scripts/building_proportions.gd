@@ -37,6 +37,8 @@ static func fresh(kind: String, age: int, variant:=0) -> Dictionary:
 	if not Table.data.types.has(kind) or OS.get_cmdline_user_args().has("--classic-homes"):return {}
 	age=clampi(maxi(age,int(Rules.data.age.get(kind,0))),0,6)
 	if kind=="house" and age==0:return {}
+	# A castle stays the castle it was; later ages did not raise keeps of their own.
+	if kind=="keep":age=3
 	var key:=[kind,age,variant]
 	if not _plans.has(key):
 		var id:=Period.designer_id("barracks" if kind=="civic_watch_house" else kind,age)

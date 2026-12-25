@@ -147,7 +147,7 @@ func _ready() -> void:
  var background:=ColorRect.new();background.color=Color("0b1622");background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);add_child(background)
  var root_theme:Theme=Ui.shared().duplicate();root_theme.default_font_size=14;theme=root_theme
  var layout:=VBoxContainer.new();layout_ref=layout;layout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);add_child(layout)
- var header:=PanelContainer.new();header.custom_minimum_size.y=60;var header_style:=Ui.BarBox.new();header_style.content_margin_left=10;header_style.content_margin_right=12;header_style.content_margin_top=7;header_style.content_margin_bottom=6;header.add_theme_stylebox_override("panel",header_style);layout.add_child(header)
+ var header:=PanelContainer.new();header.custom_minimum_size.y=60;var header_style:=Ui.bar();header_style.content_margin_left=10;header_style.content_margin_right=12;header_style.content_margin_top=7;header_style.content_margin_bottom=6;header.add_theme_stylebox_override("panel",header_style);layout.add_child(header)
  var top:=HFlowContainer.new();top.add_theme_constant_override("h_separation",8);top.size_flags_vertical=Control.SIZE_SHRINK_CENTER;header.add_child(top)
  var actions:=HFlowContainer.new();more_actions=actions;actions.add_theme_constant_override("h_separation",4);actions.visible=false;layout.add_child(actions)
  var brand_group:=HBoxContainer.new();brand_group.add_theme_constant_override("separation",5);top.add_child(brand_group)

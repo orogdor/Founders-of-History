@@ -410,6 +410,39 @@ func pentice(e:Dictionary)->void:
 			m.beam(front.at(s,-DIG,half+reach-.08),front.at(s,low,half+reach-.08),dir3(front.out),.14,.14,"timber",walls.timber)
 		else:m.beam(front.at(s,low-.62,half),front.at(s,low-.02,half+reach-.12),front.at(1,0)-front.at(0,0),.10,.10,"timber",walls.timber)
 
+## A tiled eave between two storeys, round the open walls. It keeps the rain off the thicker
+## wall below and gives a slim house a broader foot.
+func skirt(e:Dictionary)->void:
+	var ring:Array=e.walls
+	var cover:=str(e.get("cover",spec.cover))
+	var reach:float=e.get("reach",.5)
+	var fall:=tan(deg_to_rad(float(e.get("pitch",30.))))
+	var out_:=reach+minf(Roofs.COVERS[cover].over,.4)
+	const BACK:=.16
+	for w:Walls.Wall in ring:
+		var half:float=Walls.KINDS[w.kind].thick*.5
+		var along:=(w.b-w.a).normalized()
+		var top:float=w.top+.20
+		var turn:=[0.,0.]
+		for end in 2:
+			var p:=w.a if end==0 else w.b
+			for q:Walls.Wall in ring:
+				# Two eaves meet in a hip at a corner and in a valley where the house turns inward.
+				if q!=w and (q.a.distance_to(p)<.02 or q.b.distance_to(p)<.02) and absf(q.out.dot(w.out))<.7:turn[end]=signf(q.out.dot(-along if end==0 else along))
+		var from:float=-w.ends[0]
+		var to:float=w.length()+w.ends[2]
+		var a:=w.at(from+BACK*turn[0],0,half-BACK)
+		var b:=w.at(to-BACK*turn[1],0,half-BACK)
+		var c:=w.at(from-out_*turn[0],0,half+reach)
+		var d:=w.at(to+out_*turn[1],0,half+reach)
+		var low:=top-(reach+BACK)*fall
+		make_roof.call(cover,[Vector2(a.x,a.z),Vector2(b.x,b.z),Vector2(c.x,c.z),Vector2(d.x,d.z),top,low,0.])
+		m.group="marks"
+		var n:=maxi(1,roundi((to-from)/1.7))
+		for i in n+1:
+			var s:=clampf(lerpf(from,to,float(i)/n),from+.14,to-.14)
+			m.beam(w.at(s,low-.42,half),w.at(s,low-.03,half+reach-.04),w.at(1,0)-w.at(0,0),.09,.09,"timber",walls.timber)
+
 func hoist(e:Dictionary)->void:
 	var r:=main_range()
 	if r==null or (front==null and face==null):return

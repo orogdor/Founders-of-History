@@ -514,9 +514,9 @@ func heritage_boundary(design:Dictionary,geometry:Dictionary,age:int,early:bool,
 func add_plan_item(design:Dictionary,item:Dictionary,towers:Array,age:int,height:float,early:bool)->void:
  var type:=str(item.type);var tower: Variant=null
  var at:=local(Plan.point(item.point))
- # Orchard trees with individual branches, fruit and leaves are also
- # suitable for the medieval orchards. Keep their per-tree variation.
- if age==3 and type=="fruitTree" and IronSites.place(self,type,at,design):return
+ # Orchard trees with branches, fruit and leaves, beds of greens and rows of flax grow the
+ # same way in every later age. Keep their per-plant variation.
+ if age>=3 and type in ["fruitTree","vegBed","flaxRow"] and IronSites.place(self,type,at,design):return
  if age>0 and PitFixtures.ROOM.has(type):
   var pit:=PitFixtures.create(type,design,age,texture_variant)
   if pit!=null:
@@ -635,6 +635,8 @@ static func upper_plan(design:Dictionary)->Dictionary:
  if HistoricalRoof.Schedule.enabled(plan) and plan.proportionsV1.age==3:
   # Carry the flue through the floor without duplicating hearth furniture.
   plan.groundHearths=design.get("items",[]).filter(func(i):return i.type in ["fire","norseHearth"])
+ # Both storeys belong to one house: the upper one follows the type of the ground floor.
+ if HeritageTypes.covers(design):plan.shellType=HeritageTypes.default_type(design,HeritageTypes.age_of(design),0)
  plan.plot=null;plan.yard=null;plan.pier=null;plan.openSite=false;plan.upperLevel=true
  plan.fences=upper.get("fences",[]).duplicate(true)
  plan.items=upper.get("items",[]).duplicate(true)

@@ -106,6 +106,23 @@ static func portrait_path(id: String) -> String:
 	var path:="res://assets/house_designer/period_portraits/"+id+".jpg"
 	return path if ResourceLoader.exists(path) else ""
 
+## The card of a kind of building in an age: its own picture, or that of the building whose
+## sheet it is designed on (a tavern on the inn, a watch house on the barracks).
+static func card_path(kind: String,age: int) -> String:
+	for era in range(clampi(age,0,6),0,-1):
+		var own:=portrait_path(kind+"@"+str(era))
+		if not own.is_empty():return own
+	return portrait_path(designer_id(kind,age))
+
+## The card of a building that stands: by the kind and age it was raised in.
+static func card_of(building: Dictionary,age: int) -> String:
+	var plan: Dictionary=building.get("houseDesignV354",{})
+	var raised: Dictionary=plan.get("proportionsV1",{})
+	if raised.is_empty() and plan.has("id") and str(plan.id).get_slice("@",0)==str(building.type):
+		var own:=portrait_path(str(plan.id))
+		if not own.is_empty():return own
+	return card_path(str(raised.get("kind",building.type)),int(raised.get("age",age)))
+
 static func label_for(style: String) -> String:
 	return NAMES.get(style,style)
 

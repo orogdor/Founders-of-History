@@ -339,7 +339,7 @@ static func gables(kit:Kit,outline:PackedVector2Array,planes:Array[Vector3],plan
 			var full_height := level(planes,top_point)-level(planes,p)
 			runs[int(x>0.)] = absf(x)*minf(1.,rise/maxf(.001,full_height))
 		if minf(runs.x,runs.y)<.32:continue
-		frame_end(f,runs,rise,section,age)
+		frame_end(f,runs,rise,section,age,plan.get("build","wall")=="open")
 
 # Brick street houses of the early modern Low Countries. The rise, span
 # and number of ledges scale with the roof. The coping projects beyond
@@ -378,11 +378,12 @@ static func stepped_end(f:Kit.Face,runs:Vector2,rise:float) -> void:
 		f.piece("Stud",sign_*half*.54,rise*.252,.081,.122,.122,.109,Kit.HARDWARE)
 
 
-static func frame_end(f:Kit.Face,runs:Vector2,rise:float,section:Profiles.Section,age:int) -> void:
+static func frame_end(f:Kit.Face,runs:Vector2,rise:float,section:Profiles.Section,age:int,on_posts:=false) -> void:
 	var joint := section.joint
 	var length := runs.x+runs.y
 	var center := (runs.y-runs.x)*.5
-	if age==4 and joint=="quoin" and rise>.74 and minf(runs.x,runs.y)>.82:
+	# Brick steps need a wall below them, not the posts of an open hall.
+	if age==4 and joint=="quoin" and not on_posts and rise>.74 and minf(runs.x,runs.y)>.82:
 		stepped_end(f,runs,rise)
 		return
 	if joint in ["truss","jetty","trestle","stave","lash","hurdle","notch","batten","canopy","lap"]:

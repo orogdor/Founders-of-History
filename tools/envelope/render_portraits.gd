@@ -1,9 +1,14 @@
 extends "res://tools/envelope/render_cards.gd"
-## The building cards: every building as it stands in play in each age, at the edge of a wood.
+## The building cards: every building as the game raises it in each age, at the edge of a wood.
 ## Draws raw cards; tools/envelope/grade_portraits.py makes the finished ones out of them.
 ## godot --rendering-method gl_compatibility -s tools/envelope/render_portraits.gd -- <raw folder> [first age] [last age] [kinds or ids,by,comma]
 const View=preload("res://scripts/detail_view.gd")
 const Trees=preload("res://scripts/painted_tree_models.gd")
+const Proportions=preload("res://scripts/building_proportions.gd")
+## Homes come in five sizes; the card shows the one that says "house" best in its age.
+const HOME:={1:0,2:1,3:1,4:0,5:0,6:0}
+## These share the designer's sheet of another building, yet are raised to a plan of their own.
+const GUESTS:=["civic_watch_house","taberna","trading_post"]
 const SIZE:=Vector2i(420,312)
 const FLAT:=["field","story_circle","theater","road","bridge","vegetable_garden","flax_farm","dye_garden","orchard","spice_garden","airfield","palisade","stonewall","reinforced_wall","dock"]
 const WOODS:=["spruce","birch","oak","lime","spruce","pine","maple","birch"]
@@ -20,10 +25,16 @@ func render()->void:
 	stage_meadow()
 	var view:=View.new();var failed:=0;var count:=0
 	for age in range(first,last+1):
-		for key:String in Period.Defaults.data:
+		var keys:Array=Period.Defaults.data.keys()
+		for kind:String in GUESTS:
+			if age>=maxi(1,int(View.BUILD_RULES.data.age.get(kind,0))) and not keys.has("%s@%d"%[kind,age]) and not Proportions.fresh(kind,age).is_empty():keys.append("%s@%d"%[kind,age])
+		for key:String in keys:
 			var kind:=key.get_slice("@",0)
-			if Period.age_of(key)!=age or not only.is_empty() and kind not in only and key not in only:continue
-			var node:=view.create_designed_building(kind,age)
+			var guest:bool=not Period.Defaults.data.has(key)
+			if (int(key.get_slice("@",1)) if guest else Period.age_of(key))!=age or not only.is_empty() and kind not in only and key not in only:continue
+			# The site plan of a new building, not the starting sheet of the designer.
+			var plan:Dictionary=Proportions.fresh(kind,age,int(HOME.get(age,0)) if kind=="house" else 0) if guest or key==Period.designer_id(kind,age) else {}
+			var node:=view.create_designed_building(kind,age,plan)
 			if node==null:
 				push_error("Missing design for "+key);failed+=1;continue
 			stage.add_child(node)

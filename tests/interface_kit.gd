@@ -5,6 +5,7 @@ const Ui=preload("res://scripts/ui_theme.gd")
 const Gilt=preload("res://scripts/gilt_box.gd")
 const ChoiceRow=preload("res://scripts/choice_row.gd")
 const PageTabs=preload("res://scripts/page_tabs.gd")
+const ChosenCorner=preload("res://scripts/chosen_corner.gd")
 const Portraits=preload("res://scripts/research_portraits.gd")
 const Setup=preload("res://scripts/match_setup.gd")
 var checks:=0
@@ -99,6 +100,32 @@ func cards()->void:
 		if period.portrait_path(id).is_empty():missing.append(id)
 	check(missing.is_empty(),"no card for %s: run tools/envelope/render_portraits.gd"%", ".join(missing))
 
+## The corner of the chosen thing: every order has a name that can be read, on a tag of its
+## own that stays clear of the page beside it.
+func corner()->void:
+	var orders:=[["Town overview","Build","Recruit","Labour"],["Move","Choose town site","Resources","Stop"],["Sail or land","Load the settler","Load the army","Stop"],
+		["Sail","Guard the coast","Return home","Stop"],["Move","Stop exploring","Stop","Focus"],["Switch map","Discoveries","Events","Diplomacy"],["Building info","Building","Workers","Focus"]]
+	var node:=ChosenCorner.new();root.add_child(node)
+	var hud:Control=preload("res://scripts/web_hud.gd").new();var face:=Ui.bold()
+	for screen:Vector2 in [Vector2(1280,720),Vector2(1366,768),Vector2(1920,1080),Vector2(2560,1440),Vector2(2560,1080)]:
+		hud.ui_scale=clampf(screen.y/1080.,.5,1.4)
+		var fit:float=hud.selection_fit(screen);node.relayout(screen,fit,false)
+		check(Rect2(Vector2.ZERO,screen).grow(1.).encloses(Rect2(node.position,node.size)),"the corner stands outside the screen %s"%screen)
+		for words:Array in orders:
+			for i in 4:node.orders[i].text=words[i]
+			node.place_orders()
+			for i in 4:
+				var letters:int=node.orders[i].get_theme_font_size("font_size");var tag:Control=node.tags[i]
+				check(letters>=11,"%s is written in %d units at %s"%[words[i],letters,screen])
+				check(face.get_string_size(words[i],HORIZONTAL_ALIGNMENT_LEFT,-1,letters).x<=(node.EDGES[i]*fit-tag.position.x)-14.*fit,"%s runs off its tag at %s"%[words[i],screen])
+				check(node.position.x+tag.position.x>=hud.selection_edge(screen)-1.,"the tag of %s lies under the page at %s"%[words[i],screen])
+				if i>0:check(node.tags[i-1].position.y+node.tags[i-1].size.y<=tag.position.y+1.,"tags over each other at %s"%screen)
+		node.show_figures(["128 residents · 131 homes","Food 1240 · 12 idle","3 under construction"])
+		for i in 3:
+			var line:Label=node.figures[i];var letters:int=line.get_theme_font_size("font_size")
+			check(letters>=10,"line %d is written in %d units at %s"%[i,letters,screen])
+	hud.free();node.queue_free()
+
 func menu()->void:
 	root.size=Vector2i(1920,1080)
 	var scene:Node=load("res://main.tscn").instantiate();root.add_child(scene);current_scene=scene
@@ -134,6 +161,6 @@ func menu()->void:
 	scene.queue_free();await frames(3)
 
 func run()->void:
-	pictures();surfaces();await controls();portraits();goods();cards();await menu()
+	pictures();surfaces();await controls();portraits();goods();cards();corner();await menu()
 	print("INTERFACE_KIT %d checks · %d failures"%[checks,failures])
 	quit(1 if failures else 0)

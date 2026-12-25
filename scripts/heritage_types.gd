@@ -56,9 +56,15 @@ static func tone(plan:Dictionary)->int:
 	return sum
 
 static func default_type(plan:Dictionary,age:int,variant:int)->String:
+	if plan.has("shellType"):return str(plan.shellType)
 	var entry:Dictionary=Data.data.buildings[age].get(kind_of(plan),{})
 	var name:Variant=entry.get("type",Data.data.fallback[age])
-	if name is Array:name=name[posmod(tone(plan),name.size())]
+	if name is Array:
+		# Two full storeys belong to a town house; huts, cabins and cottages have one.
+		if plan.get("upper") is Dictionary and kind_of(plan)=="house":
+			var tall:Array=name.filter(func(n):return Data.data.types[n].has("storeys") or Data.data.types[n].roof=="flat")
+			if not tall.is_empty():name=tall
+		name=name[posmod(tone(plan),name.size())]
 	var region:Dictionary=plan.get("regionalArchitectureV1",{})
 	return str(Data.data.climates.get(str(region.get("climate","")),{}).get(name,name))
 

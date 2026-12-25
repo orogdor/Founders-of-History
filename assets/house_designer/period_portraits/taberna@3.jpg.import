@@ -2,22 +2,22 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ch30ah4p1nidc"
-path="res://.godot/imported/header.webp-c26bba39f1e63cf978bbcbe64e385589.ctex"
+uid="uid://bohg67gsp5802"
+path="res://.godot/imported/taberna@3.jpg-539a38e3d2a9b5d176f5ccc2e7157d74.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/kit/header.webp"
-dest_files=["res://.godot/imported/header.webp-c26bba39f1e63cf978bbcbe64e385589.ctex"]
+source_file="res://assets/house_designer/period_portraits/taberna@3.jpg"
+dest_files=["res://.godot/imported/taberna@3.jpg-539a38e3d2a9b5d176f5ccc2e7157d74.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.7
+compress/lossy_quality=0.82
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
@@ -37,4 +37,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=0
+detect_3d/compress_to=1

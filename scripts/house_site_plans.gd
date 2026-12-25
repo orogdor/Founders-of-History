@@ -564,6 +564,55 @@ static func proportioned(source:Dictionary,k:float,depth_scale:=0.)->Dictionary:
 		plan.openings.append({"type":"door","group":"inner","style":style,"point":Geometry.dict_point(Vector2(lo.x+(hi.x-lo.x)*.32,seam))})
 	return plan
 
+# A range narrower than a bed is long is no room, and an upper storey asks for a broader
+# house below it. The plan is drawn out through the middle of such a range: everything behind
+# the cut moves back with its doors, windows and furniture. The lot check that follows decides
+# whether the plot has the room; if not, the plan as it was is still tried.
+const LEAST_ROOM:=2.6
+const LEAST_UNDER_STOREY:=3.9
+static func roomier(source:Dictionary,least:=LEAST_ROOM,across:=true)->Dictionary:
+	Aside.breathe()
+	if source.has("proportionsV1") or source.has("courtRoof") or source.get("rooms",[]).is_empty():return source
+	if source.rooms.any(func(room):return room.get("type","")!="rect"):return source
+	var metre:=float(Fits.data[source.id].scale[0])/Geometry.PX_PER_M
+	if source.get("upper") is Dictionary:least=maxf(least,LEAST_UNDER_STOREY)
+	var plan:=source
+	for i in source.rooms.size():
+		for axis in 2:
+			var a:=Geometry.point(plan.rooms[i].a);var b:=Geometry.point(plan.rooms[i].b)
+			var size:=(b-a).abs()*metre
+			if axis==0 and not across:continue
+			# A long range is deeper as well; it would read as a wall with windows otherwise.
+			var wanted:=maxf(least,minf(3.6,size[1-axis]*.42)) if size[axis]<size[1-axis]+.01 else least
+			var more:=(wanted-size[axis])/metre
+			if more*metre<.15:continue
+			if is_same(plan,source):plan=source.duplicate(true)
+			var cut:=(a[axis]+b[axis])*.5
+			draw_out(plan,axis,cut,more)
+	return plan
+
+# Sideways the part to the right of the cut moves, lengthways the part away from the street.
+static func draw_out(plan:Dictionary,axis:int,cut:float,more:float)->void:
+	var key:="x" if axis==0 else "y"
+	var move:=func(p:Dictionary)->void:
+		if axis==0 and float(p.x)>cut:p.x=float(p.x)+more
+		elif axis==1 and float(p.y)<cut:p.y=float(p.y)-more
+	var levels:=[plan]
+	if plan.get("upper") is Dictionary:levels.append(plan.upper)
+	for level:Dictionary in levels:
+		for group:String in ["rooms","inner","wallFinishes","wallRuns"]:
+			for part:Dictionary in level.get(group,[]):
+				for end:String in ["a","b"]:
+					if part.get(end) is Dictionary and part[end].has(key):move.call(part[end])
+		for group:String in ["openings","items"]:
+			for part:Dictionary in level.get(group,[]):
+				if part.get("point") is Dictionary:move.call(part.point)
+		if level.get("stairs") is Dictionary:
+			for end:String in ["start","end"]:
+				if level.stairs.get(end) is Dictionary:move.call(level.stairs[end])
+	if plan.get("yard") is Array:
+		for p:Dictionary in plan.yard:move.call(p)
+
 # A continuous row needs a route through each house to its rear yard.
 # Keep the original period rooms and move furnishings away from the passage.
 static func row_passage(plan:Dictionary)->Dictionary:
@@ -784,8 +833,11 @@ static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNa
 					var connected:=proportioned(row_plan,ratio,depth_factor)
 					connected.denseRow=true
 					connected.denseRowAreaRatio=ratio*depth_factor
-					var accessible:=row_passage(connected)
-					if not accessible.is_empty():plans.push_front(accessible)
+					# The deeper house comes first; it costs what the plot was priced for.
+					for row_house:Dictionary in [connected,roomier(connected,LEAST_ROOM,false)]:
+						if is_same(row_house,connected) and plans[0].get("denseRow",false):continue
+						var accessible:=row_passage(row_house)
+						if not accessible.is_empty():plans.push_front(accessible)
 			for i in plans.size():
 				plans[i]=plans[i].duplicate(true)
 				yard_behind(plans[i])
@@ -822,7 +874,13 @@ static func fit_automatic(id:String, position:Vector2, angles:Array, nav:LocalNa
 				plans.push_front(draft)
 		var model:Dictionary=Fits.data[id]
 		var factor:=float(model.scale[0])/Geometry.PX_PER_M
+		var offered:Array[Dictionary]=[]
 		for candidate:Dictionary in plans:
+			if not candidate.get("denseRow",false):
+				var better:=roomier(candidate,3. if rental_stair else LEAST_ROOM)
+				if not is_same(better,candidate):offered.append(better)
+			offered.append(candidate)
+		for candidate:Dictionary in offered:
 			var origin:=Collision.origin(candidate)
 			var front:=(FreeLot.align_front(candidate)-origin)*factor+Vector2(model.offset[0],model.offset[2])
 			for yaw:float in angles:

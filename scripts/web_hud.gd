@@ -75,6 +75,8 @@ var ui_bold: Font
 
 const OpeningGuide = preload("res://scripts/opening_guide.gd")
 var opening_guide: PanelContainer
+const ChosenCorner=preload("res://scripts/chosen_corner.gd")
+var chosen_corner:ChosenCorner
 
 const Gilt:=preload("res://scripts/gilt_box.gd")
 
@@ -252,6 +254,9 @@ func place_cards(glide:=false)->void:
 	var step:=minf(room/6.0,142.0*clampf(viewport.y/1080.0*sqrt(user_ui_scale),.6,1.5)*(1. if compact_hud or narrow else 1.18))
 	var ring:=minf(step*.90,154.0) if not narrow else minf(step*1.02,66.0)
 	var start:=from+(room-step*6.0)*.5;var line:=viewport.y-ring*.62-(4.0 if not narrow else 6.0)
+	# The row stands in the middle of the screen wherever both corners leave it the room.
+	var least:=from+ring*.42;var most:=from+room-step*6.0-ring*.42
+	if least<most:start=clampf((viewport.x-step*6.0)*.5,least,most)
 	var rail:Control=elements.dock_background
 	rail.position=Vector2(start-ring*.42,viewport.y-ring*.56);rail.size=Vector2(step*6.0+ring*.84,ring*.58)
 	rail.visible=cards_shown and not tabs
@@ -348,11 +353,12 @@ func research_portrait(button:TextureButton,id:String)->void:
 
 func build_hud() -> void:
 	var header:=Panel.new();header.mouse_filter=Control.MOUSE_FILTER_STOP
-	header.add_theme_stylebox_override("panel",top_bar());add_child(header);elements.header=header
-	kit_picture("pendant","pendant")
-	# The lion of the realm, carved and gilt, on its old blue field.
-	var shield:=preload("res://scripts/realm_shield.gd").of(0,Vector2.ZERO)
-	shield.tint=Color("1c4a8e")
+	header.add_theme_stylebox_override("panel",UiTheme.bar());add_child(header);elements.header=header
+	var shield:=TextureRect.new()
+	shield.texture=preload("res://assets/ui/founders_shield.tres")
+	shield.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	shield.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	shield.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	add_child(shield);elements["brand_shield"]=shield
 	var brand:=text_item("brand_name","Founders of History",17)
 	brand.add_theme_font_override("font",UiTheme.title_font())
@@ -458,25 +464,21 @@ func build_hud() -> void:
 	notice_badge.set_anchors_preset(Control.PRESET_TOP_RIGHT);notice_badge.offset_left=-42;notice_badge.offset_top=4;notice_badge.offset_right=-8;notice_badge.offset_bottom=30;notice_badge.hide()
 	notice_hint=Button.new();notice_hint.name="NoticeHint";notice_hint.text=tr("New notice · open the board");notice_hint.add_theme_font_size_override("font_size",13)
 	notice_hint.theme=UiTheme.shared();notice_hint.pressed.connect(func():open_card("journal"));add_child(notice_hint);notice_hint.hide()
-	var card:=kit_picture("selection_frame","choice_corner");card.mouse_filter=Control.MOUSE_FILTER_STOP
+	chosen_corner=ChosenCorner.new();chosen_corner.name="ChosenCorner";add_child(chosen_corner);elements.selection_frame=chosen_corner
+	chosen_corner.spot.tooltip_text="Focus on the selection";chosen_corner.spot.accessibility_name=chosen_corner.spot.tooltip_text
+	chosen_corner.spot.pressed.connect(func():host.focus_selected_entity())
 	image_button("selection_info","ui-art-v303_map_layers","Orders for the selected unit",show_selection_actions)
 	image_button("selection_menu","ui-art-v306_settings","Menu and game settings",toggle_menu)
-	var portrait:=picture("portrait","ui-art-v263_unit_settler")
-	var mask:=Shader.new()
-	mask.code="shader_type canvas_item; void fragment(){ if (distance(UV, vec2(0.5)) > 0.5) discard; COLOR *= texture(TEXTURE, UV); }"
-	var material:=ShaderMaterial.new();material.shader=mask;portrait.material=material
-	kit_picture("portrait_ring","ring")
-	var chosen:=text_item("selection_name","Settler",20)
-	chosen.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT;chosen.add_theme_font_override("font",UiTheme.title_font())
-	chosen.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
-	var facts:=RichTextLabel.new();facts.bbcode_enabled=true;facts.scroll_active=false;facts.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	facts.theme=UiTheme.shared();facts.add_theme_constant_override("line_separation",1);add_child(facts);elements.selection_facts=facts
+	text_item("selection_name","Settler",20).hide()
 	for i in 4:
-		var order:=Button.new();order.theme=UiTheme.shared();order.clip_text=true
-		order.icon_alignment=HORIZONTAL_ALIGNMENT_LEFT;order.alignment=HORIZONTAL_ALIGNMENT_LEFT
-		order.pressed.connect(context_action.bind(i));add_child(order);elements["action_"+str(i)]=order
+		var order:Button=chosen_corner.orders[i]
+		order.pressed.connect(context_action.bind(i));elements["action_"+str(i)]=order
 
-static func top_bar() -> StyleBox:return UiTheme.BarBox.new()
+## The two halves of the switch are as plain as the bar they lie on.
+static func bar_tab(state:String,here:bool) -> StyleBox:
+	if here:return UiTheme.plate(Color("6b5327"),Color("8a6c33"),Color("f6d794"),6,8,3,.10)
+	if state=="hover":return UiTheme.plate(Color("38566a"),Color("223d4f"),Color("e6c07a"),6,8,3,.24)
+	return UiTheme.plate(Color("284253"),Color("182c3a"),Color("a5844a"),6,8,3)
 
 func place(name: String, x: float, y: float, w: float, h: float, fit := 1.0) -> void:
 	var node: Control = elements[name]
@@ -496,7 +498,7 @@ func layout() -> void:
 	ui_scale=minf(viewport.x/1672.0,viewport.y/941.0)*user_ui_scale
 	var right:=viewport.x/ui_scale
 	place("header",0,0,right,54)
-	place("brand_shield",7,1,45,53)
+	place("brand_shield",10,4,42,47)
 	place("brand_name",58,4,right*.105,24)
 	var header_font_scale:=minf(ui_scale,viewport.x/1672.0)
 	place("world_title",right*0.396,2,right*0.211,45)
@@ -505,9 +507,8 @@ func layout() -> void:
 	var badge_x:=right*.834
 	place("weather",badge_x,6,40,42)
 	place("clock",badge_x+44.,7,right*.935-badge_x-46.,40)
-	place("pendant",right*.5-150,48,300,34)
-	place("status_line",right*0.31,71,right*0.38,40)
-	place("status_back",right*.30-9,66,right*.40+18,50)
+	place("status_line",right*0.31,65,right*0.38,40)
+	place("status_back",right*.30-9,60,right*.40+18,50)
 	status_fitted=[]
 	place("wall_shape",216,68,112,36)
 	place("wall_tier",334,68,112,36)
@@ -556,7 +557,7 @@ func fit_status() -> void:
 	# A wrapping label remembers its former height, so one line is kept from wrapping.
 	label.autowrap_mode=TextServer.AUTOWRAP_OFF if one else TextServer.AUTOWRAP_WORD_SMART
 	elements.status_back.size=room+pad*2.
-	elements.status_back.position=Vector2((viewport.x-room.x)*.5-pad.x,70.*ui_scale).round()
+	elements.status_back.position=Vector2((viewport.x-room.x)*.5-pad.x,62.*ui_scale).round()
 	label.position=elements.status_back.position+pad;label.size=room
 
 func layout_narrow_header(viewport: Vector2) -> void:
@@ -613,9 +614,13 @@ const MAP_BUTTONS:={"zoom_in":Vector2(144.3,53.8),"zoom_out":Vector2(204.6,64.6)
 ## Where the seventh ring of the map corner stands on the screen: the catalogue of creatures.
 var spare_ring:=Rect2()
 
+## One size for both lower corners.
+func corner_fit(viewport: Vector2) -> float:
+	return minf(ui_scale,minf(viewport.x/1560.0,viewport.y/850.0))*(.74 if compact_hud or viewport.x<720.0 else 1.)
+
 func layout_bottom(viewport: Vector2) -> void:
 	var narrow:=viewport.x<720.0
-	var fit:=minf(ui_scale,minf(viewport.x/1560.0,viewport.y/850.0))*(.74 if compact_hud or narrow else 1.)
+	var fit:=corner_fit(viewport)
 	var ratio:=fit/ui_scale
 	var foot:=viewport.y/fit
 	if narrow:foot-=76.0/fit
@@ -644,36 +649,15 @@ func layout_bottom(viewport: Vector2) -> void:
 		dock_menu.set_geometry(Vector2(from,bottom-high),Vector2(room,high),Vector2(wide,high))
 	place_cards()
 
-func selection_scale(viewport: Vector2) -> float:return clampf(viewport.y/1080.0*sqrt(user_ui_scale),.62,1.5)
-func selection_edge(viewport: Vector2) -> float:return viewport.x-430.0*selection_scale(viewport)
+## The words in the disc need a certain size even on a small screen.
+func selection_fit(viewport: Vector2) -> float:return maxf(corner_fit(viewport),.66)
+func selection_edge(viewport: Vector2) -> float:return viewport.x-(ChosenCorner.FRAME.x+ChosenCorner.REACH+3.0)*selection_fit(viewport)
+## Windows along the right side end above it.
+func selection_top(viewport: Vector2) -> float:return viewport.y-(ChosenCorner.FRAME.y*selection_fit(viewport)+8.0 if viewport.x>=720.0 else 134.0)
 
-## Who is chosen, how it is doing and what it can be told to do: the right-hand counterpart
-## of the map corner.
+## Who is chosen, how it is doing and what it can be told to do: the twin of the map corner.
 func place_selection(viewport: Vector2) -> void:
-	var fit:=selection_scale(viewport);var narrow:=viewport.x<720.0
-	var frame:TextureRect=elements.selection_frame
-	var put:=func(name:String,x:float,y:float,w:float,h:float):
-		elements[name].position=frame.position+Vector2(x,y)*fit;elements[name].size=Vector2(w,h)*fit
-	if narrow:
-		frame.size=Vector2(viewport.x-12.0,112*fit);frame.position=Vector2(6,viewport.y-frame.size.y-86.0)
-		var wide:=frame.size.x/fit
-		put.call("portrait",12,12,56,56);put.call("portrait_ring",5,5,70,70)
-		put.call("selection_name",88,10,wide-100,30)
-		for i in 4:put.call("action_"+str(i),12+i*((wide-24)/4.0),72,(wide-24)/4.0-4,32)
-	else:
-		frame.size=Vector2(424,256)*fit;frame.position=Vector2(viewport.x-424*fit,viewport.y-250*fit)
-		put.call("portrait",21,23,122,122);put.call("portrait_ring",7,9,150,150)
-		elements.portrait_ring.hide()
-		put.call("selection_name",162,48,238,30)
-		put.call("selection_facts",162,80,240,84)
-		for i in 4:put.call("action_"+str(i),22+(i%2)*190,162+(i/2)*35,184,32)
-	labels.selection_name.add_theme_font_size_override("font_size",maxi(12,roundi(21*fit)))
-	for key in ["normal_font_size","bold_font_size"]:elements.selection_facts.add_theme_font_size_override(key,maxi(11,roundi(15.5*fit)))
-	elements.selection_facts.visible=not narrow
-	for i in 4:
-		var order:Button=elements["action_"+str(i)]
-		order.add_theme_font_size_override("font_size",maxi(10,roundi(14*fit)))
-		order.add_theme_constant_override("icon_max_width",roundi(22*fit))
+	chosen_corner.relayout(viewport,selection_fit(viewport),viewport.x<720.0)
 	for key in ["selection_info","selection_menu"]:elements[key].hide()
 
 ## The two map views are one switch: the lit half is where you are.
@@ -686,8 +670,8 @@ func mark_view() -> void:
 		var tab:Button=elements[key];var here:bool=(key=="town_toggle")==host.detail_mode
 		tab.text=tr("World") if key=="world_toggle" else tr("Town")
 		tab.tooltip_text=tr("World map") if key=="world_toggle" else tr("Detail map");tab.accessibility_name=tab.tooltip_text
-		for style:String in ["normal","hover","pressed"]:tab.add_theme_stylebox_override(style,UiTheme.button_plate("pressed" if here else style,10,3))
-		for tint:String in ["font_color","font_hover_color","font_focus_color"]:tab.add_theme_color_override(tint,Color("2a1805") if here else Color("dccfae"))
+		for style:String in ["normal","hover","pressed"]:tab.add_theme_stylebox_override(style,bar_tab(style,here))
+		for tint:String in ["font_color","font_hover_color","font_focus_color","font_pressed_color","font_hover_pressed_color"]:tab.add_theme_color_override(tint,Color("fff0c4") if here else Color("bfb59b"))
 
 func city_picture(_city: Dictionary) -> String:return city_portrait_path()
 
@@ -753,7 +737,7 @@ func refresh_selection_facts(delta: float) -> void:
 		"merchant":lines=[tr("A merchant on the road.")]
 		_:
 			if not host.settler.is_empty():lines=settler_facts(host.settler)
-	elements.selection_facts.text="\n".join(lines)
+	chosen_corner.show_figures(lines)
 
 func toggle_resource_layer() -> void:
 	var automatic: bool=host.selected_entity=="settler" and (not host.city_created or host.settler_mode)
@@ -1174,38 +1158,83 @@ func context_action(index: int) -> void:
 				2:toggle_resource_layer()
 				3:host.stop_selected_settler()
 
+## Picture of the chosen thing, the point of it to look at and how much of its width is shown.
+func chosen_picture()->Array:
+	const HALF:=Vector2(.5,.5)
+	match str(host.selected_entity):
+		_ when host.detail_inspection and host.detail_district.is_empty() and host.selected_entity!="detail_unit":return [UI+"ui-art-v263_cmd_map.webp",HALF,1.9]
+		"city":
+			var age:=clampi(int(host.game.ages[0]) if host.game.has("ages") else 0,0,3)
+			return [[UI+"tech/settlement.webp",Vector2(.5,.43),.96],[UI+"tech/fortifications.webp",Vector2(.5,.33),.96],[UI+"tech/iron_markets.webp",Vector2(.5,.36),.94],[UI+"buildings/market.webp",Vector2(.5,.36),.96]][age]
+		"building":
+			var chosen:Variant=building_inspector.selected()
+			if chosen!=null:
+				var styles:=preload("res://scripts/house_period_styles.gd")
+				var card:=styles.card_of(chosen,styles.campaign_age(host.game,0))
+				if not card.is_empty():return [card,Vector2(.5,.53),.92]
+				if ResourceLoader.exists(UI+"ui-art-v263_bld_"+str(chosen.type)+".webp"):return [UI+"ui-art-v263_bld_"+str(chosen.type)+".webp",HALF,1.7]
+		"army":return [person_picture(leader_of(host.selected_army())),Vector2(.5,.36),1.12]
+		"detail_unit":
+			if host.detail_unit_source>=0 and host.detail_unit_source<host.game.units.size():return [person_picture(str(host.game.units[host.detail_unit_source].kind)),Vector2(.5,.36),1.12]
+		"ship":
+			var vessel:Variant=host.selected_ship()
+			if vessel!=null and ResourceLoader.exists(UI+"fleet/"+str(vessel.kind)+".webp"):return [UI+"fleet/"+str(vessel.kind)+".webp",HALF,.95]
+		"merchant":return [UI+"tech/trade_roads.webp",Vector2(.5,.40),.96]
+	return [UI+"ui-art-v263_unit_settler.webp",Vector2(.5,.34),1.12]
+
+func person_picture(kind:String)->String:
+	var path:=UI+"ui-art-v263_unit_"+kind+".webp"
+	return path if ResourceLoader.exists(path) else UI+"ui-art-v263_unit_scout.webp"
+
+## The most numerous kind of an army stands for it.
+func leader_of(army:Variant)->String:
+	if army==null:return "scout"
+	var count:={}
+	for unit:Dictionary in preload("res://scripts/army_management.gd").units(host.game,army):
+		if float(unit.get("hp",0))>0:count[str(unit.kind)]=int(count.get(str(unit.kind),0))+1
+	var best:="scout"
+	for kind:String in count:
+		if not count.has(best) or int(count[kind])>int(count[best]):best=kind
+	return best
+
+var orders_shown:=""
 func update_context_actions() -> void:
 	var specs: Array=[]
 	var selection: String="inspection" if host.detail_inspection and host.detail_district.is_empty() and host.selected_entity!="detail_unit" else host.selected_entity
 	match selection:
 		"inspection":specs=[["ui-art-v263_cmd_map","Switch map",true],["ui-art-v263_cmd_research","Discoveries",true],["ui-art-v263_cmd_city","Events",true],["ui-art-v263_cmd_city","Diplomacy",true]]
-		"detail_unit":specs=[["ui-art-v303_action_move","Move",true],["ui-art-v263_cmd_army","Armies",true],["ui-art-v303_action_stop","Stop",true],["ui-art-v303_action_focus","Focus",true]]
-		"building":specs=[["ui-art-v263_cmd_city","Building info",true],["ui-art-v263_cmd_build","Building",true],["ui-art-v263_unit_worker","Workers",true],["ui-art-v303_action_focus","Focus",true]]
+		"detail_unit":specs=[["kit/order_move","Move",true],["ui-art-v263_cmd_army","Armies",true],["kit/order_stop","Stop",true],["kit/order_focus","Focus",true]]
+		"building":specs=[["ui-art-v263_cmd_city","Building info",true],["ui-art-v263_cmd_build","Building",true],["ui-art-v263_unit_worker","Workers",true],["kit/order_focus","Focus",true]]
 		"city":specs=[["ui-art-v263_cmd_city","Town overview",true],["ui-art-v263_cmd_build","Build",true],["ui-art-v263_cmd_army","Recruit",true],["ui-art-v263_unit_worker","Labour",true]]
 		"ship":
 			var vessel:Variant=host.selected_ship()
 			if vessel==null:return
 			var empty:bool=vessel.get("cargo")==null and vessel.path.is_empty()
-			specs=[["ui-art-v303_action_move",tr("Sail or land"),true],["ui-art-v263_unit_settler",tr("Load the settler"),empty],["ui-art-v263_cmd_army",tr("Load the army"),empty],["ui-art-v303_action_stop",tr("Stop"),true]]
+			specs=[["kit/order_move",tr("Sail or land"),true],["ui-art-v263_unit_settler",tr("Load the settler"),empty],["ui-art-v263_cmd_army",tr("Load the army"),empty],["kit/order_stop",tr("Stop"),true]]
 			if vessel.kind!="transport":
 				specs[0][1]=tr("Sail")
-				specs[1]=["ui-art-v263_cmd_explore",tr("Stop automatic sailing") if vessel.get("autoSurvey",false) else tr("Automatic fishing") if vessel.kind=="fishing_boat" else tr("Guard coast and transports") if vessel.kind in ["warship","ram_galley"] else tr("Explore the coast"),true]
-				specs[2]=["ui-art-v263_cmd_city",tr("Return to home berth"),vessel.has("homeBerth")]
-		"merchant":specs=[["ui-art-v263_res_gold","Trade",true],["ui-art-v263_cmd_map","Map",true],["ui-art-v263_cmd_city","Events",true],["ui-art-v303_action_focus","Focus",true]]
+				var fishes:bool=vessel.kind=="fishing_boat";var guards:bool=vessel.kind in ["warship","ram_galley"]
+				if vessel.get("autoSurvey",false):specs[1]=["ui-art-v263_cmd_explore",tr("Stop automatic sailing"),true,"Stop fishing" if fishes else "Stop guarding" if guards else "Stop exploring"]
+				else:specs[1]=["ui-art-v263_cmd_explore",tr("Automatic fishing") if fishes else tr("Guard coast and transports") if guards else tr("Explore the coast"),true,"Go fishing" if fishes else "Guard the coast" if guards else "Explore the coast"]
+				specs[2]=["ui-art-v263_cmd_city",tr("Return to home berth"),vessel.has("homeBerth"),"Return home"]
+		"merchant":specs=[["ui-art-v263_res_gold","Trade",true],["ui-art-v263_cmd_map","Map",true],["ui-art-v263_cmd_city","Events",true],["kit/order_focus","Focus",true]]
 		"army":
 			var scout: bool=host.selected_army()!=null and WorldDiscoveries.army_has_scout(host.game,host.selected_army())
-			specs=[["ui-art-v303_action_move","Move",true],["ui-art-v263_cmd_explore" if scout else "ui-art-v263_cmd_army","Stop automatic exploration" if scout and host.selected_army().get("autoExplore",false) else "Automatic exploration" if scout else "Armies",true],["ui-art-v303_action_stop","Stop",true],["ui-art-v303_action_focus","Focus",true]]
-		_:specs=[["ui-art-v303_action_move","Move",true],["ui-art-v263_cmd_build","Choose town site",true],["ui-art-v263_res_wood","Resources",true],["ui-art-v303_action_stop","Stop",true]]
+			specs=[["kit/order_move","Move",true],["ui-art-v263_cmd_explore" if scout else "ui-art-v263_cmd_army","Stop automatic exploration" if scout and host.selected_army().get("autoExplore",false) else "Automatic exploration" if scout else "Armies",true,"Stop exploring" if scout and host.selected_army().get("autoExplore",false) else "Explore" if scout else "Armies"],["kit/order_stop","Stop",true],["kit/order_focus","Focus",true]]
+		_:specs=[["kit/order_move","Move",true],["ui-art-v263_cmd_build","Choose town site",true],["ui-art-v263_res_wood","Resources",true],["kit/order_stop","Stop",true]]
 	for i in 4:
 		var button: Button=elements["action_"+str(i)]
 		var path: String=UI+str(specs[i][0])+".webp"
 		if button.icon==null or button.icon.resource_path!=path:button.icon=load(path);button.expand_icon=true
 		button.auto_translate_mode=Node.AUTO_TRANSLATE_MODE_DISABLED
-		button.text=tr("Build","menu") if specs[i][1]=="Build" else tr(str(specs[i][1]))
+		# The tag beside the ring has room for a few words; the whole order stands in the hint.
+		var brief:=str(specs[i][3]) if specs[i].size()>3 else str(specs[i][1])
+		button.text=tr("Build","menu") if brief=="Build" else tr(brief)
 		button.tooltip_text=str(specs[i][1])+(" · not available yet" if not specs[i][2] else "")
 		button.accessibility_name=button.tooltip_text
 		button.disabled=not specs[i][2]
-		button.modulate=Color.WHITE if specs[i][2] else Color(0.58,0.58,0.58,1)
+	var now:="|".join([0,1,2,3].map(func(i):return elements["action_%d"%i].text+str(elements["action_%d"%i].disabled)))
+	if now!=orders_shown:orders_shown=now;chosen_corner.place_orders()
 
 func show_map_actions() -> void:
 	open_action_popup(map_actions,elements.layers)
@@ -1416,20 +1445,13 @@ func _process(delta: float) -> void:
 	var ship_selected: bool=host.selected_entity=="ship"
 	var army: Variant=host.selected_army() if army_selected else null
 	labels.selection_name.text=str(Economy.DATA.data.troops.get(host.game.units[host.detail_unit_source].kind,{}).get("name",host.game.units[host.detail_unit_source].kind)) if local_selected else "Map tile" if host.detail_inspection and host.detail_district.is_empty() else str(Economy.DATA.data.buildings.get(building.type,{}).get("name",building.type)) if building_selected else str(host.game.cities[host.active_city_index].name) if city_selected else "Army %d" % (int(army.get("id",0))+1) if army_selected else "Merchant" if merchant_selected else str(NavalRules.SHIPS.data[host.selected_ship().kind].name) if ship_selected else "Settler"
-	var portrait: TextureRect=elements.portrait
-	var desired: String="ui-art-v263_unit_scout" if local_selected else "ui-art-v263_cmd_map" if host.detail_inspection and host.detail_district.is_empty() else "ui-art-v263_bld_"+str(building.type) if building_selected else "ui-art-v263_cmd_city" if city_selected else "ui-art-v263_unit_scout" if army_selected else "ui-art-v263_res_gold" if merchant_selected else "ui-art-v263_cmd_map" if ship_selected else "ui-art-v263_unit_settler"
-	if not ResourceLoader.exists(UI+desired+".webp"):desired="ui-art-v263_cmd_city"
-	var portrait_path:=UI+desired+".webp"
-	if desired=="ui-art-v263_cmd_city":portrait_path=city_portrait_path()
-	if portrait.texture.resource_path != portrait_path:portrait.texture=load(portrait_path)
+	chosen_corner.show_name(tr(labels.selection_name.text))
+	var seen:=chosen_picture();chosen_corner.show_picture(seen[0],seen[1],seen[2])
 	update_context_actions()
 	var mythic_selected: bool=is_instance_valid(host.mythic_world.ui) and host.mythic_world.ui.inspector.visible
-	for key: String in ["selection_frame","portrait","selection_name"]:elements[key].visible=not mythic_selected
-	elements.selection_facts.visible=not mythic_selected and get_viewport_rect().size.x>=720.0
+	chosen_corner.visible=not mythic_selected
 	refresh_selection_facts(delta)
 	mark_view()
-	if mythic_selected:
-		for i in 4:elements["action_"+str(i)].hide()
 	var pause_button: TextureButton=elements.pause
 	var pause_art: String="ui-art-v306_play" if host.simulation_paused else "ui-art-v306_pause"
 	if pause_button.texture_normal.resource_path != UI+pause_art+".webp":pause_button.texture_normal=art(pause_art)

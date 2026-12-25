@@ -265,7 +265,9 @@ func layout() -> void:
 	var scale: float=host.game_hud.ui_scale if host!=null and host.game_hud!=null else 1.0
 	var width:=minf(430.0,maxf(180.0,viewport.x-28.0))
 	var top:=76.0*scale;var content_height:=body.get_combined_minimum_size().y+46.0 if body!=null else 380.0
-	var height:=minf(content_height,minf(690.0,maxf(140.0,viewport.y-240.0*scale)))
+	# It ends above the corner of the chosen thing, which stays in reach.
+	var room: float=(host.game_hud.selection_top(viewport) if host!=null and host.game_hud!=null else viewport.y-160.0)-top
+	var height:=minf(content_height,minf(690.0,maxf(140.0,room)))
 	position=Vector2(viewport.x-width-14.0,top);size=Vector2(width,height)
 
 func selected() -> Variant:
@@ -488,10 +490,8 @@ func refresh() -> void:
 	title_label.text=Research.translated(definition.get("name",b.type))
 	if host.FortProfile.small_timber(b):title_label.text=tr("Small timber rampart")
 	if host.FortProfile.small_tower(b):title_label.text=tr("Small wooden watchtower")
-	# The portrait is of the plan that this very building was raised by, if it has one.
-	const Styles:=preload("res://scripts/house_period_styles.gd")
-	var art:=Styles.portrait_path(str(b.get("houseDesignV354",{}).get("id","")))
-	if art.is_empty():art=Styles.portrait_path(host.house_designer_id(str(b.type),city))
+	# The portrait shows its kind in the age in which this very building was raised.
+	var art:=preload("res://scripts/house_period_styles.gd").card_of(b,era)
 	if art.is_empty():art="res://assets/ui/ui-art-v263_bld_%s.webp"%str(b.type)
 	if b.has("tenure"):
 		kind_line.append(tr("Ruler's rental space") if b.tenure=="rented" else tr("Family property"))

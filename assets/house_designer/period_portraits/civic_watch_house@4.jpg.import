@@ -2,22 +2,22 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://k7o8su8312qe"
-path="res://.godot/imported/choice_corner.webp-1d6d15820ac51177767884f6784b8d70.ctex"
+uid="uid://db0h6sdhfkgbt"
+path="res://.godot/imported/civic_watch_house@4.jpg-5060baafc0494e78fe986108727a2b7c.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/kit/choice_corner.webp"
-dest_files=["res://.godot/imported/choice_corner.webp-1d6d15820ac51177767884f6784b8d70.ctex"]
+source_file="res://assets/house_designer/period_portraits/civic_watch_house@4.jpg"
+dest_files=["res://.godot/imported/civic_watch_house@4.jpg-5060baafc0494e78fe986108727a2b7c.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.7
+compress/lossy_quality=0.82
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
@@ -37,4 +37,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=0
+detect_3d/compress_to=1

@@ -14,6 +14,19 @@ Without a choice the type comes from `data/heritage_houses.json`:
 
 Type and building costs are independent. A type does not change the bill.
 
+## Stature
+
+A house must not look like a tower or a board (`heritage_shell.gd`):
+
+- `steady()` leaves out storeys that the narrow side cannot carry: walls up to the narrow side for a dwelling, 1.05 to 1.2 times for other buildings, 1.35 times under a flat roof; a long range gets 15 % of the difference of its sides on top.
+- `pitch_of()` flattens the roof over upper storeys, from 48° over a broad house to 38° over a slim one.
+- `range_for()` turns the ridge along the longer side where the gable would be more than 1.3 times wider than the house is deep.
+- `carry_through()` handles a range less than 2.8 m deep with a broader room behind it: the broader room carries its roof through to the street and the rest of the range becomes an annex. Only the roofs are divided anew, the plan is untouched.
+- A dwelling with a drawn upper floor is always of a town type, the same on both floors (`shellType`). Roman ones carry a tiled eave between the storeys (`skirt()`).
+- `model.get_meta("stature")` holds the sides, the top of the walls and the ridge in metres; `tests/heritage_houses.gd` measures them.
+
+New town houses are drawn out before they are offered to a plot (`house_site_plans.gd roomier()`): no range under 2.6 m, 3.9 m of width under an upper storey, a long range at least 42 % as deep as it is wide. The plan as it was is tried next, so a tight plot still gets its house. The bill does not change.
+
 ## Files
 
 | File | Part |

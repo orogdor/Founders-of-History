@@ -892,7 +892,7 @@ func building_art(type: String, city: Dictionary) -> String:
 		return painted
 	# A card shows what will stand in the town. Land and water without a house on it says
 	# more as a painted scene.
-	var portrait := Period.portrait_path(host.house_designer_id(type,city))
+	var portrait := Period.card_path(type,maxi(int(host.DetailView.BUILD_RULES.data.age.get(type,0)),age)) if type not in ["bridge","road"] else ""
 	if not portrait.is_empty() and type not in ["field","pasture","dock","coal","bridge"]:return portrait
 	if SCENES.has(type):return "tech/"+SCENES[type]
 	if not portrait.is_empty():return portrait
@@ -939,6 +939,8 @@ func populate_buildings(filter: String) -> void:
 			spyglass.position.x=left;search.position.x=left+33.0;search.size.x=width
 			if width<150.0:search.placeholder_text=tr("Search…")
 			for button in category_bar.get_children():button.custom_minimum_size.x=minf(58.0,floorf((left-category_bar.position.x-8.0)/category_bar.get_child_count())-1.0)
+	else:
+		for button in category_bar.get_children():button.custom_minimum_size.x=minf(58.0,floorf(category_bar.size.x/category_bar.get_child_count())-1.0)
 	var height:=clampf(scroller.size.y-16.0,105,215)
 	var gap:=row.get_theme_constant("separation")
 	var columns:=maxi(1,roundi((scroller.size.x+gap)/(clampf(height*.735,110,162)+gap)))

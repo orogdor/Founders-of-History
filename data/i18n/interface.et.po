@@ -1157,3 +1157,27 @@ msgstr "Jätka tööd"
 
 msgid "Pause work"
 msgstr "Peata töö"
+
+msgid "Explore"
+msgstr "Uuri"
+
+msgid "Stop exploring"
+msgstr "Lõpeta uurimine"
+
+msgid "Go fishing"
+msgstr "Mine kalale"
+
+msgid "Stop fishing"
+msgstr "Lõpeta püük"
+
+msgid "Guard the coast"
+msgstr "Valva rannikut"
+
+msgid "Stop guarding"
+msgstr "Lõpeta valve"
+
+msgid "Return home"
+msgstr "Naase koju"
+
+msgid "Focus on the selection"
+msgstr "Näita valitut kaardil"

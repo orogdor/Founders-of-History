@@ -66,6 +66,7 @@ Eesmärk: kirjeldada soovitud lõppmängu, mitte väita, et kõik funktsioonid o
 
 - Majad peavad olema ilusad, ajastukohased ja ajalooliselt usutavad nii esimese isiku vaates kui detailkaardil. Otstarve peab olema näha siluetist, mõõtudest ja ameti tunnustest, mitte ainult sildilt. Ühesuguseid kuupe vältida; maja suurus lähtub ajaloolisest hoonetüübist.
 - Mängija joonistab maja ja hoovi ise. Valmis sisustust taaskasutatakse; kest (seinad, korrused, katus, ametitunnused) tekib joonistatud plaanist.
+- Maja ei ole peenike ega torni moodi (kasutaja soov 25.12.2026). Seinad ei ole kõrgemad, kui kitsam külg kannab: kitsal majal on üks korrus või laugem katus. Kui viil oleks majast palju laiem, jookseb hari mööda pikemat külge. Madal eesmine ruum ja selle taga olev laiem ruum on ühe katuse all. Uue linnamaja toad on vähemalt 2,6 m sügavad ja kahekorruseline maja vähemalt 3,9 m lai, kui krunt seda lubab; hind sellest ei muutu.
 - Hoonete ja nende tekstuuride detailsus on taotluslikult kõrge. Uute hoonepindade alus on 2048 × 2048 pikslit kahe meetri kohta koos normaali-, kõrguse-, kareduse- ja varjukaardiga. Lähedalt peavad paistma päris kivid, õlekõrred, kivide vuugid, puidu tapid, naelad ja sepised.
 - Maja kasvab ümbrusega kokku: seina alumine osa on mullast ja vihmast määrdunud, räästa all on paljas maa, ukse ees tallatud koht ning seina ääres kasvavad kõrgem rohi, nõgesed, sõnajalad ja lilled. Servad ja pinnad on käsitsi tehtud, mitte täiesti sirged (24.12.2026).
 - Kaks materjali ei kohtu kunagi joonlauaga tõmmatud piiril (kasutaja soov 25.12.2026). Maapind tõuseb vundamendi vastu ebaühtlase mullavallina ja muld täidab kivide vahed. Vundamendi kivid on lähedalt päris kumerad kivid, ülemised on terved ja ulatuvad krohvi sisse; krohv jookseb kividele ebaühtlaselt ja pudeneb servast. Puitraami ja telliste all on mördi- või saviriba. Kallakul jätkub sama kivi maani. See kehtib kõigi ajastute majade kohta: ka hilisemad laud-, telliskivi- ja betoonmajad seisavad päris kividest soklil, mille peal on kaldu mördiriba. Sama kehtib vitspunutise ja savikrohvi, aiamüüride, linnamüüride ja tornide jala, põlluservade, sillutatud hoovi serva (muru kasvab vuukidesse) ning toas savipõranda ja seina kohta. Sirgeks jäävad ainult kohad, mis olid ka päriselt sirged: tahutud sokkel, maalitud seinavööt ja puittala.
@@ -283,9 +284,11 @@ Eeskujuks on Civilization ja Humankind, aga maailmakaart ja detailkaart on sama 
 ### Kasutajaliides ja valgus (24.12.2026)
 
 - Ülaribal on vasakul riik või linn, raha, rahvas ja varud, paremal vaate valik „Maailm / Linn", ilm, kellaaeg, paus ja menüü.
+- Ülariba on rahulik ühtlane riba peene kuldse äärega, ilma nikerduste ja ripatsita (kasutaja otsus 25.12.2026).
 - All paremal on alati valitud linna, väe, asuniku, laeva või hoone kaart: nimi, tähtsamad andmed ja neli nimega käsku.
+- Parem alumine nurk on vasaku kaardinurga paariline (kasutaja soov 25.12.2026): sama raam, ketas ja rõngad. Kettas on valitu pilt, selle all pärgamendil nimi ja allpool andmed; neli käsku on servarõngastes ja nende nimed pärgamentlipikutel. Suures rõngas on riigi vapp.
 - Linnad, ehitus, väed, kaubandus, diplomaatia ja teated on ühe paneeli vahekaardid. Alamleht viib „Tagasi" oma vahekaardile.
-- Üks stiil igal pool (25.12.2026): ülemise rea ja kaardinurga nikerdatud kuld, sinine email, pärgament ja ümmargused medaljonid. Ülemine rida, kaardinurk ning leiutamise vimpel mõlemal kaardil jäävad alles; teised aknad ja menüüd järgivad neid.
+- Üks stiil igal pool (25.12.2026): kaardinurga nikerdatud kuld, sinine email, pärgament ja ümmargused medaljonid. Ülemine rida, kaardinurk ning leiutamise vimpel mõlemal kaardil jäävad alles; teised aknad ja menüüd järgivad kaardinurka.
 - Valikud on nähtaval korraga: lühikesed loendid on kõrvuti nupud, valitu on kuldne. Rippmenüü jääb pikkadele loenditele.
 - Pika sisuga aken jaguneb vahekaartideks (linna ülevaade: linn, omand, kultuur, kaubandus, üksikasjad; seaded: liides, pilt, valgus, täpsemad, abi).
 - Ehituskaart, hoone aken ja tehnoloogiapuu näitavad hoonet sellisena, nagu see selles ajastus päriselt ehitatakse. Igal kaubal on oma pilt.

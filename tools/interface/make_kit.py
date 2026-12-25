@@ -566,41 +566,6 @@ def rings():
 
 # ------------------------------------------------------------------ bars, ribbons, small controls
 @piece
-def header():
-    """The bar along the top: enamel with a carved moulding below. Repeats every 120 units."""
-    w, h = 120, 66
-    r = Relief(w * 3, h, 2.4)
-    gx, gy = np.meshgrid((np.arange(r.W, dtype=np.float32) + .5) / r.k, (np.arange(r.H, dtype=np.float32) + .5) / r.k)
-    t = np.clip(gy / 58., 0, 1)[..., None]
-    grain = (noise(r.H, r.W, 9 * r.k, 7) - .5)[..., None]
-    c = np.array([40, 74, 104], np.float32) * (1 - t) ** 1.2 + np.array([10, 24, 39], np.float32) * (1 - (1 - t) ** 1.2)
-    c = c * (1 + .05 * 0 * grain)
-    r.lay(c, (gy < 59).astype(np.float32))
-    line = np.array([[-10, 59.4], [w * 3 + 10, 59.4]], float)
-    r.wire(line, 2.9, 2.9, 1.2, 1.)
-    r.wire(line + [0, -4.6], .95, .95, .6, 1.2)
-    r.wire(line + [0, 4.0], 1.1, 1.1, .8, 1.2)
-    for i in range(-1, 31):
-        r.disc(6 + i * 12, 59.4, 1.9, 1.5, 3.2)
-        r.star(12 + i * 12, 59.4, 3.8, 1.8, .7, 2.9, squash=.55)
-    im = r.finish(outline=.8, shadow=.5)
-    n = im.shape[1] // 3
-    store("header", im[:, n:2 * n])
-
-
-@piece
-def pendant():
-    """Ornament that hangs from the middle of the top bar, and the plaque of the status line."""
-    r = Relief(300, 34, 2.6)
-    acanthus(r, bezier((150, 9), (118, 10), (86, 17), (20, 7)), 19, 4.4, 9, .4, 40, .9, .30)
-    acanthus(r, bezier((150, 9), (182, 10), (214, 17), (280, 7)), 19, 4.4, 9, .4, 40, .9, .30, mirror=True)
-    leaf_fan(r, 150, 8, math.pi / 2, 21, 5.4, 3, 44, 2.6)
-    r.star(150, 8, 12, 6, .6, 4.5)
-    r.jewel(150, 8.6, 4.2, 1.2, .5, 8.5)
-    store("pendant", r.finish())
-
-
-@piece
 def titles():
     """Parchment band for the names of windows: ends 64, middle stretches."""
     r = Relief(260, 62, 2.6)
@@ -708,34 +673,90 @@ def enamel():
 
 
 # ------------------------------------------------------------------ the corner of the chosen unit, and the dock
-def choice_outline():
-    top = spline([(148, 44), (176, 41), (215, 38), (262, 34), (306, 28), (346, 20.5), (378, 12.5), (404, 5), (417, 0)])
-    return np.concatenate([top, [[419, 14], [418, 32], [414, 40], [412, 47], [414, 53], [418, 58], [417, 66]], [[417, 232]], spline([(417, 232), (380, 234), (330, 234), (120, 234), (60, 235), (34, 239), (14, 246), (3, 253)]), [[5, 244], [6, 236], [9, 228], [9, 120]]])
+PICK_RINGS = [(278.7, 70.3, 33.5, 7.2), (86.4, 97.6, 22.6, 5.0), (52.6, 152.5, 22.6, 5.0), (47.6, 214.5, 22.6, 5.0), (47.6, 276.5, 22.6, 5.0)]
+PICK_DISC = (200., 207., 122.)
+
+
+def over(points):
+    """The same line in the opposite corner."""
+    p = np.array(points, float)
+    return np.stack([346. - p[:, 0], p[:, 1]], 1)
 
 
 @piece
-def choice():
-    r = Relief(424, 256, 2.4)
-    shape = np.maximum(r.polygon(choice_outline()), r.disc_mask(82, 84, 78))
-    r.enamel(shape, 51, (.45, .30), (28, 58, 88), (9, 21, 36), 1., .9)
-    acanthus(r, bezier((410, 226), (404, 200), (398, 180), (406, 146)), 26, 5.6, 6, 1.)
-    acanthus(r, bezier((410, 60), (404, 76), (402, 92), (407, 116)), 22, 5.0, 5, 1.)
-    acanthus(r, bezier((408, 22), (386, 24), (364, 30), (330, 32)), 20, 4.6, 6, 1.)
-    acanthus(r, bezier((14, 236), (14, 214), (20, 196), (18, 168)), 24, 5.4, 6, 1.)
+def pick():
+    """The corner of the chosen thing: the twin of the map corner. The large ring at the top
+    carries the shield of the realm, the four along the edge are its commands."""
+    r = Relief(346, 378, 2.4)
+    shape = r.polygon(over(corner_outline())[::-1])
+    r.enamel(shape, 12, (.55, .45), (30, 64, 98), (8, 19, 33), 1.15, .8)
+    cx, cy, R = PICK_DISC
+    r.lay((6, 14, 25), r.disc_mask(cx, cy, R - 4))
+    acanthus(r, over(bezier((12, 343), (34, 330), (52, 322), (86, 331))), 40, 8.2, 6, 1., mirror=True)
+    acanthus(r, over(bezier((13, 338), (17, 312), (23, 296), (25, 262))), 38, 8.0, 6, 1., mirror=True)
+    acanthus(r, over(bezier((326, 334), (296, 326), (262, 318), (204, 332))), 44, 8.8, 8, 1., mirror=True)
+    acanthus(r, over(bezier((16, 190), (17, 160), (24, 140), (20, 108))), 34, 7.0, 6, 1., mirror=True)
+    acanthus(r, over(bezier((12, 20), (24, 28), (30, 40), (18, 58))), 25, 5.6, 5, 1., mirror=True)
+    # Two sprays fill the edge between the shield and the first command.
+    acanthus(r, over(bezier((112, 52), (140, 44), (170, 46), (196, 58))), 40, 7.6, 8, 1.2, taper=.6, mirror=True)
+    acanthus(r, over(bezier((236, 84), (222, 72), (208, 64), (196, 60))), 27, 6.0, 5, 1.6, mirror=True)
     r.clip(shape)
-    r.rim(shape, 7.6, frame, 6.)
-    r.lay((6, 14, 25), r.disc_mask(82, 84, 66))
-    r.ring(82, 84, 68, 11.4, frame, 8., .95)
-    r.ring(82, 84, 75, 1.8, cable, 7.6)
-    ticks(r, 82, 84, 62.6, 60, 1.8, 3.2, .32, 5., 5)
-    for a in (0, math.pi / 2, math.pi):
-        r.star(82 + 68 * math.cos(a), 84 + 68 * math.sin(a), 10.5, 5, .6, 12)
-    leaf_fan(r, 82, 15, -math.pi / 2, 13, 4.4, 3, 60, 12)
-    r.jewel(82, 16, 3.8, 1.25, .5, 15)
-    r.star(414.5, 48, 13, 7, .6, 9)
-    r.star(413, 230, 15, 8, .6, 9); r.jewel(413, 230, 3.4, 1.2, .5, 15)
-    r.star(10, 238, 12, 7, .6, 9)
-    store("choice_corner", r.finish())
+    r.rim(shape, 8.6, frame, 6.5)
+    for x, y, a in ((281, 126, -.52), (303, 183.5, 0), (304, 245.5, 0)):
+        leaf_fan(r, 346 - x, y, math.pi - a, 13, 3.2, 3, 56, 1.)
+    for a, b in zip(PICK_RINGS[1:-1], PICK_RINGS[2:]):
+        v = np.array([b[0] - a[0], b[1] - a[1]]); l = np.hypot(*v); v /= l; n = np.array([-v[1], v[0]])
+        p = np.array(a[:2]) + v * (a[2]); q = np.array(b[:2]) - v * (b[2])
+        for s in (-4.2, 4.2):
+            r.wire(np.array([p + n * s, q + n * s]), 1.25, 1.25, 1.2, 1.2)
+    r.ring(cx, cy, R + 7.6, 2.6, cable, 1.2)
+    r.ring(cx, cy, R, 12.6, frame, 2.6, .9)
+    for x, y, rad, w in PICK_RINGS:
+        r.lay((9, 22, 38), r.disc_mask(x, y, rad))
+        r.ring(x, y, rad, w, hoop, 4.2, 1.1)
+        r.ring(x, y, rad + w * .5 + .9, 1.5, cable, 3.6)
+    r.star(12.6, 335.4, 17, 9, .60, 5.5)
+    r.jewel(12.6, 335.4, 3.6, 1.2, .5, 12)
+    r.star(335.5, 58.5, 15, 8, .60, 5.5)
+    r.star(337, 350, 15, 8, .60, 5.5)
+    r.jewel(337, 350, 3.2, 1.2, .5, 11)
+    store("pick_corner", r.finish())
+    # Above the picture: the ring, the lower half of the disc for the words, the band for the name.
+    r = Relief(346, 378, 2.4)
+    gx, gy = np.meshgrid((np.arange(r.W, dtype=np.float32) + .5) / r.k, (np.arange(r.H, dtype=np.float32) + .5) / r.k)
+    d = np.hypot(gx - cx, gy - cy); inside = r.disc_mask(cx, cy, R - 3)
+    r.enamel(inside * np.clip((gy - 212) / 1.2, 0, 1), 19, (.50, .62), (26, 56, 86), (8, 19, 33), .9, .9)
+    r.lay((3, 8, 15), np.clip((d - R + 17) / 14., 0, 1) ** 1.4 * .62 * (d < R))
+    r.lay((3, 8, 15), np.clip(1 - np.abs(gy - 226) / 16., 0, 1) ** 1.3 * .55 * inside)
+    r.ring(cx, cy, R, 12.6, frame, 2.6, .9)
+    ticks(r, cx, cy, R - 6.0, 96, 2.6, 5.0, .38, .5, 8)
+    for a in (-math.pi / 2, 0, math.pi):
+        r.star(cx + math.cos(a) * R, cy + math.sin(a) * R, 11, 5, .6, 7)
+        r.jewel(cx + math.cos(a) * R, cy + math.sin(a) * R, 3.4, 1.2, .5, 9.5)
+    x, y = 200, 330
+    r.disc(x, y, 27, .4, 6.5, 8)
+    r.ring(x, y, 24.6, 6.4, frame, 8.5)
+    r.enamel(r.disc_mask(x, y, 24), 18, (.42, .3), (34, 74, 114), (7, 18, 32), .6, .8)
+    r.m *= 1 - r.disc_mask(x, y, 21.8)
+    top = Relief(346, 378, 2.4)
+    compass(top, x, y, 21, 1.0, 3.6)
+    for a in range(4):
+        top.star(x + 25.5 * math.cos(a * math.pi / 2), y + 25.5 * math.sin(a * math.pi / 2), 8, 4, .6, 11)
+    store("pick_ring", merge(r.finish(), top.finish(outline=.9)))
+
+
+@piece
+def orders():
+    """The three painted orders without the ring they were painted in; they lie in a medal."""
+    from PIL import Image
+    for name in ("move", "stop", "focus"):
+        im = np.asarray(Image.open(os.path.join(OUT, "..", "ui-art-v303_action_%s.webp" % name)).convert("RGBA"), np.float32)
+        h, w = im.shape[:2]; side = int(w * .74); x = (w - side) // 2; y = (h - side) // 2
+        im = im[y:y + side, x:x + side].copy()
+        gx, gy = np.meshgrid(np.arange(side) + .5, np.arange(side) + .5)
+        d = np.hypot(gx - side / 2, gy - side / 2) / (side / 2)
+        im[..., 3] *= np.clip((1. - d) / .16, 0, 1)
+        store("order_" + name, im.round().astype(np.uint8))
 
 
 @piece

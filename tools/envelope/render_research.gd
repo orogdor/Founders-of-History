@@ -3,6 +3,7 @@ extends "res://tools/envelope/render_cards.gd"
 const Buildings=preload("res://scripts/research_portraits.gd")
 const View=preload("res://scripts/detail_view.gd")
 const Rules=preload("res://data/build_rules.json")
+const Proportions=preload("res://scripts/building_proportions.gd")
 
 func render()->void:
 	var args:=OS.get_cmdline_user_args()
@@ -25,7 +26,8 @@ func render()->void:
 	for i in ids.size():
 		var kind:String=ids[i]
 		var age:=int(Rules.data.age[kind])
-		var node:=view.create_designed_building(kind,age)
+		# The building that the game raises, not the starting sheet of the designer.
+		var node:=view.create_designed_building(kind,age,Proportions.fresh(kind,age))
 		if node==null:
 			push_error("Missing design for "+kind)
 			failed=true

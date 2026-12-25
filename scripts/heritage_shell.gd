@@ -64,6 +64,7 @@ func build(model:Node3D,plan:Dictionary,geometry:Dictionary,period:int,variant:i
 	if not upper:model.set_meta("wall_feet",feet(ground.outer))
 	var level:=raise_storeys(ground)
 	covers(ground,level)
+	model.set_meta("stature",stature())
 	ceilings(level)
 	entrances(ground)
 	trade(ground,level)
@@ -125,16 +126,93 @@ func collect_rooms(plan:Dictionary,geometry:Dictionary,variant:int)->void:
 	if spec.get("merge",false):merge_rooms()
 	rooms.sort_custom(func(a,b):return a.area>b.area)
 	if rooms.is_empty():return
+	carry_through()
 	set_back()
 	var extra:Array=spec.get("storeys",[])
 	if upper or above is Dictionary:extra=[]
 	# A single small room never carried a second floor.
 	if rooms[0].area<13. and Types.kind_of(design)=="house":extra=[]
+	extra=steady(extra)
 	for i in rooms.size():
 		if rooms[i].shape=="round" or (i>0 and not spec.get("tall_wings",false)):continue
 		if i>0 and (rooms[i].ground<height*.97 or rooms[i].get("terrace",false)):continue
 		rooms[i].storeys=extra
 		for h in extra:rooms[i].plate+=float(h)
+
+## A body is not taller than its narrow side can carry: a house as wide as a cart stays low
+## instead of standing in the grass like a tower. A long range may stand a little higher.
+const TALLEST:=[1.,1.2,1.1,1.05]
+func steady(storeys:Array)->Array:
+	if storeys.is_empty():return storeys
+	var sides:=sides_of(rooms[0].poly);var narrow:=minf(sides.x,sides.y)
+	var share:float=1.35 if spec.roof=="flat" else 1. if Types.kind_of(design)=="house" else TALLEST[clampi(age,0,3)]
+	var most:=maxf(3.4,(narrow+absf(sides.x-sides.y)*.15)*share)
+	var kept:=storeys.duplicate()
+	while not kept.is_empty() and kept.reduce(func(sum,h):return sum+float(h),height)>most:kept.pop_back()
+	return kept
+
+## Many town houses are a shallow range along the street with a broader room behind it. The
+## broader room carries the roof through to the street and the rest of the range leans beside
+## it as an annex: one house, not a thin slab with another one at its back.
+const SHALLOW:=2.8
+func carry_through()->void:
+	for i in rooms.size():
+		var a:Rect2=box_of(rooms[i])
+		if not a.has_area() or rooms[i].hidden or minf(a.size.x,a.size.y)>=SHALLOW:continue
+		var lies:=a.size.x>=a.size.y      # its long sides run along x
+		var deep:=minf(a.size.x,a.size.y);var from:=a.position.x if lies else a.position.y;var to:=a.end.x if lies else a.end.y
+		var taken:=[]
+		for j in rooms.size():
+			var b:Rect2=box_of(rooms[j])
+			if j==i or not b.has_area() or rooms[j].hidden or absf(rooms[j].plate-rooms[i].plate)>.05:continue
+			var b0:=b.position.x if lies else b.position.y;var b1:=b.end.x if lies else b.end.y
+			var behind:=absf((b.end.y-a.position.y) if lies else (b.end.x-a.position.x))<.06
+			var before:=absf((b.position.y-a.end.y) if lies else (b.position.x-a.end.x))<.06
+			if not behind and not before or b0<from-.06 or b1>to+.06 or b1-b0<deep*1.1:continue
+			if taken.any(func(t):return b0<t[1]-.05 and b1>t[0]+.05):continue
+			taken.append([b0,b1,j])
+		if taken.is_empty():continue
+		taken.sort_custom(func(p,q):return p[0]<q[0])
+		var rest:=[];var x:=from
+		for t:Array in taken+[[to,to,-1]]:
+			if t[0]-x>.06:rest.append([x,t[0]])
+			x=t[1]
+		# A strip too small for a roof of its own stays with the range.
+		if rest.any(func(r):return r[1]-r[0]<.7):continue
+		for t:Array in taken:
+			var whole:Rect2=box_of(rooms[t[2]]).merge(Rect2(t[0],a.position.y,t[1]-t[0],a.size.y) if lies else Rect2(a.position.x,t[0],a.size.x,t[1]-t[0]))
+			rooms[t[2]].poly=corners_of(whole);rooms[t[2]].area=whole.get_area()
+		var old:Dictionary=rooms[i];rooms.remove_at(i)
+		for r:Array in rest:
+			var part:=Rect2(r[0],a.position.y,r[1]-r[0],a.size.y) if lies else Rect2(a.position.x,r[0],a.size.x,r[1]-r[0])
+			var piece:=old.duplicate();piece.poly=corners_of(part);piece.area=part.get_area();rooms.append(piece)
+		rooms.sort_custom(func(p,q):return p.area>q.area)
+		return
+
+## The box of a straight four-cornered room; nothing for any other shape.
+static func box_of(room:Dictionary)->Rect2:
+	var poly:PackedVector2Array=room.poly
+	if room.shape!="rect" or poly.size()!=4:return Rect2()
+	var box:=Rect2(poly[0],Vector2.ZERO)
+	for p in poly:box=box.expand(p)
+	return box if absf(box.get_area()-absf(area_of(poly)))<box.get_area()*.01 else Rect2()
+
+static func corners_of(box:Rect2)->PackedVector2Array:
+	return PackedVector2Array([box.position,Vector2(box.end.x,box.position.y),box.end,Vector2(box.position.x,box.end.y)])
+
+## How the main body stands, in metres: its two sides, the top of its walls and its ridge.
+func stature()->Dictionary:
+	var top:=float(rooms[0].plate)
+	for r:Roofs.Span in ranges:
+		if r.get_meta("top").room==rooms[0]:top=maxf(top,r.ridge())
+	return {"sides":sides_of(rooms[0].poly),"plate":float(rooms[0].plate),"ridge":top}
+
+## Both sides of a range in metres; an uneven one is measured by the box around it.
+static func sides_of(poly:PackedVector2Array)->Vector2:
+	if poly.size()==4:return Vector2(poly[0].distance_to(poly[1])+poly[3].distance_to(poly[2]),poly[1].distance_to(poly[2])+poly[0].distance_to(poly[3]))*.5
+	var box:=Rect2(poly[0],Vector2.ZERO)
+	for p in poly:box=box.expand(p)
+	return box.size
 
 static func area_of(poly:PackedVector2Array)->float:
 	var sum:=0.
@@ -211,7 +289,7 @@ func ground_walls(plan:Dictionary,geometry:Dictionary,open:bool)->Dictionary:
 		w.braces=int(spec.get("braces",0))
 		w.plain=Profiles.shared(plan,normal)
 		w.ground=not upper
-		if spec.roof!="flat" and not w.get_meta("curved"):w.closer=.2 if home.hidden else Walls.KINDS[w.kind].thick*.5*tan(deg_to_rad(float(spec.get("pitch",Roofs.COVERS[spec.cover].pitch))))+.03
+		if spec.roof!="flat" and not w.get_meta("curved"):w.closer=.2 if home.hidden else Walls.KINDS[w.kind].thick*.5*tan(deg_to_rad(pitch_of(home)))+.03
 		w.openings=openings_on(edge,plan,w)
 		outer.append(w)
 	for w:Walls.Wall in outer:close_corners(w,outer)
@@ -615,6 +693,14 @@ func roof_piece(cover_name:String,what:Variant)->void:
 	if what is Array:roofs.pent(what[0],what[1],what[2],what[3],what[4],what[5],what[6])
 	else:roofs.build(what)
 
+## Over an upper storey the roof is not steeper than its covering needs, and flatter still over
+## a slim house: height on height is what makes one look like a tower.
+func pitch_of(room:Dictionary)->float:
+	var pitch:float=spec.get("pitch",Roofs.COVERS[spec.cover].pitch)
+	if room!=rooms[0]:pitch=spec.get("wing_pitch",pitch)
+	if room.plate<=3.6 and not upper:return pitch
+	return minf(pitch,clampf(38.+(edge_min(room.poly)-4.5)*5.,38.,48.))
+
 ## Chooses the direction of the ridge and what happens at its two ends.
 func range_for(t:Dictionary,before:Array)->Roofs.Span:
 	var poly:PackedVector2Array=t.poly
@@ -639,6 +725,8 @@ func range_for(t:Dictionary,before:Array)->Roofs.Span:
 			if hit>=3:touch[k]=other
 	if rule=="front":axis=street
 	elif rule=="side":axis=1-street
+	# A gable much wider than the house is deep would stand there like a painted board.
+	if (w01 if axis==0 else w12)>(w12 if axis==0 else w01)*1.3:axis=1-axis
 	if not touch.is_empty():
 		var k:int=touch.keys()[0]
 		var deep:=(w12 if k%2==0 else w01)*.5
@@ -663,9 +751,7 @@ func range_for(t:Dictionary,before:Array)->Roofs.Span:
 		q=PackedVector2Array([q[2],q[3],q[0],q[1]])
 		first+=2
 	var cover:Dictionary=Roofs.COVERS[spec.cover]
-	var pitch:float=spec.get("pitch",cover.pitch)
-	if t.room!=rooms[0]:pitch=spec.get("wing_pitch",pitch)
-	var r:=Roofs.Span.new(q,t.room.plate,pitch)
+	var r:=Roofs.Span.new(q,t.room.plate,pitch_of(t.room))
 	r.set_meta("top",t)
 	r.set_meta("first",first%4)
 	r.over=[float(spec.get("over",cover.over)),float(spec.get("over",cover.over))]
@@ -721,8 +807,7 @@ func lean_to(t:Dictionary,k:int,other:Dictionary)->void:
 
 func polygon_cover(t:Dictionary)->void:
 	var roofs:=cover_of(str(spec.cover))
-	var cover:Dictionary=roofs.cover
-	var pitch:float=spec.get("pitch",cover.pitch)
+	var pitch:=pitch_of(t.room)
 	var poly:PackedVector2Array=t.poly
 	var convex:=true
 	var turn:=signf(area_of(poly))
@@ -1006,6 +1091,20 @@ func entrances(_ground:Dictionary)->void:
 # -------------------------------------------------------------------- trade
 const ON_TOP:=["chimney","louvre","belfry","hoist","cross","dormers","finials","watch","keep","horns","cabin","loggia","smokejar","smokehole"]
 
+## Roman town houses of two full storeys carry a tiled eave between them. A wall that touches
+## a neighbour stays bare, and so does the one with the outside stairs.
+func skirted(outer:Array)->Array:
+	var above:Dictionary=design.upper
+	if age!=2 or spec.roof=="flat" or above.get("rooms",[]).size()!=design.rooms.size() or edge_min(rooms[0].poly)>4.8:return []
+	var stairs:Variant=above.get("stairs");var ring:=[]
+	for w:Walls.Wall in outer:
+		if w.plain or w.get_meta("curved") or w.length()<1.:continue
+		if stairs is Dictionary and stairs.get("end") is Dictionary and absf((flat(Plan.point(stairs.end))-w.a).dot(w.out))<.4:
+			var s:=(flat(Plan.point(stairs.end))-w.a).dot((w.b-w.a).normalized())
+			if s>-.3 and s<w.length()+.3:continue
+		ring.append(w)
+	return ring
+
 func trade(ground:Dictionary,level:Dictionary)->void:
 	marks.ranges=ranges
 	marks.plate=rooms[0].plate
@@ -1045,7 +1144,12 @@ func trade(ground:Dictionary,level:Dictionary)->void:
 			var name:=str(e.mark if e is Dictionary else e)
 			var above:bool=name in ON_TOP and not (e is Dictionary and e.get("at","")=="outside")
 			return above==upper)
-		if not upper:marks.peak=rooms[0].plate*2.+edge_min(rooms[0].poly)*.5*tan(deg_to_rad(float(spec.get("pitch",45.))))
+		if not upper:
+			marks.peak=rooms[0].plate*2.+edge_min(rooms[0].poly)*.5*tan(deg_to_rad(float(spec.get("pitch",45.))))
+			var ring:=skirted(ground.outer)
+			if not ring.is_empty():list=list+[{"mark":"skirt","walls":ring}]
+	# A room on the roof is one storey more; a slim house does without.
+	if rooms[0].plate*(2. if upper else 1.)>edge_min(rooms[0].poly)*1.05:list=list.filter(func(e):return str(e.mark if e is Dictionary else e)!="cabin")
 	marks.run(list)
 	if age<3:marks.roof_life()
 	# One old house in four carries ivy on a side the sun leaves alone.
