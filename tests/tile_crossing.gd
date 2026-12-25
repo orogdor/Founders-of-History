@@ -11,7 +11,10 @@ var scene:Node
 func check(value:bool,label:String)->void:
 	if not value:failures+=1;push_error(label)
 
-func _initialize()->void:run.call_deferred()
+func _initialize()->void:
+	# As in the played game: the next tiles are worked out beside the picture.
+	OS.set_environment("FOH_ASIDE","1")
+	run.call_deferred()
 
 func frames(count:int)->void:
 	for i in count:await process_frame
@@ -19,7 +22,7 @@ func frames(count:int)->void:
 func neighbours_ready()->void:
 	for i in 4000:
 		var around:Node=scene.detail_root.get_node_or_null("NeighborTiles")
-		if around!=null and around.pending_ground.is_empty() and around.pending.is_empty() and around.worker==null and around.active_item.is_empty():return
+		if around!=null and around.pending_ground.is_empty() and around.pending.is_empty() and around.worker==null and around.active_item.is_empty() and not scene.aside.busy():return
 		await process_frame
 
 func shaders()->void:
@@ -29,6 +32,54 @@ func shaders()->void:
 		if not code.contains("MODEL_MATRIX") and not code.contains("INV_VIEW_MATRIX * vec4(VERTEX") and not code.contains("INV_VIEW_MATRIX*vec4(VERTEX"):continue
 		check(code.contains("scene_place") or code.contains("founders_wind") or code.contains("roof_weather"),file+" draws its pattern by scene coordinates and would jump at a border")
 	check(ProjectSettings.has_setting("shader_globals/founders_origin"),"The shared origin is missing from the project")
+
+func own_town()->Dictionary:
+	for city:Dictionary in scene.game.cities:
+		if int(city.team)==0:return city
+	return {}
+
+func houses()->Dictionary:
+	var found:={};var home:=own_town()
+	for tile:Node in [scene.detail_root]+scene.detail_root.get_node("NeighborTiles").get_children():
+		var view:Node=tile if tile==scene.detail_root else tile.get_node_or_null("Nature")
+		if view==null or not is_instance_valid(view.building_root) or view.tree_cell!=Vector2i(int(home.c),int(home.r)):continue
+		for model:Node in view.building_root.get_children():
+			if str(model.name).begins_with("Building_"):found[str(model.name)]=model.get_instance_id()
+	return found
+
+## A town keeps its houses and its streets when the camera leaves it, and a finished house
+## does not build the others again.
+func town(home:Dictionary)->void:
+	var buildings:Array=home.economy.buildings
+	var first:=buildings.size()
+	var hall:=Vector2(buildings[0].x,buildings[0].z)
+	for at:Vector2 in [Vector2(22,0),Vector2(-22,4),Vector2(4,-24)]:
+		buildings.append({"type":"house","x":hall.x+at.x,"z":hall.y+at.y,"hp":100.,"ready":true,"buildingRotationV228":0.})
+	buildings[first+2].ready=false;buildings[first+2].progress=1.
+	scene.selected=Vector2i(int(home.c),int(home.r));scene.open_selected_tile()
+	await neighbours_ready()
+	var view:Node=scene.detail_root;var age:int=scene.DetailView.Period.campaign_age(scene.game,0)
+	var before:=houses()
+	check(before.size()>=3,"The town has no houses: "+str(before))
+	check(not view.refresh_buildings(home,age),"Unchanged houses were built again")
+	buildings[first+2].ready=true
+	check(view.refresh_buildings(home,age),"A finished house must be shown")
+	await frames(2)
+	var after:=houses()
+	for i in 2:
+		var name_:="Building_%d"%(first+i)
+		check(before.get(name_,0)==after.get(name_,1),"%s was built again because another house was finished"%name_)
+	check(before.get("Building_%d"%(first+2),0)!=after.get("Building_%d"%(first+2),0),"The finished house still looks unfinished")
+	var side:=Vector2i.RIGHT if scene.tile_known(scene.selected+Vector2i.RIGHT) else Vector2i.LEFT
+	scene.camera_target=Vector3(124.*side.x,0,0);scene.follow_detail_camera()
+	check(scene.detail_root!=view,"The camera did not leave the town")
+	# The step that every town in sight takes several times a second.
+	var none:Array[Vector2]=[]
+	for i in 3:scene.show_town_step(home,true,none);await frames(2)
+	check(houses()==after,"The town was built again when the camera left it")
+	check(view.has_node("DetailTrails"),"The streets of the town are gone")
+	await neighbours_ready()
+	scene.toggle_detail();await frames(3)
 
 func run()->void:
 	shaders()
@@ -113,6 +164,7 @@ func run()->void:
 		shared+=1;same+=int(tile.get_node_or_null("Nature")==kept[at])
 	check(shared>=2 and same==shared,"Tiles in sight were rebuilt after a distant bridge: %d of %d kept"%[same,shared])
 	scene.toggle_detail();await frames(3)
+	await town(own_town())
 	check(not is_instance_valid(scene.near_meadow) and scene.scene_origin==Vector2.ZERO,"The grass outlives the detail map")
 	print("TILE_CROSSING tufts=%d failures=%d"%[tufts.size(),failures])
 	scene.queue_free();await frames(2)

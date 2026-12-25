@@ -791,12 +791,21 @@ func ridge_transform(item:Dictionary,xz:Vector2,y_scale:float,ah:float,bh:float)
 	var basis:=Basis(Vector3(across.x,0,across.y),Vector3.UP*float(item.size.y)*y_scale,Vector3(span.x,(end_y-start_y)*.5,span.y))
 	return Transform3D(basis,Vector3.UP*(start_y+end_y)*.5)
 
+## A field that reaches over a border asks for the same few tiles thousands of times.
+var beside:={}
+var beside_grid:=0
+func heights_beside(tile:Vector2i) -> Array:
+	var stamp:=hash([host.game.seed,host.game.get("terrainRevision",0)])
+	if stamp!=beside_grid or beside.size()>24:beside.clear();beside_grid=stamp
+	if not beside.has(tile):beside[tile]=LocalTerrain.tile_heights(host.grid,tile.x,tile.y)
+	return beside[tile]
+
 func detail_ground_at(at:Vector2,center:Vector2,heights:Array,visual:PackedVector4Array,bedrock:=true) -> float:
 	var p:Vector2=(at-center)*Landforms.DETAIL_XZ
 	if absf(p.x)>112.5 or absf(p.y)>97.5:
 		var tile:Variant=Grid.cell_at(at.x,at.y)
 		if tile!=null:
 			p=(at-Grid.center(tile.x,tile.y))*Landforms.DETAIL_XZ
-			heights=LocalTerrain.tile_heights(host.grid,tile.x,tile.y)
+			heights=heights_beside(tile)
 			visual=host.detail_visual_for(tile.x,tile.y,bedrock)
 	return LocalTerrain.visual_rendered_height(heights,visual,p.x,p.y)

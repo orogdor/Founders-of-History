@@ -1,6 +1,7 @@
 class_name VisualRiver
 extends RefCounted
 
+const Aside=preload("res://scripts/aside.gd")
 const Mouth=preload("res://scripts/river_mouth.gd")
 const Estuary=preload("res://scripts/natural_estuary.gd")
 const Reach=preload("res://scripts/river_reach.gd")
@@ -178,6 +179,7 @@ static func color_heights(cells: Array,heights: PackedFloat32Array,c: int,r: int
 	var values:=PackedVector4Array();values.resize(17*17)
 	for j in 17:
 		for i in 17:
+			Aside.breathe()
 			var x: float=center.x+(float(i)/16.0-0.5)*50.0
 			var z: float=center.y+(float(j)/16.0-0.5)*50.0
 			var sea_base:=Visual.base(heights,x,z,seed)

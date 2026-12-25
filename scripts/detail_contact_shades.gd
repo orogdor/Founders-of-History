@@ -69,7 +69,7 @@ static func add_building(surface: SurfaceTool,view: Node3D,model: Node3D,buildin
 		count+=1
 	return count
 
-static func install(parent: Node3D,surface: SurfaceTool) -> void:
+static func install(parent: Node3D,points: PackedVector3Array,tints: PackedColorArray) -> void:
 	if finish==null:
 		finish=StandardMaterial3D.new()
 		finish.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -80,7 +80,10 @@ static func install(parent: Node3D,surface: SurfaceTool) -> void:
 		finish.render_priority=3
 	var node:=MeshInstance3D.new()
 	node.name="BuildingContactShades"
-	node.mesh=surface.commit()
+	var arrays:=[];arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX]=points;arrays[Mesh.ARRAY_COLOR]=tints
+	var mesh:=ArrayMesh.new();mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	node.mesh=mesh
 	node.material_override=finish
 	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(node)

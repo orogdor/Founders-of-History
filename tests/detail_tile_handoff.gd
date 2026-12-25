@@ -94,7 +94,8 @@ func run()->void:
 		var forward:=pass_id%2==0
 		var from:=start if forward else finish
 		var to:=finish if forward else start
-		var dx:=113.0 if forward else -113.0
+		# The middle of the scene follows ten metres after the border (BORDER_SLACK).
+		var dx:=124.0 if forward else -124.0
 		host.camera_target=Vector3(dx,0,9)
 		var time:=Time.get_ticks_usec()
 		host.follow_detail_camera()
@@ -117,15 +118,15 @@ func run()->void:
 	var walker: Node=host.fpv_walker
 	var passage:=INF
 	for z in range(-85,86,5):
-		if not walker.blocked(111.9,z) and not walker.blocked(112.9,z):
+		if not walker.blocked(118.2,z) and not walker.blocked(119.4,z):
 			passage=float(z)
 			break
 	expect(is_finite(passage),"walkable crossing on the fixture")
 	if is_finite(passage):
-		expect(walker.place_at(112.4,passage),"enter walking mode near the seam")
+		expect(walker.place_at(118.2,passage),"enter walking mode near the seam")
 		walker.yaw=0.0;walker.velocity=Vector3(8,0,0)
 		walker.step(0.1,Vector2.RIGHT,true)
-		expect(walker.active and walker.tile==finish and walker.pos.x< -111.0,"walking mode and world position survive crossing")
+		expect(walker.active and walker.tile==finish and walker.pos.x< -104.0,"walking mode and world position survive crossing")
 		expect(snapshot(host.detail_root)==second_state and snapshot(neighbor(host.detail_root,start))==first_state,"walking keeps both rendered tiles")
 		walker.exit_walking()
 	print("DETAIL_TILE_HANDOFF checks=",checks," failures=",failures," boundary_ms=",timings)

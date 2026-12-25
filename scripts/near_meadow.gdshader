@@ -35,6 +35,10 @@ void fragment() {
 	paint *= mix(0.70, 1.12, smoothstep(0.0, 0.75, tip));
 	paint = mix(paint, paint * vec3(1.10, 1.08, 0.92), tip * tip * 0.5);
 	paint *= 1.0 + 0.24 * sheen;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	// Without light that bounces off the ground the blades would stand black in the turf.
+	paint *= mix(vec3(1.64, 1.52, 1.32), vec3(1.0), smoothstep(0.22, 0.55, max(paint.r, max(paint.g, paint.b))));
+#endif
 	paint *= 1.0 - 0.22 * founders_rain;
 	ALBEDO = mix(paint, vec3(0.70, 0.77, 0.84), founders_snow * (0.35 + tip * 0.5));
 	vec3 facing = FRONT_FACING ? NORMAL : -NORMAL;

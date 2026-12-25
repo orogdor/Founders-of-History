@@ -30,6 +30,8 @@ static func night(elapsed:float)->bool:
 ## An enemy who could reach the gate: a band about to arrive, a hostile army beside the
 ## town, or a battle on this very tile.
 static func danger(state:Dictionary,town:Dictionary)->bool:
+	# A village of the land has no enemies; it only shuts its gate for the night.
+	if not town.has("c"):return false
 	var battle:Variant=state.get("battle")
 	if battle is Dictionary and battle.get("result")==null:
 		var cell:Dictionary=battle.get("cell",{})

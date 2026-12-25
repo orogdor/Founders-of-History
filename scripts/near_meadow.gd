@@ -193,13 +193,16 @@ func survey()->void:
 	covers=found
 	if changed:centre=Vector2i(9999,9999);sward_centre=centre
 
-## Roads, houses or footways of a tile have changed. Its cells grow again one by one, and
-## the old grass stands until the new one is there.
-func ground_changed(tile:Vector2i)->void:
-	for key:Vector2i in cells:
-		if tile_of(key,CELL)==tile:stale[key]=true
-	for key:Vector2i in sward:
-		if tile_of(key,SWARD_CELL)==tile:sward_stale[key]=true
+## Roads, houses or footways of a tile have changed at these places. The cells there grow
+## again one by one, and the old grass stands until the new one is there.
+func ground_changed(where:Array,tile:Vector2i)->void:
+	for pair:Array in [[cells,stale,CELL],[sward,sward_stale,SWARD_CELL]]:
+		var size:float=pair[2]
+		for key:Vector2i in pair[0]:
+			if tile_of(key,size)!=tile or pair[1].has(key):continue
+			var ground:=Rect2(corner(key,size),Vector2.ONE*size).grow(1.6)
+			for place:Rect2 in where:
+				if ground.intersects(place):pair[1][key]=true;break
 
 ## How green a biome stands: density, share of tall grass, tint.
 static func habit(biome:String)->Array:

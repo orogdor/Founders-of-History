@@ -169,7 +169,7 @@ func beside_street(goal:Vector2,slot:int,nav:Variant=null)->Vector2:
 	if not is_instance_valid(cover) or not cover.has_method("on_local_trail"):return goal
 	if seats_cover!=cover.get_instance_id():
 		seats_cover=cover.get_instance_id();seats.clear()
-		cover.clearance_changed.connect(func():seats.clear())
+		cover.clearance_changed.connect(func(_where):seats.clear())
 	var key:=[goal,slot%6,nav.revision if nav!=null else 0]
 	if seats.has(key):return seats[key]
 	# Judge the walkable cell that a figure really reaches, not the raw goal.

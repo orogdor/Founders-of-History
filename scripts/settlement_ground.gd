@@ -76,7 +76,7 @@ static func draw(parent: Node3D, view: Node3D, nav: LocalNavigation, road_cells:
 	add_surface(parent,pads,"WornWorkyards",Yard.soil_material(false))
 	add_surface(parent,paths,"DoorstepFootpaths",RoadSurface.finish(age,1,variant,true))
 	add_vegetation(parent,tall,"SettlementVerges",Cover.mesh_for("tall"))
-	add_vegetation(parent,brush,"FieldAndYardBrush",Cover.mesh_for("shrub",1))
+	add_vegetation(parent,brush,"FieldAndYardBrush",Cover.mesh_for(BUSHES.get(str(view.tree_biome).trim_prefix("coastal_"),"rose"),1))
 
 static func add_neighbourhood_greenery(brush: Array[Transform3D],tall: Array[Transform3D],view: Node3D,nav: LocalNavigation,roads: Dictionary,footpaths: Array,fields: Array) -> void:
 	var homes: Array[Vector2]=[]
@@ -263,6 +263,9 @@ static func seed_verge(result: Array[Transform3D],view: Node3D,nav: LocalNavigat
 		var basis:=Basis(Vector3.UP,TAU*Cover.hash_value(p.x,p.y,12)).scaled(Vector3(factor,factor*0.79,factor))
 		result.append(Transform3D(basis,Vector3(p.x,view.display_height(p.x,p.y),p.y)))
 
+## The bush that seeds itself along fields and yards in each landscape.
+const BUSHES:={"desert":"saltbush","mesa":"saltbush","steppe":"sage","tundra":"juniper","taiga":"juniper","snow":"juniper","snow_mountain":"juniper","mountain":"juniper","jungle":"broadleaf"}
+
 static func add_brush(result: Array[Transform3D],view: Node3D,nav: LocalNavigation,p: Vector2,road_cells: Dictionary,fields: Array,scale_factor: float) -> void:
 	if result.size()>=70 or not clear_ground(nav,view,p,fields):
 		return
@@ -271,7 +274,7 @@ static func add_brush(result: Array[Transform3D],view: Node3D,nav: LocalNavigati
 		var at:=p+offset*radius
 		if road_cells.has(nav.index(at.x,at.y)) or (view.ground_cover!=null and view.ground_cover.blocked(at,0.24)):
 			return
-	var factor:=scale_factor*(0.78+0.36*Cover.hash_value(p.x,p.y,107))
+	var factor:=scale_factor*(0.52+0.30*Cover.hash_value(p.x,p.y,107))
 	var basis:=Basis(Vector3.UP,TAU*Cover.hash_value(p.x,p.y,313)).scaled(Vector3.ONE*factor)
 	result.append(Transform3D(basis,Vector3(p.x,view.display_height(p.x,p.y),p.y)))
 

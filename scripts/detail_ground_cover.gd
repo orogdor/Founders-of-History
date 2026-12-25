@@ -42,7 +42,8 @@ var coast_tile:=Vector2i.ZERO
 var meadow_sites:Array[Vector2]=[]
 const Ecology = preload("res://scripts/woodland_ecology.gd")
 const Batches = preload("res://scripts/detail_cover_batches.gd")
-signal clearance_changed
+## The places that changed, as rectangles on the tile.
+signal clearance_changed(where: Array)
 var land = Ecology.new()
 var glades: Array = []
 var trail_layout_stamp := -1
@@ -554,18 +555,31 @@ func canopy_width(point:Vector2,crown:float)->float:
 
 func set_public_paths(segments:Array)->void:
 	if public_paths==segments:return
+	var where:=changed_segments(public_paths,segments)
 	public_paths=segments
 	public_index=index_segments(segments)
 	road_index=index_segments(road_segments+public_paths)
-	refresh_visibility()
-	clearance_changed.emit()
+	refresh_near(where)
+	clearance_changed.emit(where)
 
 func set_roads(segments: Array) -> void:
 	if road_segments==segments:return
+	var where:=changed_segments(road_segments,segments)
 	road_segments=segments
 	road_index=index_segments(segments+public_paths)
-	refresh_visibility()
-	clearance_changed.emit()
+	refresh_near(where)
+	clearance_changed.emit(where)
+
+static func changed_segments(old: Array,new: Array) -> Array:
+	var where:=[];var before:={};var after:={}
+	for segment:Array in old:before[hash(segment)]=segment
+	for segment:Array in new:after[hash(segment)]=segment
+	for pair:Array in [[before,after],[after,before]]:
+		for key:int in pair[0]:
+			if pair[1].has(key):continue
+			var segment:Array=pair[0][key]
+			where.append(Rect2(segment[0],Vector2.ZERO).expand(segment[1]).grow(float(segment[2])))
+	return where
 
 func set_local_trails(segments:Array)->void:
 	var stamp:=hash(segments)
@@ -584,7 +598,7 @@ func set_local_trails(segments:Array)->void:
 				var point:Vector2=job.points[i]
 				var padding:float=job.radii[i]
 				if touches_trail_buckets(point,padding,dirty):show_instance(job,i,blocked(point,padding))
-	clearance_changed.emit()
+		clearance_changed.emit(dirty.keys().map(func(key:Vector2i)->Rect2:return Rect2(Vector2(key)*TRAIL_BUCKET,Vector2.ONE*TRAIL_BUCKET)))
 
 static func index_segments(segments:Array)->Dictionary:
 	var index:Dictionary={}
@@ -615,10 +629,28 @@ func on_local_trail(point:Vector2,padding:=0.)->bool:
 				if point.distance_to(a+line*t)<float(segment[2])+padding:return true
 	return false
 
+## What was cleared at the last look. Only plants beside a difference are looked at again:
+## one new hut must not make the grass of the whole tile grow anew.
+var cleared_places:Dictionary={}
+
+static func place_of(area: Dictionary) -> Rect2:
+	var reach:=Vector2(area.rx,area.rz).length() if area.has("yaw") else 0.
+	var half:=Vector2.ONE*reach if reach>0. else Vector2(area.rx,area.rz)
+	return Rect2(Vector2(area.x,area.z)-half,half*2.)
+
 func set_areas(areas: Array) -> void:
 	blockers=areas
-	refresh_visibility()
-	clearance_changed.emit()
+	var now:Dictionary={};var where:=[]
+	for area:Dictionary in areas:now[hash([area,known_plots.has(Vector2(area.x,area.z))])]=place_of(area)
+	for worn:Dictionary in worn_shapes:now[hash([worn.shape,worn.left])]=worn.box
+	for key:int in now:
+		if not cleared_places.has(key):where.append(now[key])
+	for key:int in cleared_places:
+		if not now.has(key):where.append(cleared_places[key])
+	cleared_places=now
+	if where.is_empty():return
+	refresh_near(where)
+	clearance_changed.emit(where)
 
 func show_instance(job:Dictionary,i:int,hidden:bool)->void:
 	var hidden_value:=int(hidden)
@@ -630,9 +662,14 @@ func show_instance(job:Dictionary,i:int,hidden:bool)->void:
 		if hidden:transform.basis=Basis().scaled(Vector3.ZERO)
 		var multi:MultiMesh=job.multi;multi.set_instance_transform(i,transform)
 
-func refresh_visibility() -> void:
+func refresh_near(where: Array) -> void:
+	if where.is_empty():return
 	for job:Dictionary in jobs:
-		for i in job.points.size():show_instance(job,i,blocked(job.points[i],job.radii[i]))
+		for i in job.points.size():
+			var p:Vector2=job.points[i];var padding:float=job.radii[i]
+			for place:Rect2 in where:
+				if p.x<place.position.x-padding or p.x>place.end.x+padding or p.y<place.position.y-padding or p.y>place.end.y+padding:continue
+				show_instance(job,i,blocked(p,padding));break
 
 func clear_area(x: float,z: float,rx: float,rz: float) -> void:
 	var area:={"x":x,"z":z,"rx":rx,"rz":rz}
@@ -643,4 +680,5 @@ func clear_area(x: float,z: float,rx: float,rz: float) -> void:
 			var p: Vector2=job.points[i]
 			var radius: float=job.radii[i]
 			if absf(p.x-x)<rx+radius and absf(p.y-z)<rz+radius:show_instance(job,i,true)
-	clearance_changed.emit()
+	cleared_places[hash([area,known_plots.has(Vector2(x,z))])]=place_of(area)
+	clearance_changed.emit([place_of(area)])

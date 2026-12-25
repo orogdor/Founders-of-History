@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Aside=preload("res://scripts/aside.gd")
 const Reach=preload("res://scripts/river_reach.gd")
 const Grid=preload("res://scripts/campaign_grid.gd")
 const Terrain=preload("res://scripts/detail_terrain.gd")
@@ -45,6 +46,7 @@ static func build(parent: Node3D,cells: Array,c: int,r: int,heights: Array,seed:
 		for dc in range(-2,3):
 			var sc:=c+dc;var sr:=r+dr
 			if sc<0 or sr<0 or sc>=Grid.COLS or sr>=Grid.ROWS:continue
+			Aside.breathe()
 			for source: Dictionary in Rivers.reaches_at(cells,graph,sr*Grid.COLS+sc):
 				if not source.get("river",false) or not source.get("riverTo") is Dictionary:continue
 				var to: Dictionary=source.riverTo;var tc:=int(to.c);var tr:=int(to.r)

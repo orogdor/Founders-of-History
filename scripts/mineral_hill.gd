@@ -6,8 +6,20 @@ const Rock:=preload("res://scripts/rock_kit.gd")
 const Ground:=preload("res://scripts/detail_ground_material.gd")
 const SHADER:=preload("res://scripts/mineral_hill.gdshader")
 const Grid:=preload("res://scripts/campaign_grid.gd")
+const Aside:=preload("res://scripts/aside.gd")
 const STEP:=.55
 static var finishes:={}
+## Hills that are already sculpted, by place and tile. The worker of aside.gd makes them
+## before the tile comes into sight.
+static var shapes:={}
+
+static func shape(tile:Vector2i,place:Dictionary,at:Vector2,base:float,ground:Callable,inside:Callable)->ArrayMesh:
+	var key:=hash([tile,place.good,int(place.size),int(place.variant),place.worked,place.yaw,at,base])
+	if not shapes.has(key):
+		var made:=build(place,at,base,ground,inside)
+		if shapes.size()>30:shapes.clear()
+		shapes[key]=made
+	return shapes[key]
 
 static func material(good:String,color:Color,forest:float)->ShaderMaterial:
 	var key:="%s:%s:%s"%[good,color.to_html(),forest]
@@ -27,6 +39,7 @@ static func build(place:Dictionary,at:Vector2,base:float,ground:Callable,inside:
 	var n:=ceili(span*2./STEP);var step:=span*2./n
 	var high:=PackedFloat32Array();high.resize((n+3)*(n+3));var floor_:=PackedFloat32Array();floor_.resize((n+3)*(n+3))
 	for j in n+3:
+		Aside.breathe()
 		for i in n+3:
 			var x:=-span+(i-1)*step;var z:=-span+(j-1)*step;var k:=j*(n+3)+i
 			var open:=Land.yard(good,size,variant,x,z) if worked else 0.
@@ -40,6 +53,7 @@ static func build(place:Dictionary,at:Vector2,base:float,ground:Callable,inside:
 	var uv:=PackedVector2Array();var uv2:=PackedVector2Array();var index:=PackedInt32Array()
 	for j in n:
 		for i in n:
+			if i%24==0:Aside.breathe()
 			var top:=-1.
 			for q:Vector2i in [Vector2i(0,0),Vector2i(1,0),Vector2i(1,1),Vector2i(0,1)]:top=maxf(top,high[(j+1+q.y)*(n+3)+i+1+q.x])
 			var middle:=turn*Vector3(-span+(i+.5)*step,0,-span+(j+.5)*step)
@@ -66,7 +80,7 @@ static func build(place:Dictionary,at:Vector2,base:float,ground:Callable,inside:
 	return mesh
 
 static func node(host:Node,tile:Vector2i,place:Dictionary,at:Vector2,base:float,ground:Callable,inside:Callable)->MeshInstance3D:
-	var mesh:=build(place,at,base,ground,inside)
+	var mesh:=shape(tile,place,at,base,ground,inside)
 	if mesh==null:return null
 	var made:=MeshInstance3D.new()
 	made.mesh=mesh

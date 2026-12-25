@@ -16,6 +16,13 @@ static func move(state: Dictionary,goal: Vector2,speed: float,dt: float,nav: Var
 	state.x=next.x;state.z=next.y;state.heading=atan2(goal.x-p.x,goal.y-p.y)
 	return next.distance_squared_to(p)>0.000001
 
+## Ground of a tile that nobody has mapped yet: animals only keep out of the water.
+class DryGround:
+	var view:Node
+	func _init(of:Node)->void:view=of
+	func is_open(x:float,z:float)->bool:return absf(x)<112.0 and absf(z)<97.0 and float(view.display_height(x,z))>.2
+	func herd_open(x:float,z:float)->bool:return is_open(x,z)
+
 const CORRIDOR_STEP:=3.0
 const MARK_INTERVAL:=3.6
 const MARK_LIFE:=110.0

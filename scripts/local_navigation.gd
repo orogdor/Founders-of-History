@@ -60,6 +60,7 @@ func _init(x: int,z: int,w: int,h: int,passable: Callable = Callable()) -> void:
 		return
 	mask.resize(w*h)
 	for j in h:
+		Aside.breathe()
 		for i in w:
 			mask[j*w+i] = 1 if passable.call(i+min_x,j+min_z) else 0
 	base=mask.duplicate()

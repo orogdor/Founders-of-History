@@ -523,7 +523,7 @@ func build_world(saved_world: Dictionary = {}) -> void:
 	detail_pick_heights.clear()
 	detail_world_previews.clear();detail_visual_cache.clear()
 	clear_detail_landscape_cache()
-	detail_mesh_cache.clear()
+	detail_mesh_cache.clear();tiles_ready.clear()
 	detail_ocean_cache.clear()
 	crossing_stamps.clear();changed_crossings.clear()
 	clear_territory_layers()
@@ -4008,7 +4008,7 @@ func step_town(city:Dictionary,plan:Lumber.Batch,max_step:float) -> void:
 	if float(game.time)>=float(city.get("nextLandReview",0)) and claim_heavy_slot():review_land_offers(city)
 	if detail_mode and not Aside.inside() and int(city.get("propertyRevision",0))!=revisions:
 		var view:=visible_city_detail(city)
-		if view!=null:view.sync_buildings(city,DetailView.Period.campaign_age(game,int(city.team)))
+		if view!=null:view.refresh_buildings(city,DetailView.Period.campaign_age(game,int(city.team)))
 	if float(city.get("marketClock",0.))+city_delta>=60.:
 		var active_sites:=DistrictContexts.all_buildings(city)
 		CityNeeds.Access.produce(city,int(game.ages[city.team]),city_delta,active_sites,Economy.storage_limit(active_sites,"bread"),building_climate(city))
@@ -4073,8 +4073,9 @@ func step_town(city:Dictionary,plan:Lumber.Batch,max_step:float) -> void:
 		if not city.has("economicRole") or int(city.get("specialtyEra",-1))!=int(game.ages[city.team]):
 			AISettlement.specialize(game,city,city.get("resourceSpecialization",[]),city_cell_data(city),is_coast(city.c,city.r))
 		plan_ai_rural(city)
-	if build_event.has("completed") and active:
-		if detail_mode and not Aside.inside():detail_root.sync_buildings(city,DetailView.Period.campaign_age(game,int(city.team)))
+	# A town with districts reports its finished houses with their tiles.
+	if active and (build_event.has("completed") or build_event.has("district_completed")):
+		if detail_mode and not Aside.inside():detail_root.refresh_buildings(city,DetailView.Period.campaign_age(game,int(city.team)))
 		update_status("Building finished.")
 
 func step_town_aside(city:Dictionary,max_step:float) -> void:
@@ -4102,18 +4103,7 @@ func show_town_step(city:Dictionary,changed:bool,points:Array[Vector2]) -> void:
 	live_views[view.get_instance_id()]={"view":view,"site":city,"parent":city}
 	view.play_deliveries(points)
 	if changed:view.sync_removed_resources(city.world.resources,elapsed,city.economy.buildings)
-	var stamp:=visible_city_building_stamp(city)
-	if int(view.get_meta("live_city_stamp",-1))==stamp:return
-	view.set_meta("live_city_stamp",stamp)
-	var upgrade:=DetailView.Period.campaign_age(game,int(city.team))
-	view.sync_buildings(city,upgrade)
-	for hall in city.economy.buildings:
-		if hall.type!="hall" or hall.get("virtual",false):continue
-		var hall_stamp:=hash([hall.get("x",0),hall.get("z",0),hall.get("buildingRotationV228",0),upgrade,hall.get("houseDesignV354",{})])
-		if int(view.get_meta("live_hall_stamp",-1))!=hall_stamp:
-			view.set_meta("live_hall_stamp",hall_stamp)
-			view.place_hall(hall.x,hall.z,upgrade,float(hall.get("buildingRotationV228",0)),hall.get("houseDesignV354",{}))
-		break
+	view.refresh_buildings(city,DetailView.Period.campaign_age(game,int(city.team)))
 
 func show_district_step(parent:Dictionary,district:Dictionary,changed:bool,points:Array[Vector2]) -> void:
 	var view:Node=visible_city_detail(district)
@@ -4121,9 +4111,7 @@ func show_district_step(parent:Dictionary,district:Dictionary,changed:bool,point
 	live_views[view.get_instance_id()]={"view":view,"site":district,"parent":parent}
 	view.play_deliveries(points)
 	if changed:view.sync_removed_resources(district.world.resources,elapsed,district.economy.buildings)
-	var stamp:=visible_city_building_stamp(district)
-	if int(view.get_meta("district_building_stamp",-1))!=stamp:
-		view.set_meta("district_building_stamp",stamp);view.sync_buildings(district,DetailView.Period.campaign_age(game,int(parent.team)))
+	view.refresh_buildings(district,DetailView.Period.campaign_age(game,int(parent.team)))
 
 func move_visible_people(delta:float) -> void:
 	if live_views.is_empty():return
@@ -4327,7 +4315,7 @@ func process_game(delta: float) -> void:
 			if not aside.live() or is_same(town,focused_town):add_town_to_plan(plan,town,max_step)
 		plan.solve()
 		for city:Dictionary in scheduled:
-			if aside.live() and not is_same(city,focused_town):aside.submit(step_town_aside.bind(city,max_step))
+			if aside.live() and not is_same(city,focused_town):aside.submit(step_town_aside.bind(city,max_step),false,city)
 			else:step_town(city,plan,max_step)
 		if aside.busy() and not aside.walls_due:
 			aside.walls_due=true;aside.submit(func():advance_historic_wall_surveys(.05);aside.walls_due=false)
@@ -4393,6 +4381,7 @@ func process_game(delta: float) -> void:
 		detail_root.animate_settler(settler,elapsed)
 		update_wild_tile(player,local_nav,delta,[{"x":settler.x,"z":settler.z}])
 	elif detail_mode and detail_root!=null and detail_inspection:update_wild_tile(selected,null,delta)
+	if detail_mode:move_wild_neighbours()
 	for moving in game.settlers:
 		# The web game advances settlers before AI orders are issued. Do not
 		# consume part of the current frame immediately for a new migration path.
@@ -4746,12 +4735,8 @@ func open_detail_tile_scene(at: Vector2i,world: Dictionary,context: String,empty
 
 func sync_detail_city_scene(city: Dictionary,reused: bool) -> void:
 	var age:=DetailView.Period.campaign_age(game,int(city.team))
-	var stamp:=visible_city_building_stamp(city)
-	if not reused or int(detail_root.get_meta("live_city_stamp",-1))!=stamp:
-		var hall: Dictionary=city.economy.buildings[0]
-		if not hall.get("virtual",false):detail_root.place_hall(hall.x,hall.z,age,float(hall.get("buildingRotationV228",0)),hall.get("houseDesignV354",{}))
-		detail_root.sync_buildings(city,age)
-		detail_root.set_meta("live_city_stamp",stamp)
+	if not reused:detail_root.remove_meta("live_city_stamp")
+	detail_root.refresh_buildings(city,age)
 	detail_root.port_view.update(detail_root,city,elapsed,age)
 	var training:Array=city.get("training",[])
 	if city.has("districtOf"):
@@ -4764,7 +4749,7 @@ func sync_detail_city_scene(city: Dictionary,reused: bool) -> void:
 		detail_root.add_village_life(self,"city:"+str(city.id),int(city.team))
 
 func open_selected_tile() -> void:
-	aside.drain();live_views.clear()
+	rest_aside(selected);live_views.clear()
 	if detail_mode or selected.x<0 or selected.y<0:return
 	var key:=str(selected.x)+":"+str(selected.y)
 	if not reveal_all and not game.explored[0].has(key):update_status("Discover the tile before opening it.");return
@@ -4834,8 +4819,19 @@ func open_selected_tile() -> void:
 	elif grid[index].has("ecotype"):show_tile_info(selected)
 	else:update_status("Tile %d:%d · detail map." % [selected.x+1,selected.y+1])
 
+## Work beside the picture goes on when a border is crossed. Only a town that comes into
+## focus must finish its own step first: from then on the main thread runs it.
+func rest_aside(tile:Vector2i) -> void:
+	aside.pause()
+	for city:Dictionary in game.get("cities",[]):
+		if DistrictContexts.existing(city,tile)==null:continue
+		if not is_same(city,focused_town):aside.hand_over(city)
+		return
+
 func toggle_detail(crossing_to_neighbor:=false) -> void:
-	aside.drain();live_views.clear()
+	if crossing_to_neighbor:aside.pause()
+	else:aside.drain()
+	live_views.clear()
 	if is_instance_valid(town_tool):town_tool.cancel()
 	if battle_view!=null:
 		if game.battle.get("result")!=null:close_battle_view()
@@ -5034,19 +5030,13 @@ func attach_detail_neighbors(center: Vector2i) -> void:
 	else:
 		roads=Node3D.new();roads.name="DetailRoads";roads.set_script(DetailRoads);roads.host=self;roads.center=center
 		detail_root.add_child(roads)
-	var trails: Node=detail_root.get_node_or_null("DetailTrails")
-	if trails==null:
-		trails=Node3D.new();trails.name="DetailTrails";trails.set_script(DetailTrails);trails.host=self;trails.center=center
-		detail_root.add_child(trails)
-	trails.set_process(true)
-	roads.set_paving_exclusion(trails.paved_coverage)
+	var trails:=DetailTrails.lay(detail_root,self,center)
+	roads.set_paving_exclusion(center,trails.paved_coverage)
 	if can_reuse:
 		for node_name: String in ["AmbientLife","LandOffers"]:
 			var helper:=previous.get_node_or_null(node_name)
 			if helper!=null:
 				helper.hide();previous.remove_child(helper);helper.queue_free()
-		var old_trails:=previous.get_node_or_null("DetailTrails")
-		if old_trails!=null:old_trails.set_process(false)
 	var travellers: Node3D=previous.get_node_or_null("DetailTravellers") if can_reuse else null
 	if travellers!=null:
 		travellers.recenter(detail_root,center)
@@ -5174,12 +5164,6 @@ func follow_detail_camera() -> void:
 ## Translation that also works beside the picture, where a node may not be asked.
 static func said(text: String) -> String:
 	return str(TranslationServer.translate(text))
-
-func visible_city_building_stamp(city: Dictionary) -> int:
-	var data: Array=[DetailView.Period.campaign_age(game,int(city.team))]
-	for b in city.economy.buildings:
-		data.append([b.get("type",""),b.get("x",0),b.get("z",0),b.get("ready",false),float(b.get("hp",0))>0,b.get("virtual",false),b.get("buildingRotationV228",0),b.get("shoreAngle",0),b.get("width",0),b.get("depth",0),b.get("houseUpgradeLevelV218",0),b.get("woodFortTierV1757",0),b.get("fortificationFinish",0),b.get("palisadeSpanV167",7),b.get("wallAngleV175",0),b.get("houseDesignV354",{})])
-	return hash(data)
 
 func visible_city_detail(city: Dictionary) -> Node:
 	if Aside.inside():return null
@@ -5764,6 +5748,46 @@ func detail_landscape_for(parent: Node3D,c: int,r: int,heights: Array,visual: Pa
 			if not controller.is_empty():
 				DetailView.RiverCrossing.set_period(crossing,DetailView.Period.campaign_age(game,int(controller.team)))
 	return entry.segments
+
+## Ground, water, banks, mineral hills and fields of a tile that is about to come into sight
+## are worked out beside the picture by aside.gd, so that a crossing does not stop the game.
+## True when the tile can be set up at once.
+const PREPARED_WITHIN:=2500
+var tiles_ready:={}
+func prepare_tile(at:Vector2i) -> bool:
+	if not aside.live():return true
+	var key:=preview_key(at.x,at.y)
+	if not tiles_ready.has(key):
+		if tiles_ready.size()>400:tiles_ready.clear()
+		tiles_ready[key]=Time.get_ticks_msec()
+		aside.submit(func():warm_tile(at);tiles_ready[key]=0,true)
+		return false
+	var asked:int=tiles_ready[key]
+	return asked==0 or Time.get_ticks_msec()-asked>PREPARED_WITHIN
+
+func warm_tile(at:Vector2i) -> void:
+	var heights:=DetailTerrainScript.tile_heights(grid,at.x,at.y)
+	var visual:=detail_visual_for(at.x,at.y)
+	detail_mesh_for(at.x,at.y,heights,visual)
+	detail_ocean_for(at.x,at.y,heights,visual)
+	detail_landscape_for(null,at.x,at.y,heights,visual)
+	if world_vegetation!=null:
+		world_vegetation.grounds.host=self
+		preload("res://scripts/resource_ground_view.gd").prepare(self,at,heights,visual)
+	var site:Variant=DistrictContexts.at_city(game.get("cities",[]),at)
+	if site!=null and not city_runtimes.has(str(int(site.id))+(":%d:%d"%[at.x,at.y] if site.has("districtOf") else "")):
+		var bounds:=city_navigation_bounds(site)
+		var river:=river_navigation_for(at.x,at.y,heights)
+		var mask:=DetailTerrainScript.walkable_mask(heights,visual,bounds.position.x,bounds.position.y,bounds.size.x,bounds.size.y,river)
+		cliff_ground.paint_navigation(mask,bounds.position.x,bounds.position.y,bounds.size.x,bounds.size.y,Grid.center(at.x,at.y))
+		var key:=detail_surface_key(at.x,at.y,game,int(crossing_stamps.get(at,0)))
+		if detail_visual_cache.has(key):
+			prepared_city_terrain[key]={"cell":at,"bounds":bounds,"heights":heights,"visual":detail_visual_cache[key],"river":river,"mask":mask,"cliff_revision":cliff_ground.revision}
+
+## Footways of the wild tile that the camera is about to enter; its animals walk on them.
+func prepare_walk(at:Vector2i) -> void:
+	if not aside.live() or DistrictContexts.at_city(game.get("cities",[]),at)!=null or not game.get("tileWorlds",{}).has("%d:%d"%[at.x,at.y]):return
+	aside.submit(func():detail_unit_nav(at,-10001),true)
 
 func prepare_local_navigation() -> void:
 	local_nav=ensure_settler_navigation(settler)
@@ -6594,7 +6618,7 @@ func refresh_house_context(ctx:Dictionary)->void:
 	var runtime:=ensure_city_runtime(ctx)
 	runtime.nav.rebuild(ctx.economy.buildings,ctx.world.resources)
 	var view:=visible_city_detail(ctx)
-	if view!=null:view.sync_buildings(ctx,DetailView.Period.campaign_age(game,int(ctx.team)))
+	if view!=null:view.refresh_buildings(ctx,DetailView.Period.campaign_age(game,int(ctx.team)))
 
 func ensure_city_runtime(city: Dictionary) -> Dictionary:
 	Aside.breathe()
@@ -7559,6 +7583,14 @@ var process_serial:=0
 const HEAVY_JOBS_PER_SECOND:=24.0
 const HEAVY_JOBS_BURST:=1.0
 var heavy_job_budget:=HEAVY_JOBS_BURST
+## Long jobs for the picture alone (streets of the next tile) take one frame each.
+var visual_slot:=-1
+func claim_visual_slot()->bool:
+	var frame:=Engine.get_process_frames()
+	if frame<=visual_slot+1:return false
+	visual_slot=frame
+	return true
+
 func claim_heavy_slot()->bool:
 	if Aside.inside():return true
 	if heavy_job_budget<1.0:return false
@@ -8154,7 +8186,7 @@ const HarborGrowth=preload("res://scripts/harbor_growth.gd")
 ## A jetty has moved to the present shore: draw the open tile again.
 func show_moved_buildings(ctx:Dictionary)->void:
 	var draw:=func()->void:
-		if detail_mode and int(selected.x)==int(ctx.c) and int(selected.y)==int(ctx.r):detail_root.sync_buildings(ctx,DetailView.Period.campaign_age(game,int(ctx.team)))
+		if detail_mode and int(selected.x)==int(ctx.c) and int(selected.y)==int(ctx.r):detail_root.refresh_buildings(ctx,DetailView.Period.campaign_age(game,int(ctx.team)))
 	Aside.settled(draw)
 
 func expand_harbor(parent:Dictionary,ctx:Dictionary,dock:Dictionary)->bool:
@@ -9007,6 +9039,29 @@ func district_nav_for(ctx: Dictionary,worker: Dictionary) -> LocalNavigation:
 	var key:="%s:%s:%s:%s" % [ctx.id,ctx.c,ctx.r,worker.get("workerKey","")]
 	if not district_agents.has(key) or int(district_agents[key].revision)!=base.revision:district_agents[key]={"revision":base.revision,"nav":base.clone_for_agent()}
 	var nav:LocalNavigation=district_agents[key].nav;nav.trail_time=elapsed;return nav
+
+## Animals on the tiles around keep moving too: a deer must not freeze, nor a gull hang in
+## the air, because the camera has crossed a border. For the picture only.
+const WILD_REACH:=70.0
+var wild_turn:=0
+func move_wild_neighbours() -> void:
+	if battle_view!=null or not is_instance_valid(detail_root):return
+	var around:=detail_root.get_node_or_null("NeighborTiles");var eye:=get_viewport().get_camera_3d()
+	if around==null or eye==null:return
+	var tiles:=around.get_children();var started:=Time.get_ticks_usec()
+	for i in tiles.size():
+		var tile:Node=tiles[(wild_turn+i)%tiles.size()]
+		var view:Node=tile.get_node_or_null("Nature")
+		if view==null or view.camera_gap(eye)>WILD_REACH:continue
+		var at:Vector2i=tile.get_meta("coords",Vector2i(-1,-1))
+		var site:Variant=DistrictContexts.at_city(game.get("cities",[]),at) if str(view.get_meta("detail_context","")).begins_with("city:") else null
+		var nav:Variant=null
+		if site!=null:nav=city_runtimes.get(str(int(site.id))+(":%d:%d"%[at.x,at.y] if site.has("districtOf") else ""),{}).get("nav")
+		if nav==null:nav=view.dry_ground()
+		var since:=clampf(elapsed-float(view.get_meta("wild_time",elapsed)),0.,.25);view.set_meta("wild_time",elapsed)
+		view.update_wildlife(site if site!=null else {},elapsed,since,nav)
+		if Time.get_ticks_usec()-started>1500:
+			wild_turn=(wild_turn+i+1)%tiles.size();return
 
 func update_wild_tile(tile: Vector2i,nav: Variant,delta: float,people: Array=[]) -> void:
 	var city: Variant=DistrictContexts.at_city(game.get("cities",[]),tile)

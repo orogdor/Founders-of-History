@@ -417,9 +417,9 @@ func refine_active_ground_cover(delta: float) -> void:
 	close_cover=null
 	ground_cover.show()
 	ground_cover.clearance_changed.connect(on_cover_clearance_changed)
-	on_cover_clearance_changed()
+	on_cover_clearance_changed([])
 
-func on_cover_clearance_changed()->void:
+func on_cover_clearance_changed(_where: Array)->void:
 	# Decorative companions and forest fill follow the same live road/plot mask
 	# as the ground plants. Resource trees stay owned by the simulation.
 	fill_stamp="";tree_pending=true
@@ -670,6 +670,9 @@ func conform_field(model:Node3D,ready:=true)->void:
 			model.add_child(grain)
 			grain.transform=(inverse*model.global_transform).affine_inverse()
 
+## Yards already fitted to the ground of this tile.
+var laid_yards:Dictionary={}
+
 func conform_designed_yard(model: Node3D) -> void:
 	# The cursor can move the same preview between a slope and a flat
 	# site. Start from the original mesh and fittings at every new pose.
@@ -712,15 +715,23 @@ func conform_designed_yard(model: Node3D) -> void:
 			lift=0.051
 		if preview:originals[candidate]=candidate.mesh
 		var original:ArrayMesh=candidate.mesh;var adjusted:=ArrayMesh.new()
+		var to_detail:Transform3D=global_transform.affine_inverse()*candidate.global_transform;var to_yard:=to_detail.affine_inverse()
+		# The same yard on the same ground needs no second measuring.
+		var laid:=0 if preview else hash([original.get_instance_id(),Vector3(to_detail.origin).snapped(Vector3.ONE*.002),to_detail.basis,model.position.y,lift,boundary,resource_lift(model.position.x,model.position.z)])
+		if laid!=0 and laid_yards.has(laid):
+			candidate.mesh=laid_yards[laid][1];continue
 		for surface in original.get_surface_count():
 			var arrays:=original.surface_get_arrays(surface);var vertices:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
-			var to_detail:Transform3D=global_transform.affine_inverse()*candidate.global_transform;var to_yard:=to_detail.affine_inverse()
 			for i in vertices.size():
 				var at:Vector3=to_detail*vertices[i]
 				at.y=display_height(at.x,at.z)+(at.y-model.position.y if boundary else lift)
 				vertices[i]=to_yard*at
 			arrays[Mesh.ARRAY_VERTEX]=vertices;adjusted.add_surface_from_arrays(original.surface_get_primitive_type(surface),arrays);adjusted.surface_set_material(surface,original.surface_get_material(surface))
 		candidate.mesh=adjusted
+		if laid!=0:
+			if laid_yards.size()>600:laid_yards.clear()
+			# The source is kept with it: a freed mesh could pass its number on to another one.
+			laid_yards[laid]=[original,adjusted]
 
 static var deposit_paints:Dictionary={}
 static func paint_deposit(deposit:Node3D,kind:String)->void:
@@ -1019,6 +1030,7 @@ func add_instances(scene: PackedScene, transforms: Array[Transform3D]) -> MultiM
 
 func place_hall(x: float, z: float,age:=0,rotation:=0.0,design: Dictionary={}) -> void:
 	visual_period=clampi(age,0,6)
+	set_meta("live_hall_stamp",hall_stamp({"x":x,"z":z,"buildingRotationV228":rotation,"houseDesignV354":design},age))
 	if ground_cover!=null:ground_cover.clear_area(x,z,7.0,6.5)
 	for resource in resources:
 		if resource.kind != "tree": continue
@@ -1131,7 +1143,75 @@ func track_construction(model:Node3D,b:Dictionary,design:Dictionary)->void:
 		model.scale.y*=0.15+0.85*ratio
 	construction_models.append({"model":model,"building":b,"duration":duration,"base_scale":base_scale,"early":state})
 
+## What the houses of a tile look like. A tile keeps the stamp of what it shows, whoever
+## asked for it, so that crossing its border never builds the same houses again.
+static func building_stamp(buildings: Array,age: int) -> int:
+	var data: Array=[clampi(age,0,6)]
+	for b:Dictionary in buildings:
+		data.append([b.get("type",""),b.get("x",0),b.get("z",0),b.get("ready",false),float(b.get("hp",0))>0,b.get("virtual",false),b.get("disabled",false),b.get("buildingRotationV228",0),b.get("shoreAngle",0),b.get("width",0),b.get("depth",0),b.get("baseY"),b.get("shellType",""),b.get("shellScale",[]),b.get("houseUpgradeLevelV218",0),b.get("woodFortTierV1757",0),b.get("fortificationFinish",0),b.get("fortificationEra",0),b.get("palisadeSpanV167",7),b.get("wallAngleV175",0),b.get("wallStair",false),b.get("fittings",{}),b.get("edge",{}),b.get("retainedLot",[]),b.get("houseDesignV354",{})])
+	return hash(data)
+
+static func hall_stamp(hall: Dictionary,age: int) -> int:
+	return hash([float(hall.get("x",0)),float(hall.get("z",0)),float(hall.get("buildingRotationV228",0)),clampi(age,0,6),hall.get("houseDesignV354",{})])
+
+## Brings the houses up to date, and only if something has changed. True when it had to.
+func refresh_buildings(city: Dictionary,age: int) -> bool:
+	if int(get_meta("live_city_stamp",-1))==building_stamp(city.economy.buildings,age):return false
+	for hall:Dictionary in city.economy.buildings:
+		if hall.get("type","")!="hall" or hall.get("virtual",false):continue
+		if int(get_meta("live_hall_stamp",-1))!=hall_stamp(hall,age):
+			place_hall(hall.x,hall.z,age,float(hall.get("buildingRotationV228",0)),hall.get("houseDesignV354",{}))
+		break
+	sync_buildings(city,age)
+	return true
+
+## Finished houses are kept when a tile is brought up to date, unless the plot of one within
+## this many metres has changed: a new hut must not build the whole town again.
+const KEEP_CLEAR:=30.0
+var kept_houses:Dictionary={}
+var built_ground:=0
+var known_plots:Dictionary={}
+
+## Walls stand in one row with their neighbours, also those of the next tile, and so do the
+## works of a harbour. They stay as long as nothing in the row has changed.
+var wall_stamp:=0
+var port_stamp:=0
+var walls_stand:=false
+var port_stands:=false
+var wall_parts:Array=[]
+var wall_foot:Array=[]
+const PASSING:=["hp","progress","workThisTick","status","workers","builders","total","log","stock","damage","lastHit","lastLandedAt","lastLandedKind","unloadUntil","unloadStart"]
+
+static func row_stamp(buildings: Array,kinds: Array,age: int) -> int:
+	var rows:=[age]
+	for b:Dictionary in buildings:
+		if b.get("type","") not in kinds:continue
+		var look:=b.duplicate();look.up=float(b.get("hp",0))>0
+		for key:String in PASSING:look.erase(key)
+		rows.append(look)
+	return hash(rows)
+
+func can_keep(b: Dictionary) -> bool:
+	if not b.get("ready",false) or b.type in ["hall","bridge"]:return false
+	if b.type=="dock" or b.type in Waterfront.TYPES:return port_stands
+	return walls_stand or b.type not in Fortifications.TYPES
+
+## What the neighbours of a house see of it: its place and its plot, finished or not.
+static func plot_key(b: Dictionary) -> int:
+	return hash([b.get("type",""),b.get("shellType",""),float(b.get("x",0)),float(b.get("z",0)),b.get("virtual",false),float(b.get("hp",0))>0,float(b.get("buildingRotationV228",0)),float(b.get("wallAngleV175",0)),b.get("shoreAngle",0),b.get("width",0),b.get("depth",0),b.get("woodFortTierV1757",0),b.get("palisadeSpanV167",7),b.get("houseDesignV354",{}),b.get("retainedLot",[])])
+
+func house_key(b: Dictionary,plan: Dictionary,age: int) -> int:
+	var x:=float(b.get("x",0));var z:=float(b.get("z",0))
+	var land:=[display_height(x,z),display_height(x+9.,z),display_height(x-9.,z),display_height(x,z+9.),display_height(x,z-9.)]
+	return hash([plot_key(b),b.get("ready",false),b.get("disabled",false),b.get("wallAxis",false),b.get("shellScale",[]),b.get("houseUpgradeLevelV218",0),b.get("fortificationFinish",0),b.get("inlandCoast",false),b.get("baseY"),land,plan,age])
+
 func sync_buildings(city: Dictionary,age:=0) -> void:
+	set_meta("live_city_stamp",building_stamp(city.economy.buildings,age))
+	var ground:=hash([heights,visual_heights,resource_places.shown if is_instance_valid(resource_places) and "shown" in resource_places else 0])
+	if ground!=built_ground:
+		# On other ground every wall, yard and terrace has to be fitted again.
+		built_ground=ground;wall_stamp=0;port_stamp=0
+		kept_houses.clear();house_traces.clear();laid_yards.clear();set_meta("wall_foot",{})
 	preload("res://scripts/tailor_outfits.gd").set_city(city)
 	var fort_neighbors:Array=city.economy.buildings;var owner_node:Node=get_parent()
 	while owner_node!=null:
@@ -1164,7 +1244,7 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 	for crossing in river_crossings:
 		if crossing.get_meta("crossing_tile",Vector2i(-1,-1))==tree_cell:
 			RiverCrossing.set_period(crossing,age)
-	if building_root != null: building_root.queue_free()
+	var former:=building_root
 	building_root=Node3D.new()
 	construction_models.clear()
 	mill_rotors.clear()
@@ -1174,16 +1254,40 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 	var worn_shapes:=[]
 	var worn_plots:={}
 	var foot:=GroundBlend.new(self,age)
-	var shade:=SurfaceTool.new()
-	shade.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var shade_at:=PackedVector3Array();var shade_tint:=PackedColorArray()
 	var fort_models:Dictionary={}
-	var shade_count:=0
 	var yard_walls:=preload("res://scripts/shared_yard_walls.gd").effective(city.economy.buildings)
 	yard_collision.clear()
 	for i:int in yard_walls:
 		var home:Dictionary=city.economy.buildings[i]
 		var shape:Dictionary=preload("res://scripts/shared_yard_walls.gd").resolved_plan(home.houseDesignV354,yard_walls[i])
 		yard_collision[Vector2(home.x,home.z)]=home.merged({"houseDesignV354":shape},true)
+	var plans:Array=[];var keys:=PackedInt64Array();var known:={};var plots:={};var traces:={};var changes:=PackedVector2Array()
+	for building_index in city.economy.buildings.size():
+		var b: Dictionary=city.economy.buildings[building_index]
+		var plan:Dictionary=b.get("houseDesignV354",{})
+		if yard_walls.has(building_index):plan=yard_collision[Vector2(b.x,b.z)].houseDesignV354
+		if b.get("shellType",b.type)=="house" and age>0 and b.get("ready",false):
+			var id:=building_design_id("house",age,plan)
+			if Period.age_of(id)>0:
+				plan=(plan if saved_design_id("house",plan)==id else Period.get_plan(id)).duplicate()
+				var door:=LocalNavigation.door(b)
+				plan.yardTrade=trades.get(Vector2i(roundi(door.x),roundi(door.z)),"")
+				plan.yardProsperous=int(b.get("houseUpgradeLevelV218",0))>0 or (age==2 and int(plan.get("siteShape",-1))==2)
+		var key:=house_key(b,plan,age)
+		plans.append(plan);keys.append(key);known[key]=null
+		plots[plot_key(b)]=Vector2(b.get("x",0),b.get("z",0))
+	for key:int in plots:
+		if not known_plots.has(key):changes.append(plots[key])
+	for key:int in known_plots:
+		if not plots.has(key):changes.append(known_plots[key])
+	known_plots=plots
+	var wall_row:=row_stamp(fort_neighbors,Fortifications.TYPES,age)
+	walls_stand=wall_row==wall_stamp and former!=null
+	wall_stamp=wall_row
+	var port_row:=row_stamp(city.economy.buildings,Waterfront.TYPES+["dock"],age)
+	port_stands=port_row==port_stamp and former!=null
+	port_stamp=port_row
 	for building_index in city.economy.buildings.size():
 		var b: Dictionary=city.economy.buildings[building_index]
 		if not b.get("virtual",false) and float(b.get("hp",0))>0:
@@ -1222,10 +1326,11 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 					EarlyBuild.update(finished,1.)
 					if is_instance_valid(finished.frame):finished.frame.free()
 					shell.remove_meta("raising_job")
-			add_period_building_ground(hall_model,hall_design)
-			if note_worn_ground(hall_model,hall_design,worn_shapes):worn_plots[Vector2(b.x,b.z)]=true
+			var trace:=trace_house(hall_model,b,hall_design)
+			period_building_ground.append_array(trace[0]);worn_shapes.append_array(trace[1])
+			if trace[2]:worn_plots[Vector2(b.x,b.z)]=true
+			shade_at.append_array(trace[3]);shade_tint.append_array(trace[4])
 			register_stair_surfaces(hall_model)
-			shade_count+=ContactShades.add_building(shade,self,hall_model,b,hall_design)
 			foot.add(hall_model,b,hall_design)
 		if b.get("virtual",false) or float(b.get("hp",0))<=0 or b.type=="hall":continue
 		if b.type=="bridge" and b.get("ready",false):
@@ -1233,54 +1338,55 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 				if crossing.get_meta("crossing_tile",Vector2i(-1,-1))==tree_cell:
 					add_bridge_fittings(crossing,b.get("houseDesignV354",{}),age,building_index)
 			continue
-		clear_area(b.x,b.z,LocalNavigation.clearance(b))
-		var y := display_height(b.x,b.z)
-		var variation:=PaintedMaterials.variant_at(tree_cell,Vector2(b.x,b.z),b.get("shellType",b.type))
-		var model:Node3D
-		var plan:Dictionary=b.get("houseDesignV354",{})
-		if preload("res://scripts/fortification_profile.gd").uses_model(b):
-			model=preload("res://scripts/fortification_models.gd").create(b,age,fort_neighbors)
-		elif b.type in Waterfront.TYPES:
-			model=WaterfrontModels.create(b,age,variation,city.economy.buildings)
-		elif b.type=="dock":
-			model=dock_model(age,plan,variation,b.get("ready",false),false,WaterfrontModels.jetty_reach(b,city.economy.buildings))
-		else:
+		var plan:Dictionary=plans[building_index]
+		var model:=keep_house(b,keys[building_index],changes)
+		var kept:=model!=null
+		if not kept:
+			clear_area(b.x,b.z,LocalNavigation.clearance(b))
+			var y := display_height(b.x,b.z)
 			var shell:String=b.get("shellType",b.type)
-			if yard_walls.has(building_index):plan=yard_collision[Vector2(b.x,b.z)].houseDesignV354
-			if shell=="house" and age>0 and b.get("ready",false):
-				var id:=building_design_id(shell,age,plan)
-				if Period.age_of(id)>0:
-					plan=(plan if saved_design_id(shell,plan)==id else Period.get_plan(id)).duplicate()
-					var door:=LocalNavigation.door(b)
-					plan.yardTrade=trades.get(Vector2i(roundi(door.x),roundi(door.z)),"")
-					plan.yardProsperous=int(b.get("houseUpgradeLevelV218",0))>0 or (age==2 and int(plan.get("siteShape",-1))==2)
-			model=create_designed_building(shell,age,plan,int(b.get("woodFortTierV1757",1)),variation,b.get("inlandCoast",false))
-		if model==null:
-			continue
-		if b.type=="field":
-			fit_field(model,float(b.get("width",16)),float(b.get("depth",16)))
-		elif b.get("shellScale") is Array and b.shellScale.size()==3:
-			model.scale*=Vector3(b.shellScale[0],b.shellScale[1],b.shellScale[2])
-		elif b.type=="house" and int(b.get("houseUpgradeLevelV218",0))>=1:
-			model.scale*=Vector3(1.,1.42,1.) if b.get("houseDesignV354",{}).has("lotOrigin") else Vector3(1.12,1.42,1.10)
-		if b.has("baseY"):
-			y=y+float(b.baseY)-Terrain.detail_height(heights,b.x,b.z) if b.get("riverBankV276",false) else float(b.baseY)
-		model.position=Vector3(b.x,y,b.z)
-		configure_wall_transform(model,b)
+			var variation:=PaintedMaterials.variant_at(tree_cell,Vector2(b.x,b.z),shell)
+			if preload("res://scripts/fortification_profile.gd").uses_model(b):
+				model=preload("res://scripts/fortification_models.gd").create(b,age,fort_neighbors)
+			elif b.type in Waterfront.TYPES:
+				model=WaterfrontModels.create(b,age,variation,city.economy.buildings)
+			elif b.type=="dock":
+				model=dock_model(age,plan,variation,b.get("ready",false),false,WaterfrontModels.jetty_reach(b,city.economy.buildings))
+			else:
+				model=create_designed_building(shell,age,plan,int(b.get("woodFortTierV1757",1)),variation,b.get("inlandCoast",false))
+			if model==null:
+				continue
+			if b.type=="field":
+				fit_field(model,float(b.get("width",16)),float(b.get("depth",16)))
+			elif b.get("shellScale") is Array and b.shellScale.size()==3:
+				model.scale*=Vector3(b.shellScale[0],b.shellScale[1],b.shellScale[2])
+			elif b.type=="house" and int(b.get("houseUpgradeLevelV218",0))>=1:
+				model.scale*=Vector3(1.,1.42,1.) if b.get("houseDesignV354",{}).has("lotOrigin") else Vector3(1.12,1.42,1.10)
+			if b.has("baseY"):
+				y=y+float(b.baseY)-Terrain.detail_height(heights,b.x,b.z) if b.get("riverBankV276",false) else float(b.baseY)
+			model.position=Vector3(b.x,y,b.z)
+			configure_wall_transform(model,b)
 		model.name="Building_"+str(building_index)
 		building_root.add_child(model)
-		if b.type=="dock":WaterfrontModels.add_approach(model,b,age,display_height)
+		known[keys[building_index]]=model
+		if not kept and b.get("ready",false) and b.type in Fortifications.TYPES:walls_stand=false
+		if b.type=="dock" and not kept:WaterfrontModels.add_approach(model,b,age,display_height)
 		var design:=placed_design(model,plan) if b.type not in ["field","bridge","dock"]+Waterfront.TYPES else {}
-		if not b.has("baseY"):Foundation.fit(model,design,display_height,foundation_sites)
-		add_period_building_ground(model,design)
-		if b.type not in Fortifications.WALLS and note_worn_ground(model,design,worn_shapes):worn_plots[Vector2(b.x,b.z)]=true
-		shade_count+=ContactShades.add_building(shade,self,model,b,design)
+		if not kept and not b.has("baseY"):Foundation.fit(model,design,display_height,foundation_sites)
+		var trace:Array=house_traces.get(keys[building_index],[]) if kept else []
+		if trace.is_empty():trace=trace_house(model,b,design)
+		traces[keys[building_index]]=trace
+		period_building_ground.append_array(trace[0]);worn_shapes.append_array(trace[1])
+		if trace[2]:worn_plots[Vector2(b.x,b.z)]=true
+		shade_at.append_array(trace[3]);shade_tint.append_array(trace[4])
 		foot.add(model,b,design)
 		model.set_meta("building_index",building_index)
 		var ready: bool=b.get("ready",false)
-		if ready and b.type in ["story_circle","theater"]:
-			CultureVenues.attach_court_ground(model,b.type,age,display_height)
-		if ready and not b.get("disabled",false):add_hearth_smoke(model,str(b.get("shellType",b.type)),age,variation)
+		if ready and not kept:
+			if b.type in ["story_circle","theater"]:CultureVenues.attach_court_ground(model,b.type,age,display_height)
+			if not b.get("disabled",false):
+				var shell:=str(b.get("shellType",b.type))
+				add_hearth_smoke(model,shell,age,PaintedMaterials.variant_at(tree_cell,Vector2(b.x,b.z),shell))
 		if ready:
 			if not b.get("disabled",false) and preload("res://scripts/fortification_profile.gd").uses_model(b):fort_models[building_index]=model
 			register_stair_surfaces(model)
@@ -1290,7 +1396,7 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 				timber_tower_sites[Vector2(b.x,b.z)]={"model":model,"layout":profile.timber_tower_layout(small),"floor":profile.floor_height(b,age),"small":small}
 		if ready and b.type in Fortifications.WALLS:
 			street_walls.append(b)
-		if b.type=="field":
+		if b.type=="field" and not kept:
 			conform_field(model,ready or EarlyBuild.supported(model))
 		if not ready and (EarlyBuild.supported(model) or (not b.has("shellType") and b.type!="field")):
 			# The terrace is already built. It stays level through both the
@@ -1303,26 +1409,33 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 		if b.type=="field":
 			street_fields.append(b)
 		else:
-			conform_designed_yard(model)
+			if not kept:conform_designed_yard(model)
 			if ready:add_street_frontage(model,b)
 		if ready and b.type in ["watermill","windmill"]:
 			var pattern := "IronMillWheel*" if b.type=="watermill" else "MillSails"
 			for rotor in model.find_children(pattern,"Node3D",true,false):
 				mill_rotors.append(rotor)
 
+	kept_houses=known;house_traces=traces
 	var sea:=get_node_or_null("SeaSurface") as MeshInstance3D
 	if sea!=null:DetailOcean.dredge(sea.material_override,Waterfront.pools(city.economy.buildings))
-	ramparts.rebuild(city.economy.buildings,fort_models,age,display_height)
-	patrol_revision=-1
-	if shade_count>0:ContactShades.install(building_root,shade)
+	if not walls_stand:
+		ramparts.rebuild(city.economy.buildings,fort_models,age,display_height)
+		patrol_revision=-1
+	if not shade_at.is_empty():ContactShades.install(building_root,shade_at,shade_tint)
 	if is_instance_valid(resource_places) and "yards" in resource_places:
 		resource_places.clear_yards()
 		cover_areas.append_array(resource_places.yards)
 	if ground_cover!=null:
 		ground_cover.set_worn_shapes(worn_shapes,worn_plots)
 		ground_cover.set_areas(cover_areas)
-	dress_ramparts(city,age,fort_models,foot)
+	if walls_stand:
+		for part:Variant in wall_parts:
+			if is_instance_valid(part) and part.get_parent()!=null:part.reparent(building_root,false)
+	else:wall_foot=foot.apart(dress_ramparts.bind(city,age,fort_models,foot))
+	foot.merge(wall_foot)
 	foot.install(building_root)
+	if former!=null:former.queue_free()
 	if had_period_buildings or not period_building_ground.is_empty():
 		for resource in resources:
 			if resource.kind=="berry" and berry_models.has(resource.id):
@@ -1330,6 +1443,33 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 	if visual_period>0:
 		tree_sync_buildings=city.economy.buildings
 		tree_pending=true
+
+## What a house leaves on the ground around it: its floors, its bare plot and the shade at
+## the foot of its walls. Measured once as long as the house stands.
+var house_traces:Dictionary={}
+func trace_house(model: Node3D,b: Dictionary,design: Dictionary) -> Array:
+	var floors:=period_building_ground;period_building_ground=[]
+	add_period_building_ground(model,design)
+	var ground:=period_building_ground;period_building_ground=floors
+	var bare:=[]
+	var worn: bool=b.type not in Fortifications.WALLS and note_worn_ground(model,design,bare)
+	var dark:=SurfaceTool.new();dark.begin(Mesh.PRIMITIVE_TRIANGLES)
+	if ContactShades.add_building(dark,self,model,b,design)<1:return [ground,bare,worn,PackedVector3Array(),PackedColorArray()]
+	var arrays:=dark.commit_to_arrays()
+	return [ground,bare,worn,arrays[Mesh.ARRAY_VERTEX],arrays[Mesh.ARRAY_COLOR]]
+
+## The house that stands here already, taken out of the former town.
+func keep_house(b: Dictionary,key: int,changes: PackedVector2Array) -> Node3D:
+	if not can_keep(b):return null
+	var model:Variant=kept_houses.get(key)
+	if not is_instance_valid(model) or model.is_queued_for_deletion() or model.get_parent()==null:return null
+	if b.type not in Fortifications.TYPES+Waterfront.TYPES+["dock"]:
+		var here:=Vector2(b.x,b.z)
+		for at in changes:
+			if at.distance_squared_to(here)<KEEP_CLEAR*KEEP_CLEAR:return null
+	kept_houses[key]=null
+	model.get_parent().remove_child(model)
+	return model
 
 ## Colours, gear and earthworks of the walls, and somebody to shut the gates.
 func dress_ramparts(city:Dictionary,age:int,models:Dictionary,foot)->void:
@@ -1340,12 +1480,14 @@ func dress_ramparts(city:Dictionary,age:int,models:Dictionary,foot)->void:
 		gear.add(models[i],b,city.economy.buildings)
 		var leaves:Node=models[i].get_node_or_null("GateLeaves")
 		if leaves!=null:gates.append({"leaves":leaves,"at":Vector2(b.x,b.z)})
+	var before:=building_root.get_child_count()
 	gear.install(building_root)
-	if gates.is_empty():return
-	var watch:=GateWatch.new()
-	building_root.add_child(watch)
-	watch.setup(self,city,gates)
-	if watch.host!=null:watch.tend(true)
+	if not gates.is_empty():
+		var watch:=GateWatch.new()
+		building_root.add_child(watch)
+		watch.setup(self,city,gates)
+		if watch.host!=null:watch.tend(true)
+	wall_parts=building_root.get_children().slice(before)
 
 # The river supplies the full-length span. Position edited fittings on its
 # actual sloping deck without stretching the objects to the length of the river.
@@ -1888,7 +2030,7 @@ func update_hoofprints(time: float) -> void:
 	if time<next_tracks:return
 	next_tracks=time+1.0
 	var marks: Array=[]
-	var host:=get_parent()
+	var host:=main_scene()
 	var snow:=host!=null and host.has_method("weather_at") and float(host.current_weather.get("cover",0.))>.24
 	for resource in resources:
 		for mark: Dictionary in resource.get("corridor",{}).get("marks",[]):
@@ -1947,7 +2089,8 @@ func trail_at(point: Vector2,time: float) -> Dictionary:
 
 func update_herd_followers(resource: Dictionary,animal: Node3D,nav: Variant,time: float,clip: String) -> void:
 	var moving: bool=not resource.get("corridor",{}).get("route",[]).is_empty()
-	var nearby: bool=animal.position.distance_to(get_viewport().get_camera_3d().global_position)<125.0 if get_viewport().get_camera_3d()!=null else false
+	var camera:=get_viewport().get_camera_3d()
+	var nearby: bool=camera!=null and animal.global_position.distance_to(camera.global_position)<125.0
 	var followers: Array=herd_followers.get(resource.id,[])
 	var kind:=str(resource.get("species","deer"))
 	if moving and nearby and followers.is_empty() and (kind=="deer" or kind in Fauna.HERDS):
@@ -1985,9 +2128,14 @@ func add_feeding_bird(resource:Dictionary,sea:bool)->void:
 			if entry.has("wading"):break
 	feeding_birds.append(entry)
 
+var dry_land:RefCounted
+func dry_ground() -> RefCounted:
+	if dry_land==null:dry_land=WildlifeMotion.DryGround.new(self)
+	return dry_land
+
 func update_fish(time: float) -> void:
 	var remaining:=96.0
-	var host:=get_parent()
+	var host:=main_scene()
 	if not fish_models.is_empty() and not fish_cell.is_empty() and host!=null and host.has_method("city_cell_data") and not host.game.is_empty():
 		remaining=preload("res://scripts/fishery.gd").stock(host.game,fish_cell)
 	var seal_food:Dictionary={}
@@ -2015,7 +2163,7 @@ func update_fish(time: float) -> void:
 ## Linna koduloomad (kanad hoovides, koerad ukse ees; scripts/town_animals.gd). Ainult välimus.
 var town_animals: Node3D
 func update_town_animals(city: Dictionary,time: float,delta: float,nav: Variant,people: Array) -> void:
-	var host:=get_parent()
+	var host:=main_scene()
 	if city.is_empty() or nav==null or host==null or not "game" in host or not host.has_method("daylight_hour"):return
 	if town_animals==null or not is_instance_valid(town_animals):
 		town_animals=preload("res://scripts/town_animals.gd").new();town_animals.name="TownAnimals";town_animals.view=self;add_child(town_animals)

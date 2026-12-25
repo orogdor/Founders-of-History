@@ -51,13 +51,21 @@ func add(model:Node3D,building:Dictionary,design:Dictionary)->void:
 	view.set_meta("wall_foot",known)
 	var key:=hash([building.x,building.z,building.type,age,model.transform,building.get("wallAngle",0),design.hash()])
 	if not known.has(key):
-		var kept:=[cells,soil_at,soil_uv,soil_tint]
-		cells={};soil_at=PackedVector3Array();soil_uv=PackedVector2Array();soil_tint=PackedColorArray()
-		survey(model,building,design)
+		var part:=apart(survey.bind(model,building,design))
 		if known.size()>400:known.clear()
-		known[key]=[cells,soil_at,soil_uv,soil_tint]
-		cells=kept[0];soil_at=kept[1];soil_uv=kept[2];soil_tint=kept[3]
-	var part:Array=known[key]
+		known[key]=part
+	merge(known[key])
+
+## What one piece of work plants and spreads, kept for the next time.
+func apart(work:Callable)->Array:
+	var kept:=[cells,soil_at,soil_uv,soil_tint]
+	cells={};soil_at=PackedVector3Array();soil_uv=PackedVector2Array();soil_tint=PackedColorArray()
+	work.call()
+	var part:=[cells,soil_at,soil_uv,soil_tint]
+	cells=kept[0];soil_at=kept[1];soil_uv=kept[2];soil_tint=kept[3]
+	return part
+
+func merge(part:Array)->void:
 	for cell:Vector2i in part[0]:
 		if not cells.has(cell):cells[cell]={}
 		for kind:String in part[0][cell]:

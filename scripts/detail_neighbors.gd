@@ -12,10 +12,12 @@ const Period=preload("res://scripts/house_period_styles.gd")
 const DetailWorld=preload("res://scripts/detail_world.gd")
 const VisualRiver=preload("res://scripts/visual_river.gd")
 const Districts=preload("res://scripts/district_context.gd")
+const Trails=preload("res://scripts/detail_trails.gd")
 var host_node: Node
 var pending: Array=[]
 var center_tile:=Vector2i.ZERO
 var warmed: Dictionary={}
+var walked:=Vector2i(-1,-1)
 var last_target:=Vector2.ZERO
 var heading:=Vector2.ZERO
 var worker: Thread
@@ -122,14 +124,16 @@ func _process(_delta: float) -> void:
 	last_target=target
 	if not pending_ground.is_empty():
 		var lead:=target+heading*65.0
-		var best:=0
-		for i in range(1,pending_ground.size()):
-			var candidate:=offset(pending_ground[i]-center_tile)
-			var current:=offset(pending_ground[best]-center_tile)
-			if lead.distance_squared_to(Vector2(candidate.x,candidate.z))<lead.distance_squared_to(Vector2(current.x,current.z)):best=i
-		var at: Vector2i=pending_ground.pop_at(best)
-		if explored(host_node,at):add_ground(at)
-		return
+		var gap:=func(at: Vector2i) -> float:
+			var middle:=offset(at-center_tile)
+			return lead.distance_squared_to(Vector2(middle.x,middle.z))
+		pending_ground.sort_custom(func(a: Vector2i,b: Vector2i) -> bool:return gap.call(a)<gap.call(b))
+		for at: Vector2i in pending_ground.duplicate():
+			if not explored(host_node,at):pending_ground.erase(at);continue
+			# Land that is still being worked out comes a moment later; the game does not wait.
+			if not host_node.prepare_tile(at):continue
+			pending_ground.erase(at);add_ground(at)
+			return
 	prewarm_edge(target)
 	if worker!=null:
 		if worker.is_alive():return
@@ -138,6 +142,7 @@ func _process(_delta: float) -> void:
 			host_node.keep_detail_preview(active_item.preview_key,generated)
 			add_known_nature(host_node,active_item.tile,active_item.at,active_item.heights,int(active_item.index),generated)
 		active_item={}
+		return
 	if pending.is_empty():return
 	var lead:=target+heading*65.0
 	var best:=0
@@ -168,6 +173,7 @@ func prewarm_edge(target: Vector2) -> void:
 	var direction:=Vector2i(signi(roundi(target.x)) if absf(target.x)>55 else 0,signi(roundi(target.y)) if absf(target.y)>48 else 0)
 	if direction==Vector2i.ZERO:return
 	var next:=center_tile+direction
+	if host_node.aside.live() and next!=walked and explored(host_node,next):walked=next;host_node.prepare_walk(next)
 	for dz in [0,-1,1]:
 		for dx in [0,-1,1]:
 			var at:=next+Vector2i(dx,dz)
@@ -176,6 +182,9 @@ func prewarm_edge(target: Vector2) -> void:
 			if not host_node.reveal_all and not host_node.game.explored[0].has("%d:%d" % [at.x,at.y]):continue
 			var stage:=int(warmed.get(at,0))
 			if stage>=4:continue
+			if host_node.aside.live():
+				host_node.prepare_tile(at);warmed[at]=4
+				continue
 			var heights:=Terrain.tile_heights(host_node.grid,at.x,at.y)
 			var visual: PackedVector4Array=host_node.detail_visual_for(at.x,at.y)
 			match stage:
@@ -231,7 +240,6 @@ func add_known_nature(host: Node,tile: Node3D,at: Vector2i,heights: Array,index:
 		if nature.ground_cover!=null:nature.ground_cover.set_roads(tile.get_meta("road_segments",[]))
 	nature.sync_removed_resources(world.resources,float(host.game.time),buildings)
 	if city!=null:
-		nature.set_meta("live_city_stamp",host.visible_city_building_stamp(city))
 		nature.person=Node3D.new();nature.add_child(nature.person)
 		var hall: Dictionary=city.economy.buildings[0];var upgrade:=Period.campaign_age(host.game,int(city.team))
 		if not hall.get("virtual",false):nature.place_hall(hall.x,hall.z,upgrade,float(hall.get("buildingRotationV228",0)),hall.get("houseDesignV354",{}))
@@ -242,6 +250,7 @@ func add_known_nature(host: Node,tile: Node3D,at: Vector2i,heights: Array,index:
 		var hall: Dictionary=buildings[0];var age:=Discoveries.village_age(host.game,village)
 		nature.place_hall(hall.x,hall.z,age,float(hall.buildingRotationV228),hall.get("houseDesignV354",{}));nature.sync_buildings({"economy":{"buildings":buildings}},age)
 		nature.add_village_life(host,"landmark:"+str(village.id),int(village.get("claimedBy",-1)) if village.get("claimedBy")!=null else -1,true)
+	if city!=null or village!=null:Trails.lay(nature,host,at)
 	return true
 
 static func context_key(city: Variant,village: Variant,ruin: Dictionary) -> String:

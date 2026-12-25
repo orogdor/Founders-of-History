@@ -18,7 +18,10 @@ static var gap_trace:Array=[]
 static var trace:=false
 
 var thread:Thread
-var jobs:Array[Callable]=[]
+var jobs:Array=[] # what to do and the town it steps, or null
+var hurried:=0 # so many of the first jobs were wanted soon
+var current_town:Variant=null
+var only_this:=false
 var current:=false
 var released:=false
 var quitting:=false
@@ -48,9 +51,11 @@ func live() -> bool:
 func busy() -> bool:
 	return current or not jobs.is_empty()
 
-func submit(job: Callable) -> void:
+## `soon` puts the job before the others: the camera is on its way to what it makes.
+func submit(job: Callable,soon:=false,town: Variant=null) -> void:
 	if jobs.is_empty() and not current:waiting_since=Time.get_ticks_msec()
-	jobs.append(job)
+	if soon:jobs.insert(mini(hurried,jobs.size()),[job,town]);hurried+=1
+	else:jobs.append([job,town])
 
 ## True inside a job: no nodes, no waiting for the renderer.
 static func inside() -> bool:
@@ -88,9 +93,10 @@ func work() -> void:
 		inside_job=true
 		if trace:last_breath=Time.get_ticks_usec()
 		while not jobs.is_empty():
-			var job:Callable=jobs.pop_front();current=true
-			if job.is_valid():job.call()
-			current=false
+			var row:Array=jobs.pop_front();current_town=row[1];current=true;hurried=maxi(0,hurried-1)
+			if row[0].is_valid():row[0].call()
+			current=false;current_town=null
+			if only_this:stop=true
 			breathe()
 		inside_job=false
 		idle.post()
@@ -147,8 +153,25 @@ func drain() -> void:
 		released=false;running=false
 	pause()
 
+## A town comes into focus and the main thread runs it from now on. A step of it that has
+## not begun is dropped, the time stays on the clock of the town; one that has begun is
+## finished. All other work waits for its turn.
+func hand_over(town: Variant) -> void:
+	if thread==null:return
+	pause()
+	for i in range(jobs.size()-1,-1,-1):
+		if jobs[i][1]==null or not is_same(jobs[i][1],town):continue
+		jobs.remove_at(i)
+		if i<hurried:hurried-=1
+	if not current or current_town==null or not is_same(current_town,town):return
+	only_this=true;stop=false;released=true;running=true
+	gate.post()
+	while not settle(1000):pass
+	only_this=false;released=false;running=false
+	pause()
+
 func forget() -> void:
-	pause();jobs.clear();drain();afterwards.clear();walls_due=false
+	pause();jobs.clear();hurried=0;drain();afterwards.clear();walls_due=false
 
 func close() -> void:
 	if thread==null:return

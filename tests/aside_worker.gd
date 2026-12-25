@@ -34,6 +34,15 @@ func run() -> void:
 	check(seen==[true,"second","later:false","settled:false"],"Calls that need nodes run on the main thread: "+str(seen))
 	check(aside.stuck==0,"No pause ran out of time")
 	aside.submit(long_job);aside.release();aside.forget();check(not aside.busy(),"A new game starts without old jobs")
+	# A town that comes into focus: its begun step is finished, a waiting one is dropped, and
+	# the work for the others stays where it was.
+	var near:={"id":1};var far:={"id":2};count=0;seen.clear()
+	aside.submit(long_job,false,near);aside.submit(func():seen.append("far"),false,far);aside.submit(func():seen.append("near again"),false,near)
+	aside.release();OS.delay_msec(4);aside.hand_over(near)
+	check(count==400000 and not seen.has("near again") and aside.jobs.size()==1,"The step of the town in focus is finished alone: %d %s"%[count,seen])
+	aside.submit(func():seen.append("soon"),true);aside.drain()
+	check(seen.find("soon")>0 and seen.find("soon")<seen.find("far") and not seen.has("near again"),"Work for the camera goes first: "+str(seen))
+	check(aside.stuck==0,"Handing a town over ran out of time")
 	aside.close()
 	# A walk of 2 m/s, seen at 60 frames a second, with steps that come late or early.
 	var view:=View.new();view.sim_step=.1

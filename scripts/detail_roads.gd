@@ -21,7 +21,8 @@ var port_defense:=LongWalls.new()
 
 func blocks_port_wall(p:Vector2)->bool:
 	return port_defense.obstructs(p-Vector2(position.x,position.z))
-var city_paving: Dictionary={}
+## Paved streets of the towns in sight, by tile. A world road is cut away below them.
+var pavings: Dictionary={}
 
 var rendered_center:=Vector2i.ZERO
 var recenter_frames:=0
@@ -32,10 +33,19 @@ func recenter(at: Vector2i) -> void:
 	stamp=""
 	recenter_frames=4
 
-func set_paving_exclusion(coverage: Dictionary) -> void:
-	if coverage.is_empty() and city_paving.is_empty():return
-	city_paving=coverage
-	stamp=""
+func set_paving_exclusion(tile: Vector2i,coverage: Dictionary) -> void:
+	if coverage.is_empty() and not pavings.has(tile):return
+	if coverage.is_empty():pavings.erase(tile)
+	else:pavings[tile]=coverage
+	if absi(tile.x-center.x)<=1 and absi(tile.y-center.y)<=1:stamp=""
+
+## Number of the paved tile around a point, or 0. A road gets one surface for each of them.
+func paved_part(at: Vector2i) -> int:
+	return (at.y-center.y+1)*3+at.x-center.x+2 if pavings.has(at) else 0
+
+func paved_at(point: Vector2) -> bool:
+	var step:=Vector2i(((point+Vector2(112.5,97.5))/Vector2(225,195)).floor())
+	return Paving.contains(pavings.get(center+step,{}),point-Vector2(step)*Vector2(225,195))
 
 func _process(_delta: float) -> void:
 	if host==null:return
@@ -98,7 +108,7 @@ func rebuild() -> void:
 				if view!=null:obstacles.append_array(trunk_obstacles(view.resources,edge.points,tile_center))
 				var local_points:=local_road(edge.points,tile_center,obstacles,level)
 				var tile_offset := Vector2(dc * 225, dr * 195)
-				var group := Vector3i(age, level, PeriodPath.variant_at(at))
+				var group := Vector4i(age, level, PeriodPath.variant_at(at), paved_part(at))
 				var tile_segments := []
 				var total_distance:=0.0
 				for i in range(local_points.size()-1):
@@ -151,9 +161,9 @@ func rebuild() -> void:
 		var mouths := Junction.join(anchor, junction.branches)
 		if mouths.is_empty():
 			continue
-		var group: Vector3i = mouths[0].segment.group
+		var group: Vector4i = mouths[0].segment.group
 		for mouth: Dictionary in mouths:
-			var candidate: Vector3i = mouth.segment.group
+			var candidate: Vector4i = mouth.segment.group
 			if candidate.y > group.y:
 				group = candidate
 		Junction.fill(surface_for(surfaces, group), anchor, mouths, host.detail_rendered_height, world_offset, 0.045)
@@ -164,20 +174,21 @@ func rebuild() -> void:
 	for segment: Dictionary in draw_segments:
 		if segment.get("hidden", false):
 			continue
-		var group: Vector3i = segment.group
+		var group: Vector4i = segment.group
 		if group.x == 6 and group.y == 4:
 			line_count += mark_lane(lane_lines, segment.a, segment.b, segment.distance)
 		if group.x == 2 and group.y >= 3:
 			curb_count += roadside_stones(edging, segment.a, segment.b, segment.across * 0.88, segment.distance, segment.fade_start, segment.fade_end)
 		PeriodPath.ribbon(surface_for(surfaces, group), segment.a, segment.b, segment.across, host.detail_rendered_height, world_offset, 0.045, segment.shoulder, segment.rise, segment.fade_start, segment.fade_end)
-	for surface_id: Vector3i in surfaces:
+	for surface_id: Vector4i in surfaces:
 		var node := MeshInstance3D.new()
 		node.mesh = surfaces[surface_id].commit()
 		var material:=PeriodPath.finish(surface_id.x,surface_id.y,surface_id.z)
-		if not city_paving.is_empty():
+		if surface_id.w>0:
+			var tile:=center+Vector2i((surface_id.w-1)%3-1,(surface_id.w-1)/3-1)
 			material=material.duplicate() as ShaderMaterial
 			material.set_shader_parameter("cut_below_paving",true)
-			Paving.attach_mask(material,city_paving,world_offset)
+			Paving.attach_mask(material,pavings[tile],Vector2(tile)*Vector2(225,195))
 		node.material_override=material
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(node)
@@ -252,7 +263,7 @@ func add_branch(junctions: Dictionary, anchor: Vector2, tile: String, segments: 
 	junctions[anchor].branches.append({"direction": (finish - start).normalized(), "segments": segments, "forward": forward})
 
 
-func surface_for(surfaces: Dictionary, group: Vector3i) -> SurfaceTool:
+func surface_for(surfaces: Dictionary, group: Vector4i) -> SurfaceTool:
 	if not surfaces.has(group):
 		var surface := SurfaceTool.new()
 		surface.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -320,7 +331,7 @@ func roadside_stones(surface:SurfaceTool,a:Vector2,b:Vector2,normal:Vector2,rout
 			if finish-start<.10:continue
 			var back:=a+along*start+normal*(side*.90)
 			var front:=a+along*finish+normal*(side*.90)
-			if Paving.contains(city_paving,back) or Paving.contains(city_paving,back.lerp(front,0.5)) or Paving.contains(city_paving,front):
+			if paved_at(back) or paved_at(back.lerp(front,0.5)) or paved_at(front):
 				continue
 			var y_back:float=host.detail_rendered_height(back.x,back.y)+.16
 			var y_front:float=host.detail_rendered_height(front.x,front.y)+.16

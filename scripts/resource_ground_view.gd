@@ -2,6 +2,7 @@ extends Node3D
 ## Draws the places of resource_grounds.gd: one batch per mesh on the campaign map,
 ## fitted to the ground of its tile in the detail map.
 
+const Aside:=preload("res://scripts/aside.gd")
 const Grounds:=preload("res://scripts/resource_grounds.gd")
 const Plantation:=preload("res://scripts/plantation.gd")
 const Art:=preload("res://scripts/resource_art.gd")
@@ -72,23 +73,31 @@ static func carpet(list: Array,spot: Callable,scale: Vector2,steps: int,overview
 	var vertices:=PackedVector3Array();var colors:=PackedColorArray();var normals:=PackedVector3Array();var uvs:=PackedVector2Array();var indices:=PackedInt32Array()
 	for place:Dictionary in list:
 		var frame_x:=Vector2(cos(place.yaw),-sin(place.yaw));var frame_y:=Vector2(sin(place.yaw),cos(place.yaw))
-		var first:=vertices.size();var n:=steps*2+1
+		var n:=steps*2+1
+		var spots:=PackedVector2Array();var inks:=PackedColorArray();var ways:=PackedVector2Array()
 		for j in n:
+			Aside.breathe()
 			for i in n:
 				var u:=float(i-steps)/steps*1.06;var v:=float(j-steps)/steps*1.06
 				var p:Vector2=place.at+(frame_x*u+frame_y*v)*place.radius
-				vertices.append(spot.call(p));normals.append(Vector3.UP)
-				var ink:Color=Grounds.soil(place,u,v,p).srgb_to_linear();colors.append(ink)
+				spots.append(p);inks.append(Grounds.soil(place,u,v,p).srgb_to_linear())
 				# Across the rows, in metres.
-				uvs.append(Vector2(u,v)*place.radius*4.2/float(Grounds.SPACING[place.kind].y)/(stretch(place.kind) if overview else 1.0) if place.worked else Vector2(0,.5))
+				ways.append(Vector2(u,v)*place.radius*4.2/float(Grounds.SPACING[place.kind].y)/(stretch(place.kind) if overview else 1.0) if place.worked else Vector2(0,.5))
+		# The height of the ground is slow to read; ask only where soil is drawn.
+		var at:=PackedInt32Array();at.resize(n*n);at.fill(-1)
 		for j in n-1:
 			for i in n-1:
-				var a:=first+j*n+i
-				if maxf(maxf(colors[a].a,colors[a+1].a),maxf(colors[a+n].a,colors[a+n+1].a))<.01:continue
+				if i%16==0:Aside.breathe()
+				var a:=j*n+i
+				if maxf(maxf(inks[a].a,inks[a+1].a),maxf(inks[a+n].a,inks[a+n+1].a))<.01:continue
 				if only.has_area():
 					var p:Vector2=place.at+(frame_x*((i+.5-steps)/steps)+frame_y*((j+.5-steps)/steps))*1.06*place.radius
 					if not only.has_point(p):continue
-				indices.append_array(PackedInt32Array([a,a+1,a+n,a+1,a+n+1,a+n]))
+				for k:int in [a,a+1,a+n,a+n+1]:
+					if at[k]>=0:continue
+					at[k]=vertices.size()
+					vertices.append(spot.call(spots[k]));normals.append(Vector3.UP);colors.append(inks[k]);uvs.append(ways[k])
+				indices.append_array(PackedInt32Array([at[a],at[a+1],at[a+n],at[a+1],at[a+n+1],at[a+n]]))
 	var mesh:=ArrayMesh.new()
 	if indices.is_empty():return mesh
 	var arrays:=[];arrays.resize(Mesh.ARRAY_MAX)
@@ -220,6 +229,28 @@ func clear_yards() -> void:
 			view.hide_tree(resource.id)
 			break
 
+## Soil of the fields that are already laid out, by place and tile.
+static var tilths:={}
+func tilled(place: Dictionary,center: Vector2) -> ArrayMesh:
+	var key:=hash([tile,signature([place]),place.yaw])
+	if not tilths.has(key):
+		var made:=carpet([place],func(p):
+			var q:Vector2=(p-center)*Grounds.XZ
+			return Vector3(q.x,ground(q)+.07,q.y),Grounds.XZ,30,false,Rect2(center-Vector2.ONE*25.0,Vector2.ONE*50.0))
+		if tilths.size()>40:tilths.clear()
+		tilths[key]=made
+	return tilths[key]
+
+## The long part of the work for a tile that is not in sight yet, on the worker of aside.gd.
+static func prepare(main: Node,at: Vector2i,tile_heights: Array,tile_visual: PackedVector4Array) -> void:
+	var plan:=new();plan.host=main;plan.tile=at;plan.heights=tile_heights;plan.visual=tile_visual
+	var center:=Grid.center(at.x,at.y)
+	for place:Dictionary in main.world_vegetation.grounds.over(at):
+		var spot:Vector2=(place.at-center)*Grounds.XZ
+		if place.hill:MineralHill.shape(at,place,spot,plan.ground(spot),plan.ground,inside)
+		else:plan.tilled(place,center)
+	plan.free()
+
 func field(place: Dictionary,at: Vector2,center: Vector2) -> void:
 	var blocks:={}
 	for item:Array in Grounds.plants(place,1.0):
@@ -244,7 +275,5 @@ func field(place: Dictionary,at: Vector2,center: Vector2) -> void:
 		var farm:=fitted(Art.farmstead(place.kind,place.age,false,false),Basis(Vector3.UP,place.yaw),spot,ground(spot));
 		if farm!=null:farm.name="Farmstead";add_child(farm)
 	var soil:=MeshInstance3D.new();soil.name="ResourceSoil"
-	soil.mesh=carpet([place],func(p):
-		var q:Vector2=(p-center)*Grounds.XZ
-		return Vector3(q.x,ground(q)+.07,q.y),Grounds.XZ,30,false,Rect2(center-Vector2.ONE*25.0,Vector2.ONE*50.0))
+	soil.mesh=tilled(place,center)
 	soil.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;add_child(soil)
