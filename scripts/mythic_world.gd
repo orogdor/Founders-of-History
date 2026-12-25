@@ -531,7 +531,9 @@ func refresh_detail(record: Dictionary) -> void:
 				continue
 			var model:=instantiate_creature(site.kind,int(site.members[i].variant))
 			if not model:continue
-			if site.kind=="orc":Equipment.equip(model,int(site.age),site.members[i].role=="stone_thrower")
+			if Equipment.ARMS.has(site.kind):
+				var ranged:bool=str(site.members[i].get("role",""))=="stone_thrower"
+				Equipment.equip(model,int(site.age),ranged,Equipment.rank(site.kind,int(site.id),i,ranged),int(site.id)*5+i)
 			parent.add_child(model);record.items[actor_key]=model
 			model.set_meta("actor",{"site":site,"member":i,"record":record,"raid":false})
 			models.append(weakref(model))
@@ -542,6 +544,9 @@ func refresh_detail(record: Dictionary) -> void:
 		if record.items.has(key):continue
 		var model:=instantiate_creature(raid.kind,int(raid.variant))
 		if not model:continue
+		if Equipment.ARMS.has(raid.kind):
+			var home:=Rules.site_by_id(host.game,int(raid.site));var who:=int(raid.get("member",0))
+			Equipment.equip(model,int(home.get("age",0)),false,Equipment.rank(raid.kind,int(raid.site),who),int(raid.site)*5+who)
 		parent.add_child(model);record.items[key]=model;model.set_meta("actor",{"data":raid,"record":record,"raid":true});models.append(weakref(model))
 	for damage: Dictionary in fire_tiles.get(record.tile,[]):
 		var building: Dictionary=damage.building
@@ -735,7 +740,7 @@ func update_models(stopped: bool,delta:=1.0/60.0) -> void:
 					model.remove_meta("defending")
 					Jobs.clear(model)
 				life=Village.plan(site,member,float(host.game.time),places)
-			if model.has_meta("orc_gear"):model.get_meta("orc_gear").visible=life.get("armed",false)
+			Equipment.show_gear(model,bool(life.get("armed",false)))
 			var finish_trip:=false
 			if survey!=null and survey.layout.get("bank_valid",false) and model.has_meta("fetch_leg") and life.act not in ["fetch","guard","eat","sleep","sit"]:
 				var at_home:=Vector2(model.position.x,model.position.z).distance_squared_to(survey.paths.bank[0])<.20

@@ -217,7 +217,9 @@ static func plan(site: Dictionary,member: int,time: float,places: Dictionary={})
 			var ph:=(time+member*17.0)*.05
 			goal=Vector2(cos(ph),sin(ph))*float(place.patrol)+fire*.5;face=goal+Vector2(-sin(ph),cos(ph))
 			clip="prowl" if act=="sneak" or kind=="goblin" else "walk"
-	return {"act":act,"goal":goal,"face":face,"clip":clip,"rate":rate}
+	# Watch and rounds are walked in arms; at work, meals and rest they stand by the wall.
+	var armed:=act in ["guard","patrol","sneak","track"] and clip!="signal"
+	return {"act":act,"goal":goal,"face":face,"clip":clip,"rate":rate,"armed":armed}
 
 ## Külarekvisiit: istumispakud, puuvirn ja hakkpakk, nahaaluse / saagihunniku, kivihunnik ja kondid.
 static func props(site: Dictionary,parent: Node3D,places: Dictionary={}) -> void:
