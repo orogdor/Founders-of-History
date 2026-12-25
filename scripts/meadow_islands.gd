@@ -16,6 +16,7 @@ static func mesh_for(kind:String)->Mesh:
 		paint=ShaderMaterial.new()
 		paint.shader=Flora.PAINT
 		paint.set_shader_parameter("sway",.057)
+		paint.set_shader_parameter("screen_ink",1.)
 	builder.set_material(paint)
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=12371+idx*7829

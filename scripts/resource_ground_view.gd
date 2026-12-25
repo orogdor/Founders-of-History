@@ -3,6 +3,7 @@ extends Node3D
 ## fitted to the ground of its tile in the detail map.
 
 const Grounds:=preload("res://scripts/resource_grounds.gd")
+const Plantation:=preload("res://scripts/plantation.gd")
 const Art:=preload("res://scripts/resource_art.gd")
 const MineralHill:=preload("res://scripts/mineral_hill.gd")
 const MineWorks:=preload("res://scripts/mine_works.gd")
@@ -233,7 +234,7 @@ func field(place: Dictionary,at: Vector2,center: Vector2) -> void:
 		middle/=blocks[key].size()
 		var frames:Array=blocks[key].map(func(f):return Transform3D(f.basis,f.origin-middle))
 		for far:bool in [false,true]:
-			var node:=batch(Art.mesh(place.kind,key[0],far,false),frames);node.position=middle
+			var node:=batch(Plantation.mesh(place.kind,key[0],far) if Plantation.has(place.kind,far) else Art.mesh(place.kind,key[0],far,false),frames);node.position=middle
 			if far:node.visibility_range_begin=NEAR
 			else:node.visibility_range_end=NEAR
 			node.visibility_range_begin_margin=6.0;node.visibility_range_end_margin=6.0

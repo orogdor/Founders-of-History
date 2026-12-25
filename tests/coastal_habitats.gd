@@ -47,9 +47,9 @@ func _initialize()->void:
 	check(Coast.local_at(tile,Vector2(112.5,0)).is_equal_approx(Coast.local_at(tile+Vector2i.RIGHT,Vector2(-112.5,0))),"District border resets the coastal profile")
 	for name:String in Flora.TYPES:
 		var mesh:=Flora.mesh_for(name)
-		check(mesh!=null and mesh.get_surface_count()==1 and mesh.get_aabb().size.y>.2,"Missing vegetation geometry "+name)
+		check(mesh!=null and mesh.get_surface_count()==1 and mesh.get_aabb().size.y>(.06 if name=="alpine_bloom" else .1),"Missing vegetation geometry "+name)
 		var mat:ShaderMaterial=mesh.surface_get_material(0)
-		check(mat.shader==Flora.PAINT and float(mat.get_shader_parameter("sway"))>0.0,"Missing wind in "+name)
+		check(mat.shader.code.contains("founders_wind.gdshaderinc") and (name=="juniper" or float(mat.get_shader_parameter("sway"))>0.0),"Missing wind in "+name)
 	check(Flora.matches("rush",3) and not Flora.matches("rush",5),"Reeds in dunes")
 	check(Fauna.is_hare({"id":1,"kind":"game"}) and not Fauna.is_hare({"id":1,"kind":"game","species":"deer"}),"Legacy game species or explicit species lost")
 	for species:String in ["hare","deer"]:

@@ -69,17 +69,29 @@ func grass()->void:
 
 func crowns()->void:
 	for kind:String in Trees.HEIGHTS:
-		var library:MeshLibrary=load(Trees.DIRECTORY+kind+".res")
 		for variant in 5:
-			var baked:=library.get_item_mesh(variant*3)
-			var near:=Trees.mesh_for(kind,variant,"near")
-			var far:=Trees.mesh_for(kind,variant,"far")
-			check(kind=="palm" or near.surface_get_array_index_len(0)>baked.surface_get_array_index_len(0)*1.3,"%s %d has a thin crown"%[kind,variant])
-			check(near.surface_get_array_index_len(0)/3<6000,"%s %d is too heavy"%[kind,variant])
-			check(far==library.get_item_mesh(variant*3+2),"%s %d far picture was rebuilt"%[kind,variant])
-			var a:=baked.get_aabb().size;var b:=near.get_aabb().size
-			check(b.y<a.y*1.12 and b.x<a.x*1.25 and b.z<a.z*1.25,"%s %d outgrew its clearance"%[kind,variant])
-		for map in ["","_shape"]:check((load(Trees.TWIGS+kind+map+".webp") as Texture2D).get_height()>=1024,kind+map+" is below the agreed detail")
+			var near:=Trees.mesh_for(kind,variant,"near") as ArrayMesh
+			var close:=Trees.mesh_for(kind,variant,"close") as ArrayMesh
+			check(close.surface_get_array_index_len(0)>near.surface_get_array_index_len(0)*2,"%s %d has a thin crown"%[kind,variant])
+			check(close.surface_get_array_index_len(0)/3<17000,"%s %d is too heavy"%[kind,variant])
+			var a:=near.get_aabb().size;var b:=close.get_aabb().size
+			check(b.y<a.y*1.15 and b.x<a.x*1.35 and b.z<a.z*1.35,"%s %d outgrew its clearance"%[kind,variant])
+		var twig:String=Trees.COUSINS.get(kind,kind)
+		for map in ["","_shape"]:check((load(Trees.TWIGS+twig+map+".webp") as Texture2D).get_height()>=2048,twig+map+" is below the agreed detail")
+	# Every bush, flower and mushroom of the ground cover exists.
+	const Cover_:=preload("res://scripts/detail_ground_cover.gd")
+	for climate:String in Cover_.SHRUBS:
+		for bush:Array in Cover_.SHRUBS[climate]:check(Cover_.mesh_for(bush[0],bush[1])!=null and Cover_.SPREADS.has(bush[0]),"%s has no %s"%[climate,bush[0]])
+	for climate:String in Cover_.CARPETS:
+		for low:Array in Cover_.CARPETS[climate]:check(Cover_.mesh_for(low[0],low[1])!=null,"%s has no %s"%[climate,low[0]])
+	const Wild:=preload("res://scripts/wild_flora.gd")
+	for flower:String in Wild.MEADOW+Wild.WOODLAND:
+		var full:=Wild.mesh_for("flower_"+flower);var light:=Wild.mesh_for("flower_"+flower,true)
+		check(light.surface_get_array_index_len(0)<full.surface_get_array_index_len(0),flower+" is not lighter from afar")
+		check(full.get_aabb().end.y>.05 and full.get_aabb().end.y<.75,"%s stands %.2f m"%[flower,full.get_aabb().end.y])
+	for mushroom:String in Wild.FUNGI:
+		var high:=Wild.mesh_for(mushroom).get_aabb().end.y
+		check(high>.03 and high<.20,"%s stands %.2f m"%[mushroom,high])
 
 func crops()->void:
 	const Grain=preload("res://scripts/field_grain.gd")

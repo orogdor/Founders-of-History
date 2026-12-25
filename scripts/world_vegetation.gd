@@ -25,8 +25,11 @@ var route_mask:=preload("res://scripts/woodland_road_mask.gd").new()
 const CHUNK:=8
 const SCALE:=0.04
 const MAX_CHUNKS:=96
-const TREE_KINDS:=["oak","lime","birch","pine","spruce","palm"]
-const TREE_HEIGHTS:={"oak":2.4244623,"lime":2.3191163,"birch":2.5285895,"pine":2.95,"spruce":2.95,"palm":2.6344731}
+const TREE_KINDS:=["oak","lime","birch","maple","willow","olive","fig","pine","spruce","cypress","palm"]
+const TREE_HEIGHTS:={"oak":2.4244623,"lime":2.3191163,"birch":2.5285895,"maple":2.36,"willow":2.12,"olive":1.46,"fig":2.95,"pine":2.95,"spruce":2.95,"cypress":2.62,"palm":2.6344731}
+## Three of the five forms are enough here and keep the number of batches down.
+const FORMS:=3
+const SLIM:=["pine","spruce","cypress"]
 const REFERENCE_HEIGHTS=PaintedTrees.HEIGHTS
 const TINTS:=["ffffff","f3f7e6","e6efd6","fff4de","e2ead9","f7f1d4"]
 var host: Node
@@ -51,7 +54,7 @@ var lod_stamp: String=""
 func _ready() -> void:
 	grounds.host=host # the detail map and WorldLife ask before the first chunk is drawn
 	for kind in TREE_KINDS:
-		for variant in 5:
+		for variant in FORMS:
 			var key: String=kind+":"+str(variant)
 			meshes[key]=PaintedTrees.baked(kind,variant,"mid")
 			meshes[key+":far"]=PaintedTrees.baked(kind,variant,"far")
@@ -119,6 +122,7 @@ func map_material(kind: String) -> ShaderMaterial:
 	if not map_materials.has(kind):
 		map_materials[kind]=PaintedTrees.tree_material(kind).duplicate()
 		map_materials[kind].set_shader_parameter("map_growth",tree_growth)
+		map_materials[kind].set_shader_parameter("sheds",0.) # a wood must not leave the map in winter
 	return map_materials[kind]
 
 static func growth_at(zoom: float) -> float:
@@ -287,7 +291,7 @@ func tree_lod(node: MultiMeshInstance3D,center: Vector3) -> void:
 	var height:=float(node.get_meta("tree_height",0.0))*tree_growth;var distance:=maxf(0.001,host.camera.position.distance_to(center))
 	var pixels:=height*get_viewport().get_visible_rect().size.y*get_window().content_scale_factor/(2.0*tan(deg_to_rad(host.camera.fov/2.0))*distance)
 	var previous: String=node.get_meta("tree_lod","far")
-	var level: String="near" if pixels>(52.0 if previous=="near" else 62.0) else "mid" if pixels>(17.0 if previous=="mid" else 20.0) else "far"
+	var level: String="near" if pixels>(74.0 if previous=="near" else 86.0) else "mid" if pixels>(19.0 if previous=="mid" else 23.0) else "far"
 	if level=="near" and not meshes.has(key+":near"):
 		var parts:=key.split(":")
 		meshes[key+":near"]=PaintedTrees.baked(parts[0],int(parts[1]),"near")
@@ -375,10 +379,10 @@ func build_chunk(key: String,serial: int) -> void:
 						tree_kind="palm" if oasis and choice<0.75 else "cactus"
 					if tree_kind.is_empty():continue
 					var variant_noise:=sin(p.x*12.9898+p.y*78.233)*43758.5453
-					var variant:=mini(4,floori((variant_noise-floorf(variant_noise))*5.0))
+					var variant:=floori((variant_noise-floorf(variant_noise))*(FORMS-.001))
 					var mesh_key:=tree_kind if tree_kind=="cactus" else tree_kind+":"+str(variant)
 					if not meshes.has(mesh_key):continue
-					var size: float=(3.8+k*4.2)*0.45*(1.2 if forest else 1.0)/(1.25 if tree_kind=="cactus" else 1.7 if tree_kind in ["pine","spruce"] else 1.6 if tree_kind=="birch" else 1.45)*SCALE
+					var size: float=(3.8+k*4.2)*0.45*(1.2 if forest else 1.0)/(1.25 if tree_kind=="cactus" else 1.7 if tree_kind in SLIM else 1.6 if tree_kind=="birch" else 1.45)*SCALE
 					var position:=Vector3((p.x-Grid.WORLD_CENTER_X)*SCALE,Terrain.mesh_elevation(host.world_mesh_samples,p.x,p.y),(p.y-Grid.WORLD_CENTER_Z)*SCALE)
 					if position.y<=Terrain.OCEAN_Y:continue
 					var model_scale: float=size if tree_kind=="cactus" else size*float(TREE_HEIGHTS[tree_kind])/float(REFERENCE_HEIGHTS[tree_kind])
@@ -400,9 +404,9 @@ func build_chunk(key: String,serial: int) -> void:
 					var tree_kind:=Scatter.kind(biome,float(host.heat[index]),float(host.moisture[index]),Geography.noise(p.x*0.13,p.y*0.17,seed_value))
 					if tree_kind.is_empty():continue
 					var variant_noise:=sin(p.x*12.9898+p.y*78.233)*43758.5453
-					var variant:=mini(4,floori((variant_noise-floorf(variant_noise))*5.0));var mesh_key:=tree_kind+":"+str(variant)
+					var variant:=floori((variant_noise-floorf(variant_noise))*(FORMS-.001));var mesh_key:=tree_kind+":"+str(variant)
 					if not meshes.has(mesh_key):continue
-					var size: float=(5.6 if tree_kind in ["pine","spruce"] else 5.2 if tree_kind=="birch" else 4.6)*(0.65+Scatter.random_value(gx,gz,seed_value,74)*0.5)*SCALE
+					var size: float=(5.6 if tree_kind in SLIM else 5.2 if tree_kind=="birch" else 4.6)*(0.65+Scatter.random_value(gx,gz,seed_value,74)*0.5)*SCALE
 					var model_scale: float=size*float(TREE_HEIGHTS[tree_kind])/float(REFERENCE_HEIGHTS[tree_kind])
 					var position:=Vector3((p.x-Grid.WORLD_CENTER_X)*SCALE,Terrain.mesh_elevation(host.world_mesh_samples,p.x,p.y),(p.y-Grid.WORLD_CENTER_Z)*SCALE)
 					if position.y<=Terrain.OCEAN_Y:continue
@@ -522,8 +526,8 @@ func plant_stand(sets: Dictionary,biome: String,middle: Vector2,count: int,gap: 
 		var roll:=Scatter.random_value(key,j,seed_value,831);var tree:=Scatter.kind(biome,float(host.heat[index]),float(host.moisture[index]),Scatter.random_value(key,j,seed_value,832))
 		if tree.is_empty():
 			append_small_nature(sets,"shrub",p,(2.2+roll*2.2)*SCALE,roll*TAU,Color("b0a177"));continue
-		var size:=(4.6+roll*3.6)*.54/(1.7 if tree in ["pine","spruce"] else 1.6 if tree=="birch" else 1.45)*SCALE*float(TREE_HEIGHTS[tree])/float(REFERENCE_HEIGHTS[tree])
-		sets[tree+":"+str(floori(roll*4.99))].append({"transform":Transform3D(Basis(Vector3.UP,roll*41.0).scaled(Vector3.ONE*size),Vector3((p.x-Grid.WORLD_CENTER_X)*SCALE,y,(p.y-Grid.WORLD_CENTER_Z)*SCALE)),
+		var size:=(4.6+roll*3.6)*.54/(1.7 if tree in SLIM else 1.6 if tree=="birch" else 1.45)*SCALE*float(TREE_HEIGHTS[tree])/float(REFERENCE_HEIGHTS[tree])
+		sets[tree+":"+str(floori(fposmod(roll*7.3,1.)*(FORMS-.001)))].append({"transform":Transform3D(Basis(Vector3.UP,roll*41.0).scaled(Vector3.ONE*size),Vector3((p.x-Grid.WORLD_CENTER_X)*SCALE,y,(p.y-Grid.WORLD_CENTER_Z)*SCALE)),
 			"color":Color(TINTS[floori(roll*17.0)%TINTS.size()])})
 	# A low fringe of bushes ties the stand to the grass.
 	if count>2:

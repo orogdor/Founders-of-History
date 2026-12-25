@@ -27,6 +27,7 @@ const WorkshopMotion = preload("res://scripts/workshop_motion.gd")
 const Humans = preload("res://scripts/human_factory.gd")
 const Forest = preload("res://scripts/forest_scatter.gd")
 const PaintedTrees = preload("res://scripts/painted_tree_models.gd")
+const Plantation = preload("res://scripts/plantation.gd")
 const ForestFill = preload("res://scripts/detail_forest_fill.gd")
 const VisualRiver=preload("res://scripts/visual_river.gd")
 const HUMAN = preload("res://assets/people/human_far.glb")
@@ -49,8 +50,10 @@ var resources: Array = []
 var world_data: Dictionary = {}
 var person: Node3D
 const TREE_REFERENCE_HEIGHTS=PaintedTrees.HEIGHTS
-const DETAIL_TREE_HEIGHTS := {"oak":10.8,"lime":11.7,"birch":12.4,"pine":13.6,"spruce":13.1,"palm":10.8}
-const TREE_DETAIL_LEVELS := ["far", "mid", "near"]
+const DETAIL_TREE_HEIGHTS := {"oak":11.2,"lime":12.0,"birch":12.4,"maple":11.4,"willow":9.8,"olive":6.4,"fig":15.0,"pine":13.6,"spruce":13.4,"cypress":11.8,"palm":10.8}
+const TREE_DETAIL_LEVELS := ["far", "mid", "near", "close"]
+## Height on the screen where the next tier begins, and where it ends again.
+const TREE_TIERS := [[34.0,29.0],[128.0,112.0],[520.0,455.0]]
 const TREE_HIDDEN := 255
 const HIDDEN_TREE_TRANSFORM := Transform3D(Basis(Vector3.ZERO,Vector3.ZERO,Vector3.ZERO),Vector3.ZERO)
 var tree_transforms: Dictionary={}
@@ -80,8 +83,9 @@ var city_lights: Node3D
 var visual_period:=0
 var tree_temperature:=0.5
 var tree_moisture:=0.5
-const NATURE_FILES:=["poosas_low","poosas_high"]
-static var nature_scenes: Dictionary={}
+## Bushes and herbs load while the world is being made, so that the first tile opens at once.
+const UNDERGROWTH:=["hazel","hawthorn","rose","bilberry","juniper","broom","oleander","sage","saltbush","broadleaf","fern","palmetto","nettle","tea"]
+static var nature_assets: Dictionary={}
 static var nature_requests: Dictionary={}
 var pending_nature: Dictionary={}
 var tree_pending:=false
@@ -354,7 +358,7 @@ func make_ground_cover(biome: String,share: float) -> Node3D:
 	var cover:=GroundCover.new()
 	add_child(cover)
 	cover.wetland_footprints=get_meta("wetland_footprints",[])
-	cover.glades=landscape_glades
+	cover.glades=landscape_glades;cover.warm=tree_temperature>=Forest.WARM
 	cover.setup(tree_cell.x,tree_cell.y,biome,heights,river_segments,share,visual_heights,resources,tree_seed,near_sea,local_estuaries)
 	return cover
 
@@ -832,8 +836,7 @@ func _process(delta: float) -> void:
 	var created:=0
 	for key in pending_nature.keys():
 		var item: Dictionary=pending_nature[key]
-		if item.kind=="berry":ensure_berry(item.resource)
-		else:ensure_animal(item.resource)
+		ensure_animal(item.resource)
 		if not pending_nature.has(key):created+=1
 		if created>=4:break
 	if tree_pending:sync_tree_instances(tree_sync_time,tree_sync_buildings)
@@ -869,35 +872,21 @@ func set_nature_lod(root: Node3D,near: bool) -> void:
 	if low!=null:low.visible=not near
 
 static func request_nature_assets() -> void:
-	for name in NATURE_FILES:
-		if nature_requests.has(name):continue
-		var path: String="res://assets/world/"+name+".glb"
-		var error:=ResourceLoader.load_threaded_request(path,"PackedScene",false)
-		nature_requests[name]=error
+	var paths:=UNDERGROWTH.map(func(kind: String)->String:return PaintedTrees.DIRECTORY+kind+".res")
+	for atlas in ["thicket","heath","herbs"]:paths.append_array([PaintedTrees.TWIGS+atlas+".webp",PaintedTrees.TWIGS+atlas+"_shape.webp"])
+	for path: String in paths:
+		if not nature_requests.has(path):nature_requests[path]=ResourceLoader.load_threaded_request(path)
 
 static func poll_nature_assets() -> void:
-	for name in NATURE_FILES:nature_scene(name)
+	if nature_assets.size()>=nature_requests.size():return
+	for path: String in nature_requests:
+		if nature_assets.has(path):continue
+		if int(nature_requests[path])!=OK:nature_assets[path]=null
+		elif ResourceLoader.load_threaded_get_status(path)==ResourceLoader.THREAD_LOAD_LOADED:nature_assets[path]=ResourceLoader.load_threaded_get(path)
 
 static func finish_asset_requests() -> void:
-	for name in nature_requests:
-		if nature_scenes.has(name) or int(nature_requests[name])!=OK:continue
-		var path: String="res://assets/world/"+name+".glb"
-		var status:=ResourceLoader.load_threaded_get_status(path)
-		if status in [ResourceLoader.THREAD_LOAD_IN_PROGRESS,ResourceLoader.THREAD_LOAD_LOADED]:
-			var scene: PackedScene=ResourceLoader.load_threaded_get(path)
-			if scene!=null:nature_scenes[name]=scene
-
-static func nature_scene(name: String) -> PackedScene:
-	if nature_scenes.has(name):return nature_scenes[name]
-	if not nature_requests.has(name):request_nature_assets()
-	var path: String="res://assets/world/"+name+".glb"
-	if int(nature_requests.get(name,FAILED))!=OK:return null
-	var status:=ResourceLoader.load_threaded_get_status(path)
-	if status==ResourceLoader.THREAD_LOAD_LOADED:
-		var scene: PackedScene=ResourceLoader.load_threaded_get(path)
-		if scene!=null:nature_scenes[name]=scene
-		return scene
-	return null
+	for path: String in nature_requests:
+		if not nature_assets.has(path) and int(nature_requests[path])==OK:nature_assets[path]=ResourceLoader.load_threaded_get(path)
 
 func nature_hidden(resource: Dictionary) -> bool:
 	if resource.get("kind","")=="berry":
@@ -959,17 +948,12 @@ func add_period_building_ground(model: Node3D, design: Dictionary) -> void:
 
 func ensure_berry(resource: Dictionary) -> void:
 	if berry_models.has(resource.id):return
-	var low:=nature_scene("poosas_low");var high:=nature_scene("poosas_high")
-	var pending_key: String="berry:"+str(resource.id)
-	if low==null or high==null:pending_nature[pending_key]={"kind":"berry","resource":resource};return
-	pending_nature.erase(pending_key)
 	var bush:=Node3D.new();bush.position=Vector3(resource.x,display_height(resource.x,resource.z),resource.z);add_child(bush)
+	var roll:=Forest.random_value(float(resource.id),5.0,0,41)
 	for detail in ["low","high"]:
-		var scene: PackedScene=high if detail=="high" else low
-		var model: Node3D=scene.instantiate();var scale_factor:=1.2/(1.006156 if detail=="high" else 0.985686)
-		model.name="NatureHigh" if detail=="high" else "NatureLow"
-		var center:=Vector3(-0.000518,-0.004866,0.000020) if detail=="high" else Vector3(-0.0274755,-0.020964,-0.004890)
-		model.scale=Vector3.ONE*scale_factor;model.position=Vector3(-center.x,-center.y,-center.z)*scale_factor
+		var model:=MeshInstance3D.new();model.name="NatureHigh" if detail=="high" else "NatureLow"
+		model.mesh=Plantation.mesh("berry",int(resource.id),detail=="low")
+		model.basis=Basis(Vector3.UP,float(resource.id)*1.7).scaled(Vector3.ONE*lerpf(.92,1.16,roll))
 		bush.add_child(model)
 	berry_models[resource.id]=bush
 	set_nature_lod(bush,false)
@@ -1651,7 +1635,7 @@ func update_tree_lods(camera: Camera3D) -> void:
 		var states: PackedByteArray=tree_lod_levels.get(key,PackedByteArray())
 		var changed:=refresh or states.size()!=count
 		states.resize(count)
-		var groups: Array = [[], [], []]
+		var groups: Array = [[], [], [], []]
 		for i in count:
 			var t: Transform3D=source[i]
 			var height:=reference_height*t.basis.get_scale().y
@@ -1661,7 +1645,9 @@ func update_tree_lods(camera: Camera3D) -> void:
 				var center:=to_world*(t.origin+Vector3.UP*height*0.5)
 				var pixels:=height*pixel_factor/maxf(1.0,camera_position.distance_to(center))
 				pixels*=0.94+0.12*fposmod(t.origin.x*0.731+t.origin.z*0.493,1.0)
-				level=2 if pixels>(56.0 if previous==2 else 68.0) else 1 if pixels>(13.0 if previous==1 else 16.0) else 0
+				level=0
+				for tier in 3:
+					if pixels>TREE_TIERS[tier][1 if previous<TREE_HIDDEN and previous>tier else 0]:level=tier+1
 				groups[level].append(t)
 			changed=changed or level!=previous
 			states[i]=level
@@ -1693,7 +1679,28 @@ func set_tree_transform(key: String,index: int,transform: Transform3D) -> void:
 	var transforms: Array=tree_transforms[key]
 	if transforms[index]==transform:return
 	transforms[index]=transform
-	tree_lod_dirty=true
+	tree_lod_dirty=true;trunks_stale=true
+
+## Radius of a trunk at the height of a walker, for a tree of the size in PaintedTrees.HEIGHTS.
+const TRUNKS:={"oak":.42,"lime":.35,"birch":.19,"maple":.34,"willow":.44,"olive":.33,"fig":.64,"pine":.27,"spruce":.25,"cypress":.19,"palm":.22}
+var trunks_near: Array[Vector3]=[]
+var trunks_from:=Vector2.INF
+var trunks_stale:=true
+var trunks_time:=0
+## A walker goes around standing trees, and always gets away from one.
+func trunk_blocks(from: Vector2,to: Vector2) -> bool:
+	var now:=Time.get_ticks_msec()
+	if trunks_from.distance_squared_to(to)>36.0 or trunks_stale and now-trunks_time>900:
+		trunks_stale=false;trunks_time=now;trunks_from=to;trunks_near.clear()
+		for key: String in tree_transforms:
+			var thick:=float(TRUNKS[key.get_slice(":",0)])
+			for t: Transform3D in tree_transforms[key]:
+				if absf(t.origin.x-to.x)>14.0 or absf(t.origin.z-to.y)>14.0 or t.basis.y.y<.12:continue
+				trunks_near.append(Vector3(t.origin.x,t.origin.z,thick*t.basis.y.y+.16))
+	for trunk in trunks_near:
+		var middle:=Vector2(trunk.x,trunk.y);var gap:=to.distance_to(middle)
+		if gap<trunk.z and gap<from.distance_to(middle):return true
+	return false
 
 func sync_tree_instances(now: float,buildings: Array=[]) -> void:
 	var resized:=grow_tree_lists(now,buildings)

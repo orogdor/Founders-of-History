@@ -4,7 +4,7 @@ extends RefCounted
 ## costs a few draw calls.
 const Trees=preload("res://scripts/painted_tree_models.gd")
 ## species of the crown, tint of the leaves, size against the wild tree, fruit
-const FRUIT:={"apple":["lime","96ab58",.148,"c23a22"],"plum":["oak","7f9654",.170,"5a2c58"],"olive":["oak","a3ad84",.158,"4a4a34"]}
+const FRUIT:={"apple":["orchard","96ab58",.86,"c23a22"],"plum":["orchard","7f9654",.78,"5a2c58"],"olive":["olive","a0a888",.46,"4a4a34"]}
 const EARTH:=Color("6b4c34")
 static var barks:={}
 var v:=PackedVector3Array();var n:=PackedVector3Array();var c:=PackedColorArray()
@@ -111,17 +111,14 @@ func ball(at:Vector3,size:Vector3,tone:Color,sides:=7,rows:=4)->void:
 # --------------------------------------------------------------------- trees
 func tree(kind:String,wet:Material)->ArrayMesh:
 	var form:Array=FRUIT[kind]
-	var wild:=Trees.mesh_for(form[0],1,"near") as ArrayMesh
+	var wild:=Trees.mesh_for(form[0],2 if kind=="plum" else 1,"near") as ArrayMesh
 	var arrays:=wild.surface_get_arrays(0)
 	var at:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX];var paint:PackedColorArray=arrays[Mesh.ARRAY_COLOR]
 	var size:float=form[2]
 	var leaves:=PackedVector3Array()
 	for i in at.size():
 		var leafy:=paint[i].a>.5
-		# An orchard tree is grafted low: short stem, wide crown.
-		var p:=at[i]
-		p=Vector3(p.x*size*1.12,p.y*size*(1. if p.y<0. else lerpf(.72,1.,clampf(p.y/14.,0.,1.))),p.z*size*1.12)
-		if not leafy and at[i].y<5.:p=Vector3(p.x*1.45,p.y,p.z*1.45)
+		var p:=at[i]*size
 		at[i]=p
 		if leafy:leaves.append(p)
 	arrays[Mesh.ARRAY_VERTEX]=at

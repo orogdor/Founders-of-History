@@ -1,6 +1,7 @@
 extends RefCounted
 
 const TYPES:=["marram","rush","sea_thrift","juniper","alpine_bloom"]
+const Wild:=preload("res://scripts/wild_flora.gd")
 const PAINT:=preload("res://scripts/coastal_flora.gdshader")
 static var cache:Dictionary={}
 
@@ -74,47 +75,31 @@ static func bloom(st:SurfaceTool,at:Vector3,radius:float,color:Color,heart:Color
 	head(st,at+Vector3.UP*radius*.10,radius*.27,radius*.20,heart)
 
 static func mesh_for(kind:String)->Mesh:
+	if kind=="juniper":return preload("res://scripts/painted_tree_models.gd").plant_mesh("juniper",2)
+	if Wild.has(kind):return Wild.mesh_for(kind)
 	if cache.has(kind):return cache[kind]
 	var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var material:=ShaderMaterial.new();material.shader=PAINT
-	material.set_shader_parameter("sway",0.08 if kind=="juniper" else 0.18);st.set_material(material)
-	if kind=="rush":material.set_shader_parameter("tint",Color("a2b680"))
+	material.set_shader_parameter("sway",.18);material.set_shader_parameter("screen_ink",1.);st.set_material(material)
 	var rng:=RandomNumberGenerator.new();rng.seed=391+TYPES.find(kind)
-	var count:=42 if kind=="rush" else 28 if kind=="juniper" else 24
+	var count:=42
 	for i in count:
 		var phi:=i*2.39996
 		var dir:=Vector3(cos(phi),0,sin(phi))
-		var base:=dir*(sqrt(rng.randf())*1.48 if kind=="rush" else rng.randf_range(.02,.42))
+		var base:=dir*sqrt(rng.randf())*1.48
 		var green:=Color("708249").lerp(Color("a29b54"),rng.randf())
-		match kind:
-			"rush":
-				var stem:=Color("527438").lerp(Color("9b9052"),rng.randf())
-				var height:=rng.randf_range(1.16,2.06)
-				var top:=base+dir*.17+Vector3.UP*height
-				ribbon(st,base,top,.0085,stem,0.0,2,false)
-				# Narrow leaves leave the stem in turn and bow under their weight.
-				for j in 3:
-					var from:=base.lerp(top,.26+j*.20)
-					var away:=dir.rotated(Vector3.UP,j*2.5+rng.randf_range(-.5,.5))
-					var reach:=rng.randf_range(.34,.56)*(1.0-j*.14)
-					ribbon(st,from,from+away*reach+Vector3.UP*reach*.62,rng.randf_range(.0125,.0185),green.lerp(stem,.3*j),.07,4)
-				if i%2==0:
-					reed_plume(st,top,dir,Color("907249").lerp(Color("baa176"),rng.randf()))
-			"marram":
-				blade(st,base,base+dir*.40+Vector3.UP*rng.randf_range(.32,.81),.033,green.lerp(Color("c5b176"),.52))
-			"juniper":
-				var top:=Vector3.UP*(.37+.56*(1.0-base.length()))+dir*rng.randf_range(.18,.52)
-				blade(st,base*.34,top,.036,Color("6d583e"))
-				for j in 4:
-					var p:=base.lerp(top,.28+j*.18)
-					blade(st,p,p+dir*.20+Vector3.UP*.16,.075,Color("576c56"))
-				if i%4==0:head(st,top,.034,.034,Color("535e78"))
-			_:
-				blade(st,base,base+dir*.23+Vector3.UP*.16,.042,green)
-				if i%2==0:
-					var top:=base+Vector3.UP*rng.randf_range(.22,.48)+dir*.06
-					blade(st,base,top,.013,green)
-					head(st,top,.075,.050,Color("d78b9f") if kind=="sea_thrift" else Color("b6adcf"))
+		var stem:=Color("527438").lerp(Color("9b9052"),rng.randf())
+		var height:=rng.randf_range(1.16,2.06)
+		var top:=base+dir*.17+Vector3.UP*height
+		ribbon(st,base,top,.0085,stem,0.0,2,false)
+		# Narrow leaves leave the stem in turn and bow under their weight.
+		for j in 3:
+			var from:=base.lerp(top,.26+j*.20)
+			var away:=dir.rotated(Vector3.UP,j*2.5+rng.randf_range(-.5,.5))
+			var reach:=rng.randf_range(.34,.56)*(1.0-j*.14)
+			ribbon(st,from,from+away*reach+Vector3.UP*reach*.62,rng.randf_range(.0125,.0185),green.lerp(stem,.3*j),.07,4)
+		if i%2==0:
+			reed_plume(st,top,dir,Color("907249").lerp(Color("baa176"),rng.randf()))
 	var mesh:=st.commit();cache[kind]=mesh;return mesh
 
 static func matches(kind:String,coast:int)->bool:

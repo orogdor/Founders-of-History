@@ -374,6 +374,7 @@ func blocked(x: float,z: float) -> bool:
 	if roads!=null and roads.blocks_port_wall(Vector2(x,z)):return true
 	var rocks:Node=host.detail_root.get_node_or_null("ResourceGrounds")
 	if rocks!=null and rocks.solid(Vector2(pos.x,pos.z),Vector2(x,z)):return true
+	if host.detail_root.has_method("trunk_blocks") and host.detail_root.trunk_blocks(Vector2(pos.x,pos.z),Vector2(x,z)):return true
 	if "port_view" in host.detail_root and host.detail_root.port_view.checkpoint.obstructs(Vector2(x,z)):return true
 	var dc:=floori((x+112.5)/225.0);var dr:=floori((z+97.5)/195.0);var at:=current_tile()+Vector2i(dc,dr)
 	if at.x<0 or at.y<0 or at.x>=Grid.COLS or at.y>=Grid.ROWS:return true

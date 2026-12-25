@@ -5,6 +5,7 @@ const Grid:=preload("res://scripts/campaign_grid.gd")
 const Terrain:=preload("res://scripts/world_terrain.gd")
 const Grounds:=preload("res://scripts/resource_grounds.gd")
 const Art:=preload("res://scripts/resource_art.gd")
+const Plantation:=preload("res://scripts/plantation.gd")
 const View:=preload("res://scripts/resource_ground_view.gd")
 var failures:=0
 
@@ -19,6 +20,14 @@ func run() -> void:
 		for age in 5:check(Art.mesh("%s_works_%d"%[kind,age],0,false,false).get_surface_count()==1,"Works "+kind)
 	for kind:String in Art.PLANTS:
 		check(Grounds.SPACING.has(kind) and Grounds.SOIL.has(kind) and Grounds.NAMES.has(kind),"Table row for "+kind)
+		for far:bool in [false,true]:
+			if Plantation.has(kind,far):
+				var plant:=Plantation.mesh(kind,1,far);var high:=plant.get_aabb().end.y
+				check(plant.get_surface_count()>=1 and high>.5 and high<9.,"%s stands %.2f m"%[kind,high])
+				var tris:=0
+				for surface in plant.get_surface_count():tris+=plant.surface_get_array_index_len(surface)/3
+				check(tris<=(420 if far else 2700),"%s has %d triangles"%[kind,tris])
+		check(Plantation.has(kind,false),"No plant for a walker: "+kind)
 		check(Art.mesh(kind,1,false,false).surface_get_array_len(0)>Art.mesh(kind,1,true,false).surface_get_array_len(0)*.99,"The far plant is not heavier: "+kind)
 	check(Art.rise("ore",0,false,0,0)>.2 and Art.rise("ore",0,false,1.2,0)==0.0,"A hill rises in its middle only")
 	var main:Node=load("res://main.tscn").instantiate();root.add_child(main);current_scene=main

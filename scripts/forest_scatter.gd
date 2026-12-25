@@ -64,12 +64,22 @@ static func probability(biome: String,spacing:=7.0,factor:=0.29) -> float:
 	count*=3.0*(1.8 if forest else 1.0)
 	return minf(1.0,count*factor*spacing*spacing/2500.0)
 
+## From here on cypresses, olives and pines stand where cooler land has birch and maple.
+const WARM := .62
+
 static func kind(biome: String,temperature: float,moisture: float,choice: float) -> String:
 	if biome in ["sea","snow","snow_mountain","mesa","desert"]:return ""
-	if biome in ["jungle","oasis"]:return "palm"
+	if biome=="oasis":return "palm" if choice<.84 else "olive"
+	if biome=="jungle":return "fig" if choice<.56 else "palm"
 	if biome in ["taiga","mountain"] or (biome=="forest" and temperature<0.42):
 		return "spruce" if choice<0.5 else "pine" if choice<0.85 else "birch"
 	if biome=="tundra":return "birch" if choice<0.55 else "spruce" if choice<0.9 else "pine"
-	if biome=="steppe" or (biome=="forest" and moisture<0.5):return "pine" if choice<0.65 else "oak"
-	if biome=="lush_river":return "birch" if choice<0.4 else "lime" if choice<0.75 else "oak"
-	return "oak" if choice<0.5 else "lime" if choice<0.78 else "birch"
+	var warm:=temperature>=WARM
+	if biome=="steppe" or (biome=="forest" and moisture<0.5):
+		if warm:return "pine" if choice<.40 else "olive" if choice<.68 else "cypress" if choice<.86 else "oak"
+		return "pine" if choice<.62 else "oak" if choice<.90 else "birch"
+	if biome=="lush_river":
+		if warm:return "willow" if choice<.42 else "lime" if choice<.66 else "oak" if choice<.86 else "cypress"
+		return "willow" if choice<.34 else "birch" if choice<.56 else "lime" if choice<.78 else "oak"
+	if warm:return "oak" if choice<.36 else "cypress" if choice<.52 else "olive" if choice<.68 else "pine" if choice<.82 else "lime"
+	return "oak" if choice<.36 else "lime" if choice<.58 else "maple" if choice<.78 else "birch"

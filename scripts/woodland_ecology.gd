@@ -4,6 +4,7 @@ extends RefCounted
 const Terrain = preload("res://scripts/detail_terrain.gd")
 const Flora = preload("res://scripts/coastal_flora.gd")
 const Scatter = preload("res://scripts/forest_scatter.gd")
+const PaintedTrees = preload("res://scripts/painted_tree_models.gd")
 const TILE_SIZE := Vector2(225.0,195.0)
 const SECTOR_SIZE := Vector2(75.0,65.0)
 const TREE_BIN := 12.0
@@ -133,8 +134,8 @@ func stone_fits(p:Vector2,radius:float,insert:=false)->bool:
 	return true
 
 static func close_range(kind:String)->float:
-	if kind in ["grass","mushroom","leaf_litter"] or kind.begins_with("flower_"): return 62.0
-	if kind in ["dry_tuft","tall","fern","marram","sea_thrift","alpine_bloom"]: return 86.0
+	if kind in ["grass","leaf_litter","bolete","amanita","chanterelle"] or kind.begins_with("flower_"): return 62.0
+	if kind in ["dry_tuft","tall","fern","marram","sea_thrift","alpine_bloom","bilberry","heather","nettle"]: return 86.0
 	if kind in ["rush","bank_reed","shingle","stone","stump","log","bank_gravel","driftwood"]: return 120.0
 	return 0.0 # Big rocks, canopy and larger shrubs retain the distant silhouette.
 
@@ -142,44 +143,16 @@ static func sector(p:Vector2)->Vector2i:
 	return Vector2i(((p+TILE_SIZE*.5)/SECTOR_SIZE).floor()).clamp(Vector2i.ZERO,Vector2i(2,2))
 
 static func meadow_mesh(kind:String)->Mesh:
+	if kind=="fern": return PaintedTrees.plant_mesh("fern",0)
+	if kind=="leaf_litter": return Flora.Wild.mesh_for(kind)
 	if meshes.has(kind): return meshes[kind]
 	var reed := kind=="bank_reed"
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var material := ShaderMaterial.new(); material.shader=Flora.PAINT
-	material.set_shader_parameter("sway",.14 if reed else .035 if kind=="fern" else 0. if kind=="leaf_litter" else .09)
+	material.set_shader_parameter("sway",.14 if reed else .09)
+	material.set_shader_parameter("screen_ink",1.)
 	st.set_material(material)
 	var rng := RandomNumberGenerator.new(); rng.seed=6731 if reed else 9221
-	if kind=="fern":
-		# Curved fronds visibly spring from one crown. The taper is strongest
-		# at the tip, with alternate pairs of leaflets instead of one flat fan.
-		for f in 7:
-			var ray:=Vector3(cos(f*2.39996),0,sin(f*2.39996));var side:=ray.cross(Vector3.UP)
-			var length:=rng.randf_range(.43,.88);var peak:=rng.randf_range(.40,.66)
-			var stem:=Color("718342");var previous:=Vector3(0,.035,0)
-			var tint:=Color("516538").lerp(Color("91a453"),rng.randf())
-			for j in range(1,7):
-				var t:=float(j)/6.;var at:=ray*length*pow(t,1.30)+Vector3.UP*(.035+peak*sin(t*2.25))
-				Flora.triangle(st,previous-side*.011,at,previous+side*.011,stem)
-				var span:=.23*length*(1.-t*.66)*sin(.40+t*2.52)
-				for sign_:int in [-1,1]:
-					var base:=previous.lerp(at,.25 if sign_<0 else .60)
-					var edge:=base+side*span*sign_+ray*.055+Vector3.UP*.034
-					var ridge:=base.lerp(edge,.43)+Vector3.UP*.018
-					Flora.triangle(st,base-ray*.022,ridge,edge,tint.lightened(.055*t))
-					Flora.triangle(st,base+ray*.030,edge,ridge,tint.darkened(.075))
-				previous=at
-		var fern:=st.commit();meshes[kind]=fern;return fern
-	if kind=="leaf_litter":
-		# Small nonuniform islands on the floor, not another tiled ground sheet.
-		var colors:=[Color("8c724d"),Color("a28e5a"),Color("6c6045"),Color("786c44")]
-		for i in 32:
-			var d:=Vector3(cos(i*2.4),0,sin(i*2.4));var side:=d.cross(Vector3.UP)
-			var at:=d*sqrt(rng.randf())*1.1+Vector3.UP*.035
-			var l:=rng.randf_range(.07,.18);var width:=l*rng.randf_range(.18,.37)
-			var color:Color=colors[i%4]
-			Flora.triangle(st,at-d*l,at+side*width+Vector3.UP*.036,at+d*l,color)
-			Flora.triangle(st,at-d*l,at+d*l,at-side*width+Vector3.UP*.016,color.darkened(.11))
-		var litter:=st.commit();meshes[kind]=litter;return litter
 	for i in (15 if reed else 20):
 		var d := Vector3(cos(i*2.4),0,sin(i*2.4)); var side:=d.rotated(Vector3.UP,1.5708)
 		var base := d*(sqrt(rng.randf())*(.63 if reed else .41))

@@ -9,6 +9,34 @@ const Nature=preload("res://scripts/detail_nature_models.gd")
 const Estuary=preload("res://scripts/natural_estuary.gd")
 const Coast=preload("res://scripts/coastal_habitats.gd")
 const Flora=preload("res://scripts/coastal_flora.gd")
+const Wild=preload("res://scripts/wild_flora.gd")
+const Fallen=preload("res://scripts/fallen_wood.gd")
+## The bushes of each landscape: plant, form and number on a tile. All natural size.
+const SHRUBS := {
+	"forest":[["hazel",0,24],["hazel",1,17],["hawthorn",0,14],["rose",0,17],["juniper",0,9]],
+	"warm_forest":[["broom",0,20],["oleander",0,16],["hawthorn",1,14],["juniper",1,16],["rose",2,12]],
+	"taiga":[["juniper",0,22],["juniper",1,17],["hazel",2,9],["rose",1,10]],
+	"jungle":[["broadleaf",0,38],["broadleaf",1,32],["palmetto",0,30],["palmetto",2,22]],
+	"grassland":[["hawthorn",0,16],["hawthorn",2,12],["rose",1,20],["hazel",2,14],["broom",1,12]],
+	"warm_grassland":[["broom",0,20],["broom",2,14],["oleander",1,12],["sage",0,24],["rose",1,10]],
+	"lush_river":[["hazel",0,20],["hazel",2,16],["rose",0,18],["hawthorn",1,14]],
+	"steppe":[["sage",0,26],["sage",1,18],["broom",1,10],["saltbush",0,12]],
+	"tundra":[["juniper",2,14],["sage",2,10]],
+	"mountain":[["juniper",0,19],["juniper",1,14],["rose",2,9]],
+	"snow_mountain":[["juniper",1,9]],"snow":[["juniper",2,6]],
+	"desert":[["saltbush",0,30],["saltbush",1,24],["sage",2,20]],
+	"mesa":[["sage",0,28],["saltbush",2,24],["juniper",1,9]],
+}
+## Low plants that cover the ground in patches: plant and number on a tile.
+const CARPETS := {
+	"forest":[["bilberry",0,70],["nettle",0,34]],"taiga":[["bilberry",0,190],["bilberry",1,120],["heather",0,60]],
+	"grassland":[["nettle",1,22],["flower_parsley",0,26]],"lush_river":[["nettle",0,42],["nettle",1,30],["flower_parsley",0,40]],
+	"tundra":[["heather",0,170],["bilberry",2,110]],"mountain":[["heather",0,120],["bilberry",0,60]],"hills":[["heather",0,90],["bilberry",0,50]],
+	"snow_mountain":[["heather",0,30]],
+}
+const PLANTS := ["hazel","hawthorn","rose","bilberry","juniper","broom","oleander","sage","saltbush","broadleaf","fern","palmetto","nettle"]
+const SPREADS := {"hazel":1.25,"hawthorn":1.1,"rose":1.1,"juniper":.62,"broom":.9,"oleander":1.05,"sage":.6,"saltbush":.8,"broadleaf":.95,"palmetto":1.2}
+var warm:=false
 var habitat_anchors:Dictionary={}
 var coast_tile:=Vector2i.ZERO
 var meadow_sites:Array[Vector2]=[]
@@ -22,7 +50,7 @@ const ROCKS := ["stone", "boulder", "ledge"]
 const SHORE_STONES := {"shingle": "stone", "shore_boulder": "boulder", "shore_shelf": "ledge"}
 const SHORE_TIMBER_HABITATS := [0, 1, 2, 5, 6, 7, 8]
 const STONE_HABITATS := {"shingle":[1,6,8], "shore_boulder":[8], "shore_shelf":[4,6]}
-const FOOTPRINTS := {"rush":1.45, "shingle":0.48, "shore_boulder":1.7, "shore_shelf":4.42, "stone": 0.42, "boulder": 1.7, "ledge": 4.42, "shrub": 0.97, "drybush": 0.46, "log": 1.82, "stump":.82, "bank_reed":.9, "fern":.48, "dry_tuft":.42,"bank_gravel":1.55,"driftwood":2.65,"meadow_bloom":1.58,"meadow_gold":1.58,"meadow_scrub":1.58,"meadow_rock":4.05}
+const FOOTPRINTS := {"rush":1.45, "shingle":0.48, "shore_boulder":1.7, "shore_shelf":4.42, "stone": 0.42, "boulder": 1.7, "ledge": 4.42, "log": 1.82, "stump":.82, "bank_reed":.9, "fern":.48, "dry_tuft":.42,"bank_gravel":1.55,"driftwood":2.65,"meadow_bloom":1.58,"meadow_gold":1.58,"meadow_scrub":1.58,"meadow_rock":4.05}
 static var meshes: Dictionary={}
 var heights: Array=[]
 var visual_heights:=PackedVector4Array()
@@ -79,12 +107,14 @@ static func fbm(x: float,z: float,seed: float) -> float:
 static func mesh_for(name: String, variant := 0) -> Mesh:
 	if name in Islands.NAMES:return Islands.mesh_for(name)
 	if name=="meadow_rock":return Scenic.mesh_for("ledge",variant)
-	if name in ["bank_reed","dry_tuft","fern","leaf_litter"]:return Ecology.meadow_mesh(name)
+	if name in ["bank_reed","dry_tuft"]:return Ecology.meadow_mesh(name)
 	if name in Flora.TYPES:return Flora.mesh_for(name)
+	if Wild.has(name):return Wild.mesh_for(name,true)
+	if name in PLANTS:return PaintedTrees.plant_mesh(name,variant)
+	if name in ["stump","log"]:return Fallen.mesh_for(name,variant)
 	if name in ["grass","tall"]:return PaintedTrees.grass_mesh(name=="tall")
 	if name in Scenic.TYPES or (name=="ledge" and variant<2):return Scenic.mesh_for(name,variant)
 	if name in ROCKS:return Nature.rock_mesh(name, variant)
-	if name=="shrub":return Nature.shrub_mesh(variant)
 	if meshes.has(name):return meshes[name]
 	var path: String="res://assets/world/ground_cover/"+name+".glb"
 	if not ResourceLoader.exists(path):return null
@@ -96,11 +126,6 @@ static func mesh_for(name: String, variant := 0) -> Mesh:
 		var source: Material=mesh.surface_get_material(index)
 		if source is BaseMaterial3D:
 			var material: BaseMaterial3D=source.duplicate();material.vertex_color_use_as_albedo=true;material.cull_mode=BaseMaterial3D.CULL_DISABLED;mesh.surface_set_material(index,material)
-			if name.begins_with("flower_") or name in ["fern","drybush"]:
-				var waving:=ShaderMaterial.new();waving.shader=Flora.PAINT
-				waving.set_shader_parameter("tint",material.albedo_color)
-				if material.albedo_texture!=null:waving.set_shader_parameter("pigment",material.albedo_texture)
-				mesh.surface_set_material(index,waving)
 	meshes[name]=mesh;scene.free();return mesh
 
 ## Mudelid, mille tipuvärv on liiga tume (kaktus paistis õhtuvalguses musta postina).
@@ -193,10 +218,14 @@ func setup(c: int,r: int,visual_biome: String,tile_heights: Array,water: Array,s
 		add_job("ledge",(3.0 if land.scree_sites.is_empty() else 5.0)*rugged,variant,true)
 		add_job("boulder",(7.0 if land.scree_sites.is_empty() else 15.0)*rugged,variant,true)
 		add_job("stone",(26.0 if land.scree_sites.is_empty() else 42.0)*(1.48 if arid or cold else rugged),variant,true)
-		add_job("drybush" if arid else "shrub",32*(1.23 if woods else 0.4 if cold else 0.67 if biome=="steppe" else 1.0),variant,true)
+	var climate:="mountain" if biome=="hills" else "warm_"+biome if warm and SHRUBS.has("warm_"+biome) else biome
+	var thick:=2.0 if biome=="jungle" else 1.6 if woods else 1.0
+	for bush:Array in SHRUBS.get(climate,[]):add_job("shrub",float(bush[2])*thick,int(bush[1]),true,str(bush[0]))
+	if fraction>=.34:
+		for low:Array in CARPETS.get(climate,[]):add_job(str(low[0]),float(low[2])*(1.7 if woods else 1.2),int(low[1]))
 	if not dry and not land.wood_sites.is_empty():
-		add_job("fern",165*(1.8 if woods else .43)*(1.2 if biome=="jungle" else 1.0))
-		add_job("leaf_litter",340 if woods else 62)
+		for variant in 2:add_job("fern",115*(2.5 if woods else .43)*(1.4 if biome=="jungle" else 1.0),variant)
+		add_job("leaf_litter",420 if woods else 70)
 	# Larger islands first, so cover streaming reaches visible landmarks
 	# before the thousands of foreground grass blades.
 	if biome in ["grassland","steppe","lush_river","hills"] and fraction>=.12:
@@ -223,22 +252,27 @@ func setup(c: int,r: int,visual_biome: String,tile_heights: Array,water: Array,s
 			add_job("meadow_rock",meadow_sites.size()*.52,0,true)
 	add_job("tall",(520. if meadow_sites.is_empty() else 420.)*tall)
 	add_job("grass",(1900. if meadow_sites.is_empty() else 1680.)*grass)
-	var flowers:=["f4f1e6","f2d24a","b58ad6","e6795c","8fb1e6","f3a6c4"]
-	for k in flowers.size():add_job("flower_"+flowers[k],145*flower/6.0*(1.6 if k<2 else 0.8),k)
+	var flowers:Array=Wild.WOODLAND if woods else Wild.MEADOW
+	for k in flowers.size():add_job("flower_"+str(flowers[k]),215*flower/6.0*(1.6 if k<2 else 0.8),k)
 	if not land.wood_sites.is_empty() and (woods or biome in ["grassland","lush_river"]):
 		var share_wood:=1.0 if woods else 0.35
-		add_job("stump",14*share_wood);add_job("log",14*share_wood*0.6)
-		if woods:add_job("mushroom",28)
+		# Oak and birch lie in the lowland woods, pine in the north and on the warm slopes.
+		var timber:Array=[1,2] if biome=="taiga" else [0,1] if warm else [0,2]
+		for kind:int in timber:
+			add_job("stump",8*share_wood,kind);add_job("log",6*share_wood,kind)
+		if woods and biome!="jungle":
+			for mushroom:String in Wild.FUNGI:add_job(mushroom,26)
 	if arid:add_job("cactus",36*(1.2 if biome=="mesa" else 2.2))
 
-func add_job(name: String,amount: float,variant: int=0,landmark:=false) -> void:
+## look: the plant that stands for a rule, so that every bush keeps the rules of a shrub.
+func add_job(name: String,amount: float,variant: int=0,landmark:=false,look:="") -> void:
 	var share:=maxf(fraction,0.45) if landmark else fraction
 	if name=="rush" and fraction>0.0:share=maxf(fraction,.30)
 	var target:=roundi(amount*share)
 	if target<=0:return
-	var mesh:=mesh_for(name,variant)
+	var mesh:=mesh_for(look if not look.is_empty() else name,variant)
 	if mesh==null:return
-	var label:="Cover_%s_%d" % [name,variant]
+	var label:="Cover_%s_%d" % [name if look.is_empty() else look,variant]
 	var batches:Variant=null;var multi:MultiMesh
 	if Batches.wants(name,target):
 		batches=Batches.new(self,name,mesh,target,label)
@@ -248,7 +282,7 @@ func add_job(name: String,amount: float,variant: int=0,landmark:=false) -> void:
 		if not landmark and not (fraction>=.50 and name in ["driftwood","log"]):node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		Batches.ranges(node,name,Ecology.TILE_SIZE.length()*.5)
 		add_child(node)
-	jobs.append({"name":name,"target":target,"count":0,"tries":0,"variant":variant,"salt":posmod(hash(label),65521),"multi":multi,"batches":batches,"points":[],"transforms":[],"radii":[],"hidden":PackedByteArray()})
+	jobs.append({"name":name,"look":look,"target":target,"count":0,"tries":0,"variant":variant,"salt":posmod(hash(label),65521),"multi":multi,"batches":batches,"points":[],"transforms":[],"radii":[],"hidden":PackedByteArray()})
 
 
 func _process(_delta: float) -> void:
@@ -286,8 +320,8 @@ func _process(_delta: float) -> void:
 			sites=meadow_sites
 			spread=7.6 if name=="meadow_rock" else 6.7
 		elif name in ["bank_reed","bank_gravel"]: sites=land.bank_sites;spread=4.8 if name=="bank_gravel" else 2.8
-		elif name in ["log","stump","mushroom","fern","leaf_litter"]:
-			sites=land.wood_sites;spread=6.9 if name in ["fern","leaf_litter","mushroom"] else 8.5
+		elif name in ["log","stump","fern","leaf_litter"] or name in Wild.FUNGI:
+			sites=land.wood_sites;spread=6.9 if name in ["fern","leaf_litter"] or name in Wild.FUNGI else 8.5
 		elif name in ROCKS and not land.scree_sites.is_empty() and hash_value(i,seed_value,68)<(.91 if name=="stone" else .78):
 			sites=land.scree_sites;spread=10.0 if name=="stone" else 8.0
 		if not sites.is_empty():
@@ -314,7 +348,7 @@ func _process(_delta: float) -> void:
 		if name=="bank_reed" and not Landscape.near_water(Vector2(x,z),river_segments,1.4,6.6) and not Ecology.near_pool(Vector2(x,z),wetland_footprints,6.6):continue
 		if hash_value(i,seed_value,3)>field:continue
 		var size:=scale_for(name,i)
-		var radius:=size*float(FOOTPRINTS.get(name,0.0))
+		var radius:=size*(float(SPREADS.get(job.look,.97)) if name=="shrub" else float(FOOTPRINTS.get(name,0.0)))
 		var point:=Vector2(x,z)
 		if blocked(point,radius):continue
 		if name in ["boulder","ledge","shore_shelf","shore_boulder","driftwood"] and near_deposit(point,radius):continue
@@ -322,7 +356,7 @@ func _process(_delta: float) -> void:
 		if island and (near_tree(point,radius+2.55) or near_deposit(point,radius)):continue
 		if island and name!="meadow_rock" and job.points.any(func(other):return point.distance_squared_to(other)<2.72):continue
 		if name in ["log","stump"] and (near_tree(point,1.35) or not near_tree(point,12.)):continue
-		if name in ["ledge","boulder","shrub","log","stump","drybush"] and in_glade(point):continue
+		if name in ["ledge","boulder","shrub","log","stump"] and in_glade(point):continue
 		var y:=Terrain.visual_rendered_height(heights,visual_heights,x,z)
 		if littoral:
 			var minimum:=-.65 if name in SHORE_STONES else -.50 if name=="rush" else .13
@@ -364,7 +398,12 @@ func chance(name: String,x: float,z: float,meadow: float,variant: int) -> float:
 		if name=="shrub":return 0.12+0.85*(1.0-smoothstep(0.02,0.20,absf(canopy-0.42)))
 		if name=="fern":return 0.15+0.82*smoothstep(0.39,0.67,canopy)
 		return 0.08+0.9*(1.0-smoothstep(0.27,0.55,canopy))
-	if name in ["stump","log","mushroom","bank_reed","leaf_litter","bank_gravel","driftwood"]:return .88
+	if name in ["stump","log","bank_reed","leaf_litter","bank_gravel","driftwood"] or name in Wild.FUNGI:return .88
+	if name in ["bilberry","heather","nettle","flower_parsley"]:
+		# Each carpet holds its own ground and leaves the next one free.
+		var shift:=float(["bilberry","heather","nettle","flower_parsley"].find(name))*43.7
+		var bed:=smoothstep(.50,.64,fbm((tile_origin.x+x)/17.+shift,(tile_origin.y+z)/17.-shift,forest_seed%199+23))
+		return bed*(1.0 if name in ["bilberry","heather"] else .75)
 	var stony:=fbm((tile_origin.x+x)/30.,(tile_origin.y+z)/30.,forest_seed%199+47) if name in ROCKS or name=="cactus" else 0.0
 	match name:
 		"grass":return 0.28+meadow*0.90
@@ -377,7 +416,7 @@ func chance(name: String,x: float,z: float,meadow: float,variant: int) -> float:
 			var rise:=absf(Terrain.visual_rendered_height(heights,visual_heights,x-5,z)-Terrain.visual_rendered_height(heights,visual_heights,x+5,z))
 			rise=maxf(rise,absf(Terrain.visual_rendered_height(heights,visual_heights,x,z-5)-Terrain.visual_rendered_height(heights,visual_heights,x,z+5)))
 			return 0.025+smoothstep(0.26,1.70,rise)*smoothstep(0.22,0.64,stony)*0.90+smoothstep(0.53,0.78,stony)*0.21
-		"shrub","drybush":return 0.10+smoothstep(0.31,0.72,fbm(x/19,z/21,seed_value+81))*0.85
+		"shrub":return 0.10+smoothstep(0.31,0.72,fbm(x/19,z/21,seed_value+81))*0.85
 		"fern":return 0.8 if woods else maxf(0,0.5-meadow)
 		"cactus":return 0.3+maxf(0,stony-0.35)
 	if name.begins_with("flower_"):
@@ -403,13 +442,12 @@ func scale_for(name: String,i: int) -> float:
 		"stone":return 0.35+pow(hash_value(i,seed_value,11),2)*(1.22 if biome in ["mountain","snow_mountain","hills"] else 0.76)
 		"boulder":return 0.57+pow(hash_value(i,seed_value,11),1.6)*0.69
 		"ledge":return 0.86+hash_value(i,seed_value,11)*0.63
-		"shrub":return 0.97+hash_value(i,seed_value,13)*1.05
-		"drybush":return 1.6+hash_value(i,seed_value,13)*1.4
-		"fern":return .75+hash_value(i,seed_value,15)*.85
+		"shrub":return .70+hash_value(i,seed_value,13)*.55
+		"fern":return .62+hash_value(i,seed_value,15)*.62
+		"bilberry","heather","nettle":return .72+hash_value(i,seed_value,14)*.50
 		"leaf_litter":return .72+hash_value(i,seed_value,75)*.83
-		"stump":return 0.8+hash_value(i,seed_value,17)*0.6
-		"log":return 0.7+hash_value(i,seed_value,18)*0.5
-		"mushroom":return 1+hash_value(i,seed_value,19)
+		"stump":return .78+hash_value(i,seed_value,17)*.42
+		"log":return .74+hash_value(i,seed_value,18)*.52
 		"cactus":return 2.2+hash_value(i,seed_value,21)*2.2
 	return 1.0
 

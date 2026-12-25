@@ -15,6 +15,7 @@ func _init(parent:Node3D,species:String,geometry:Mesh,total:int,prefix:String)->
 	owner=parent; kind=species; mesh=geometry; target=total; label=prefix
 
 static func wants(kind:String,target:int)->bool:
+	if kind.begins_with("flower_") or kind in ["bilberry","heather"]:return target>=60
 	return target>=180 and kind in ["grass","tall","rush","bank_reed","dry_tuft","leaf_litter","fern"]
 
 static func ranges(node:MultiMeshInstance3D,kind:String,cell_radius:float)->void:

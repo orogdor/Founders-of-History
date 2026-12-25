@@ -1,85 +1,122 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley;
 #include "res://scripts/founders_wind.gdshaderinc"
-#include "res://scripts/painted_relief.gdshaderinc"
+// Trees, shrubs and herbs grown by tools/heritage/build_trees.py.
+// COLOR: light that reaches the place, a random tone per twig, sway, 1 for leaves.
 
 global uniform float founders_snow;
 global uniform float founders_rain;
+global uniform float founders_autumn;
+// Four different twigs in one picture, growing up from the bottom of each quarter.
 uniform sampler2D leaves : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 // Normal in red and green, light passing through in blue, height in alpha.
 uniform sampler2D leaf_shape : hint_default_white, filter_linear_mipmap_anisotropic, repeat_disable;
-uniform sampler2D bark_color : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D bark : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+// Normal in red and green, roughness in blue, height in alpha.
+uniform sampler2D bark_shape : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec4 foliage_tint : source_color;
-uniform vec4 bark_tint : source_color;
+// Two autumn colours; "turns" is 0 for evergreens.
+uniform vec4 autumn_low : source_color = vec4(0.6, 0.4, 0.15, 1.0);
+uniform vec4 autumn_high : source_color = vec4(0.8, 0.6, 0.2, 1.0);
+uniform float turns = 0.0;
+// Share of twigs that lose their leaves under snow.
+uniform float sheds = 0.0;
+uniform float moss = 0.5;
 // The strategic map draws fewer, larger trees from afar; 1 everywhere else.
 uniform float map_growth = 1.0;
-varying flat float paint_variant;
-varying vec3 tree_space;
-varying float compass_light;
+varying vec3 grown;
+varying float compass;
+varying float own;
+varying float dress;
+
+float shape_z(vec2 slope) {
+	vec2 s = slope * 2.0 - 1.0;
+	return sqrt(max(0.0, 1.0 - dot(s, s)));
+}
 
 void vertex() {
-	vec3 anchor=MODEL_MATRIX[3].xyz;
-	tree_space=VERTEX;
-	VERTEX*=map_growth;
-	// All trunk LODs have buried feet; short, asymmetrical roots are baked in near LOD.
-	compass_light=.5+.5*dot(normalize((MODEL_NORMAL_MATRIX*NORMAL).xz+vec2(.0001)),vec2(-.76,.65));
-	float distance_to_tree=length((VIEW_MATRIX*vec4(anchor,1.0)).xyz);
-	float flexibility=smoothstep(0.65,3.8,VERTEX.y);
-	float close_detail=1.0-smoothstep(42.0,142.0,distance_to_tree);
-	VERTEX+=local_wind(MODEL_MATRIX,wind_at(anchor.xz))*flexibility*(0.035+0.18*close_detail);
-	paint_variant = painted_region_variant(floor(MODEL_MATRIX[3].xz * 12.0));
+	vec3 anchor = MODEL_MATRIX[3].xyz;
+	own = fract(sin(dot(anchor.xz, vec2(12.9898, 78.233))) * 43758.5453);
+	grown = VERTEX;
+	compass = 0.5 + 0.5 * dot(normalize((MODEL_NORMAL_MATRIX * NORMAL).xz + vec2(0.0001)), vec2(-0.76, 0.65));
+	float leaf = step(0.5, COLOR.a);
+	// A bare twig folds up into one point and costs no more than that.
+	float lot = fract(COLOR.g * 7.31 + own);
+	float bare = sheds * smoothstep(0.30, 0.92, founders_snow);
+	VERTEX *= 1.0 - leaf * step(lot, bare);
+	// Every twig turns in its own week.
+	dress = turns * smoothstep(0.0, 0.34, founders_autumn * 1.30 - (0.55 * lot + 0.35 * own));
+	VERTEX *= map_growth;
+	vec2 wind = wind_at(anchor.xz);
+	float metres = length((VIEW_MATRIX * vec4(anchor, 1.0)).xyz);
+	float close = 1.0 - smoothstep(60.0, 170.0, metres);
+	float phase = founders_wind.w * 1.9 + own * 6.28 + grown.x * 0.55 + grown.z * 0.47;
+	float high = max(VERTEX.y, 0.0);
+	vec3 push = local_wind(MODEL_MATRIX, wind);
+	VERTEX += push * (high * high * 0.0011 + COLOR.b * close * (0.055 + 0.075 * sin(phase)));
+	VERTEX.y += leaf * COLOR.b * close * length(wind) * 0.030 * sin(phase * 2.7 + grown.y * 3.1);
 }
 
 void fragment() {
+	float metres = length(VERTEX);
 	if (COLOR.a > 0.5) {
 		vec4 leaf = texture(leaves, UV);
 		vec4 shape = texture(leaf_shape, UV);
-		// Retain the small gaps between leaves when the canopy occupies only a few pixels.
-		float metres = length(VERTEX);
-		if (leaf.a < mix(0.46, 0.22, smoothstep(8.0, 70.0, metres))) { discard; }
+		// Averaged texels thin a crown out; the edge moves with the size of a texel.
+		vec2 du = dFdx(UV) * 2048.0;
+		vec2 dv = dFdy(UV) * 2048.0;
+		float blur = clamp(0.5 * log2(max(max(dot(du, du), dot(dv, dv)), 1.0)) / 5.5, 0.0, 1.0);
+		if (leaf.a < mix(0.50, 0.31, blur)) { discard; }
 		float lightness = dot(leaf.rgb, vec3(0.25, 0.65, 0.10));
-		// Near the camera every leaf keeps its own green; from the town view the
-		// crown returns to the species tint that the map uses.
-		float own = mix(0.42, 0.80, 1.0 - smoothstep(18.0, 90.0, metres));
-		vec3 species = foliage_tint.rgb * (0.24 + 1.6 * lightness);
-		ALBEDO = mix(species, leaf.rgb * vec3(0.84, 0.78, 0.70), own) * mix(0.62, 1.04, COLOR.r);
-		// Far crowns carry the green of their species, not single dry leaves.
-		ALBEDO = mix(ALBEDO, foliage_tint.rgb * vec3(0.62, 0.92, 0.58) * (0.42 + 1.15 * lightness) * mix(0.70, 1.12, COLOR.r), clamp((map_growth - 1.0) * 1.1, 0.0, 0.72));
+		// Trees of one kind differ, and so do the twigs of one tree.
+		vec3 paint = leaf.rgb * mix(vec3(0.70, 0.78, 0.62), vec3(0.88, 0.86, 0.58), fract(own * 5.7)) * mix(0.84, 1.12, COLOR.g);
+		vec3 species = foliage_tint.rgb * vec3(0.86, 0.92, 0.74) * (0.20 + 1.45 * lightness);
+		paint = mix(paint, species, 0.22 + 0.30 * smoothstep(20.0, 120.0, metres));
+		// Far crowns on the map carry the green of their species.
+		float map = clamp((map_growth - 1.0) * 1.9, 0.0, 0.86);
+		paint = mix(paint, foliage_tint.rgb * vec3(0.44, 0.80, 0.47) * (0.40 + 1.25 * lightness), map);
+		vec3 fire = mix(autumn_low.rgb, autumn_high.rgb, fract(COLOR.g * 3.7 + own * 1.7)) * (0.35 + 3.4 * lightness);
+		paint = mix(paint, min(fire, vec3(0.86)), dress * 0.92);
+		float open = COLOR.r;
+		ALBEDO = paint * mix(0.42, 1.0, open);
 		vec3 facing = FRONT_FACING ? NORMAL : -NORMAL;
-		float detail = 1.0 - smoothstep(16.0, 60.0, metres);
-		float surface_height = shape.a;
-		// The twig map leans along the card: right on U, up against V.
-		vec3 along = dFdx(VERTEX) * dFdy(UV.y) - dFdy(VERTEX) * dFdx(UV.y);
-		vec3 rise = dFdx(VERTEX) * dFdy(UV.x) - dFdy(VERTEX) * dFdx(UV.x);
-		float turn = sign(dFdx(UV.x) * dFdy(UV.y) - dFdy(UV.x) * dFdx(UV.y));
-		vec2 lean = (shape.rg * 2.0 - 1.0) * detail;
-		if (dot(along, along) > 1e-16 && dot(rise, rise) > 1e-16) {
-			facing = normalize(facing + normalize(along) * turn * lean.x * 0.9 + normalize(rise) * turn * lean.y * 0.9);
-		}
+		vec3 side = normalize(TANGENT);
+		vec3 along = normalize(cross(facing, side));
+		vec2 lean = (shape.rg * 2.0 - 1.0) * (1.0 - smoothstep(14.0, 60.0, metres));
+		facing = normalize(facing + side * lean.x * 0.75 + along * lean.y * 0.75);
 		float up = (INV_VIEW_MATRIX * vec4(facing, 0.0)).y;
-		float frost = smoothstep(0.05, 0.85, up + (surface_height - 0.5) * 0.45);
+		float frost = smoothstep(0.05, 0.85, up + (shape.a - 0.5) * 0.45);
 		ALBEDO *= 1.0 - founders_rain * 0.16;
-		ALBEDO = mix(ALBEDO, vec3(0.68, 0.76, 0.85), founders_snow * frost * 0.78);
+		ALBEDO = mix(ALBEDO, vec3(0.68, 0.76, 0.85), founders_snow * frost * mix(0.45, 0.80, shape.a) * mix(0.55, 1.0, open));
 		NORMAL = facing;
-		// Thin leaves transmit some light when backlit, not on all faces equally.
-		BACKLIGHT = ALBEDO * vec3(0.95, 1.0, 0.45) * mix(0.04, 0.20, shape.b);
-		ROUGHNESS = mix(0.74, 0.46, founders_rain);
-		SPECULAR = 0.16;
+		// Thin leaves glow against the light, deep inside the crown hardly any does.
+		BACKLIGHT = ALBEDO * vec3(0.95, 1.0, 0.42) * mix(0.05, 0.34, shape.b) * open * (1.0 - 0.75 * map);
+		AO = mix(0.38, 1.0, open);
+		AO_LIGHT_AFFECT = 0.35;
+		ROUGHNESS = mix(0.72, 0.42, founders_rain);
+		SPECULAR = 0.18;
 	} else {
-		// Keep a readable, finer vertical grain in first person. Use the existing
-		// authored bark UV seam and one atlas tap rather than triplanar textures.
-		vec4 bark = painted_atlas_sample(bark_color, UV*vec2(1.70,1.22), paint_variant);
-		float grain = dot(bark.rgb, vec3(0.30, 0.59, 0.11));
-		float trough = smoothstep(.055,.41,grain);
-		vec3 wood = bark_tint.rgb * mix(.59,1.30,trough);
-		float foot = 1.0-smoothstep(-.10,1.14,tree_space.y);
-		float moss = (1.0-smoothstep(.12,1.34+.42*compass_light+.36*bark.a,tree_space.y))
-			* smoothstep(.21,.76,bark.a*.67+compass_light*.43);
-		ALBEDO=mix(wood,vec3(.118,.132,.066)*(.62+.66*trough),moss*.46)*mix(1.0,.82,foot);
-		float close_bark = 1.0-smoothstep(20.0,66.0,length(VERTEX));
-		NORMAL = painted_relief(VERTEX, NORMAL, bark.a, .019*close_bark);
-		AO = 1.0 - (1.0 - smoothstep(0.18, 0.67, bark.a)) * 0.15 * close_bark;
-		ROUGHNESS = 0.97;
-		SPECULAR = 0.10;
+		vec4 skin = texture(bark, UV);
+		vec4 shape = texture(bark_shape, UV);
+		float close = 1.0 - smoothstep(18.0, 62.0, metres);
+		vec3 side = normalize(TANGENT);
+		vec3 along = normalize(cross(NORMAL, side));
+		vec2 lean = (shape.rg * 2.0 - 1.0) * close;
+		vec3 facing = normalize(NORMAL * max(shape_z(shape.rg), 0.35) + side * lean.x + along * lean.y);
+		vec3 wood = skin.rgb * mix(0.92, 1.08, own);
+		float foot = 1.0 - smoothstep(-0.05, 1.10, grown.y);
+		// Moss climbs the damp side from the roots and fills the furrows last.
+		float green = moss * (1.0 - smoothstep(0.10, 1.05 + 1.5 * compass, grown.y + (0.5 - shape.a) * 0.55)) * smoothstep(0.28, 0.72, compass + (shape.a - 0.5) * 0.7);
+		wood = mix(wood, vec3(0.105, 0.135, 0.045) * (0.65 + 0.9 * shape.a), green * 0.80);
+		wood *= mix(1.0, 0.72, foot * (0.55 + 0.45 * founders_rain));
+		wood *= 1.0 - 0.25 * founders_rain * (1.0 - shape.a * 0.5);
+		float up = (INV_VIEW_MATRIX * vec4(facing, 0.0)).y;
+		wood = mix(wood, vec3(0.70, 0.77, 0.85), founders_snow * smoothstep(0.18, 0.62, up) * 0.88);
+		ALBEDO = wood * mix(0.62, 1.0, COLOR.r);
+		NORMAL = facing;
+		AO = mix(0.45, 1.0, COLOR.r) * mix(1.0, 0.55 + 0.45 * shape.a, close);
+		AO_LIGHT_AFFECT = 0.25;
+		ROUGHNESS = mix(shape.b, shape.b * 0.72, founders_rain);
+		SPECULAR = 0.12;
 	}
 }

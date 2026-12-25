@@ -5,6 +5,7 @@ extends Node3D
 const Terrain=preload("res://scripts/detail_terrain.gd")
 const Scatter=preload("res://scripts/forest_scatter.gd")
 const PAINT=preload("res://scripts/near_meadow.gdshader")
+const Wild=preload("res://scripts/wild_flora.gd")
 const CELL:=7.5
 const STEPS:=6
 ## clumps per square metre, reach in metres
@@ -17,7 +18,12 @@ const SWARD_CELL:=15.0
 const SWARD:=2.1
 const SWARD_REACH:=78.0
 const SWARD_HEIGHT:=82.0
-const BLOOMS:=[Color("f3efe0"),Color("f0cf52"),Color("b79ad8"),Color("e88fa6"),Color("9fb7ea")]
+## Hues of Wild.MEADOW and Wild.WOODLAND: from afar a patch shows what grows in it.
+const BLOOMS:=[Color("ece7d8"),Color("e3c23c"),Color("9c84c8"),Color("cf86a4"),Color("7a92d6"),Color("c9503a")]
+const BLOOMS_WOOD:=[Color("ece9e6"),Color("e4c848"),Color("7c84d0"),Color("cf7fa6"),Color("9c84c8"),Color("ece9e6")]
+## Colonies of real flowers for a walker: number tried on a square metre and their reach.
+const COLONIES:=.62
+const COLONY_REACH:=24.0
 var sward:Dictionary={}
 var sward_waiting:Array[Vector2i]=[]
 var sward_centre:=Vector2i(9999,9999)
@@ -55,8 +61,8 @@ static func mesh(name_:String)->ArrayMesh:
 		if broad:high=r.randf_range(.16,.40);out=high*r.randf_range(.35,.95)
 		var wide:=r.randf_range(.016,.026) if broad else (1.9 if lite else 1.)*(.0045 if tall else r.randf_range(.012,.020) if herb else r.randf_range(.0045,.0075))
 		var root:=ray*r.randf_range(.02,.19 if broad else .10)+side*r.randf_range(-.05,.05)
-		var tone:=Color("7f9440").lerp(Color("a9ad5e"),r.randf()) if not herb else Color("6d8a3c").lerp(Color("86984c"),r.randf())
-		if r.randf()<(.30 if tall else .10):tone=Color("aba474")
+		var tone:=Color("5f7a38").lerp(Color("8c9a55"),r.randf()) if not herb else Color("527034").lerp(Color("6c8242"),r.randf())
+		if r.randf()<(.30 if tall else .10):tone=Color("a49c70")
 		tone=tone.srgb_to_linear()
 		var first:=v.size()
 		var parts:=2 if lite or broad else 3
@@ -94,7 +100,7 @@ static func mesh(name_:String)->ArrayMesh:
 static func bloom_mesh(r:RandomNumberGenerator)->ArrayMesh:
 	var v:=PackedVector3Array();var n:=PackedVector3Array();var c:=PackedColorArray();var ix:=PackedInt32Array()
 	var stalk:=Color("6d8a3c").srgb_to_linear()
-	for b in 6:
+	for b in 7:
 		var foot:=Vector3(r.randf_range(-.24,.24),0,r.randf_range(-.24,.24))
 		var head:=foot+Vector3(r.randf_range(-.05,.05),r.randf_range(.20,.38),r.randf_range(-.05,.05))
 		var q:=v.size()
@@ -102,7 +108,7 @@ static func bloom_mesh(r:RandomNumberGenerator)->ArrayMesh:
 			var tone:=stalk;tone.a=0. if p.y<=0. else .8
 			v.append(p);n.append(Vector3.UP);c.append(tone)
 		ix.append_array([q,q+1,q+2])
-		var wide:=r.randf_range(.030,.048);var lean:=Basis(Vector3(r.randf()-.5,0,r.randf()-.5).normalized(),r.randf_range(.1,.6))
+		var wide:=r.randf_range(.018,.029);var lean:=Basis(Vector3(r.randf()-.5,0,r.randf()-.5).normalized(),r.randf_range(.1,.6))
 		q=v.size();v.append(head);n.append(Vector3.UP);c.append(Color(.75,.68,.42,.9))
 		for k in 6:
 			v.append(head+lean*Vector3(cos(TAU*k/6.)*wide,.012,sin(TAU*k/6.)*wide));n.append(Vector3.UP);c.append(Color(1,1,1,1))
@@ -254,7 +260,7 @@ func grow_sward(key:Vector2i,cover:Node)->void:
 		var cs:=cos(turn)*size;var sn:=sin(turn)*size
 		if big<.16*smoothstep(.45,.8,drift)*(1.4-float(kind[1])):
 			# One hue holds a patch, with a few strangers in it.
-			var hue:Color=BLOOMS[posmod(int(floor(world.x/19.+sin(world.y*.07)*1.4))*7+int(floor(world.y/17.))*3+(1 if r.randf()<.18 else 0),BLOOMS.size())]
+			var hue:Color=(BLOOMS_WOOD if cover.woods else BLOOMS)[flower_at(world,r.randf())]
 			blooms.append_array([cs,0.,sn,local.x,0.,size*1.1,0.,h-.01,-sn,0.,cs,local.y,hue.r,hue.g,hue.b,1.])
 			continue
 		var dry:=smoothstep(.55,.95,drift)*.14
@@ -266,11 +272,40 @@ func grow_sward(key:Vector2i,cover:Node)->void:
 		many.transform_format=MultiMesh.TRANSFORM_3D;many.use_colors=true
 		many.mesh=mesh(entry[0]);many.instance_count=data.size()/16;many.buffer=data
 		var node:=MultiMeshInstance3D.new()
-		node.multimesh=many;node.material_override=paint(150.,15.) if entry[0]=="sward" else paint(140.)
+		node.multimesh=many;node.material_override=paint(150.,15.) if entry[0]=="sward" else paint(140.,21.)
 		node.position=Vector3(origin.x,0,origin.y)
 		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(node)
 		sward[key].append(node)
+
+## One species holds a patch, with a few strangers in it.
+static func flower_at(world:Vector2,roll:float)->int:
+	return posmod(int(floor(world.x/19.+sin(world.y*.07)*1.4))*7+int(floor(world.y/17.))*3+(1 if roll<.18 else 0),6)
+
+func grow_flowers(key:Vector2i,cover:Node,free:PackedFloat32Array,high:PackedFloat32Array,share:float,tall:float)->void:
+	var r:=RandomNumberGenerator.new();r.seed=hash([key,cover.tile_origin,"flowers"])
+	var origin:=Vector2(key)*CELL;var step:=CELL/STEPS;var lists:Dictionary={}
+	for i in int(CELL*CELL*COLONIES*share):
+		var at:=Vector2(r.randf(),r.randf())*CELL;var roll:=r.randf();var turn:=r.randf()*TAU;var size:=r.randf_range(.78,1.16);var other:=r.randf()
+		var cell:=Vector2i((at/step).floor()).clamp(Vector2i.ZERO,Vector2i.ONE*(STEPS-1));var f:=at/step-Vector2(cell)
+		var k:=cell.y*(STEPS+1)+cell.x
+		# A flower needs the open sward on every side.
+		if minf(minf(free[k],free[k+1]),minf(free[k+STEPS+1],free[k+STEPS+2]))<.30:continue
+		var world:Vector2=cover.tile_origin+origin+at
+		var drift:=.5+.5*sin(world.x*.31+1.7*sin(world.y*.19))*sin(world.y*.27+1.3*sin(world.x*.13))
+		if roll>.05+.62*smoothstep(.42,.80,drift)*(1.4-tall):continue
+		var name_:String=(Wild.WOODLAND if cover.woods else Wild.MEADOW)[flower_at(world,other)]
+		if not lists.has(name_):lists[name_]=PackedFloat32Array()
+		var y:=lerpf(lerpf(high[k],high[k+1],f.x),lerpf(high[k+STEPS+1],high[k+STEPS+2],f.x),f.y)
+		var cs:=cos(turn)*size;var sn:=sin(turn)*size;var tone:=.88+.24*r.randf()
+		lists[name_].append_array([cs,0.,sn,at.x,0.,size,0.,y,-sn,0.,cs,at.y,tone,tone,tone,1.])
+	for name_:String in lists:
+		var many:=MultiMesh.new();many.transform_format=MultiMesh.TRANSFORM_3D;many.use_colors=true
+		many.mesh=Wild.mesh_for("flower_"+name_);many.instance_count=lists[name_].size()/16;many.buffer=lists[name_]
+		var node:=MultiMeshInstance3D.new();node.multimesh=many;node.material_override=Wild.paint("flower_"+name_,COLONY_REACH)
+		node.position=Vector3(origin.x,0,origin.y);node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.visibility_range_end=COLONY_REACH+CELL*.75
+		add_child(node);cells[key].append(node)
 
 func grow(key:Vector2i,cover:Node)->void:
 	cells[key]=[]
@@ -294,6 +329,7 @@ func grow(key:Vector2i,cover:Node)->void:
 				any=true
 			free.append(open);high.append(h)
 	if not any:return
+	if cover.biome not in ["desert","mesa","snow","snow_mountain","tundra"]:grow_flowers(key,cover,free,high,float(kind[0]),float(kind[1]))
 	for layer in 2:
 		var rule:Array=THIN if layer==0 else FULL
 		var r:=RandomNumberGenerator.new()

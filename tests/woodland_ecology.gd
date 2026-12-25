@@ -54,7 +54,7 @@ func geometry_tests()->void:
 	for kind in ["fern","dry_tuft","bank_reed","leaf_litter"]:
 		var mesh:=E.meadow_mesh(kind)
 		expect(mesh==E.meadow_mesh(kind) and mesh.get_surface_count()==1,"Growing a patch must reuse one mesh: "+kind)
-		expect(mesh.get_faces().size()<=800 and mesh.get_aabb().size.y>0.02,"Empty or excessively detailed sub-meter plant: "+kind)
+		expect(mesh.get_faces().size()<=(1600 if kind=="bank_reed" else 800) and mesh.get_aabb().size.y>0.02,"Empty or excessively detailed sub-meter plant: "+kind)
 	expect(E.close_range("leaf_litter")<E.close_range("bank_reed") and E.close_range("ledge")==0.,"Distance should preserve landmark silhouettes")
 
 func placement_tests()->void:

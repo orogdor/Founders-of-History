@@ -1,126 +1,74 @@
 extends RefCounted
+## Trees, shrubs and herbs grown by tools/heritage/build_trees.py. Every tree kind has five
+## forms in four distance tiers; shrubs and herbs have two or three forms in one.
 
 const SHADER = preload("res://scripts/painted_tree.gdshader")
-const Painted = preload("res://scripts/painted_building_materials.gd")
-const HEIGHTS := {"oak":16.76573,"lime":20.28008,"birch":18.25661,"pine":18.16921,"spruce":18.09630,"palm":13.54984}
-const DIRECTORY := "res://assets/cosmo-trees/"
+const DIRECTORY := "res://assets/heritage/plants/"
 ## Modelled twigs, see tools/heritage/bake_leaves.py.
 const TWIGS := "res://assets/heritage/leaves/"
-const TINTS := {"oak":"92a35e","lime":"9dad60","birch":"a5b86c","pine":"76906b","spruce":"648266","palm":"91a950"}
-const LEVELS := {"near":0,"mid":1,"far":2}
+## Baked metres of trunk, see tools/heritage/bake_bark.py.
+const BARKS := "res://assets/heritage/bark/"
+## Height of the closest tier in metres.
+const HEIGHTS := {"oak":11.5,"lime":12.5,"birch":13.0,"maple":11.5,"willow":9.6,"olive":6.4,"fig":16.0,"pine":14.0,"spruce":14.0,"cypress":11.5,"palm":10.5,"orchard":3.7}
+## Kinds that borrow the twigs and the bark of another.
+const COUSINS := {"orchard":"lime"}
+const TINTS := {"oak":"92a35e","lime":"9dad60","birch":"a5b86c","maple":"98ab5e","willow":"a9b578","olive":"a0a888","fig":"7f9c55","pine":"76906b","spruce":"648266","cypress":"5f7a55","palm":"91a950","orchard":"96ab58",
+	"thicket":"8fa35a","heath":"8d9a6c","herbs":"86a052"}
+## Low and high colour of the turning leaves, and how many of them turn.
+const AUTUMN := {"oak":["7c4e28","a97e3c",.88],"lime":["b08a34","d6b854",.92],"birch":["bf962e","dcbf52",.96],"maple":["a03a24","d5843a",.96],"willow":["a5953f","c6b45c",.80],"orchard":["b0713a","d3a850",.85],"thicket":["9c5a34","c79c42",.70]}
+const LEVELS := {"close":0,"near":1,"mid":2,"far":3}
+static var kits: Dictionary = {}
 static var meshes: Dictionary = {}
-static var libraries: Dictionary = {}
 static var materials: Dictionary = {}
 
 
-## The stored crown, used as it is on the world map.
-static func baked(kind: String, variant: int, level: String) -> Mesh:
-	if not libraries.has(kind):
-		libraries[kind] = load(DIRECTORY + kind + ".res")
-	var library: MeshLibrary = libraries[kind]
-	var mesh := library.get_item_mesh(variant * 3 + int(LEVELS[level])) as ArrayMesh
+static func kit(kind: String) -> Resource:
+	if not kits.has(kind):
+		kits[kind] = load(DIRECTORY + kind + ".res")
+	return kits[kind]
+
+
+## One form of a tree at one distance.
+static func mesh_for(kind: String, variant: int, level: String) -> Mesh:
+	var mesh: ArrayMesh = kit(kind).get_meta("meshes")[variant * 4 + int(LEVELS[level])]
 	if mesh.surface_get_material(0) == null:
 		mesh.surface_set_material(0,tree_material(kind))
 	return mesh
 
 
-## The detail map fills the same crown with more and smaller twigs.
-static func mesh_for(kind: String, variant: int, level: String) -> Mesh:
-	var key := "%s:%d:%s" % [kind,variant,level]
-	if not meshes.has(key):
-		var mesh := baked(kind, variant, level) as ArrayMesh
-		# A palm has one whorl of fronds; more of them would hang in the air.
-		if level != "far" and kind != "palm":
-			mesh = fuller(mesh, 1 if level == "mid" else 3, variant)
-			mesh.surface_set_material(0,tree_material(kind))
-		meshes[key] = mesh
-	return meshes[key]
+## The world map asks for the same forms.
+static func baked(kind: String, variant: int, level: String) -> Mesh:
+	return mesh_for(kind, variant, level)
 
 
-## Add smaller twigs beside every leaf card of the stored crown. The trunk,
-## the outline of the crown and the far picture stay as they were baked.
-static func fuller(source: ArrayMesh, extra: int, seed_: int) -> ArrayMesh:
-	var arrays := source.surface_get_arrays(0)
-	var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	var n: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
-	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
-	var c: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
-	var ix: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-	if c.size() != v.size() or uv.size() != v.size():
-		return source
-	# Cards are islands of the index list.
-	var root := PackedInt32Array()
-	root.resize(v.size())
-	for i in v.size(): root[i] = i
-	for t in range(0, ix.size(), 3):
-		if c[ix[t]].a <= .5: continue
-		for k in 2:
-			var a := ix[t]
-			var b := ix[t + 1 + k]
-			while root[a] != a: a = root[a]
-			while root[b] != b: b = root[b]
-			if a != b: root[maxi(a, b)] = mini(a, b)
-	var cards := {}
-	for i in v.size():
-		if c[i].a <= .5: continue
-		var a := i
-		while root[a] != a: a = root[a]
-		if not cards.has(a): cards[a] = [PackedInt32Array(), PackedInt32Array()]
-		cards[a][0].append(i)
-	for t in range(0, ix.size(), 3):
-		if c[ix[t]].a <= .5: continue
-		var a := ix[t]
-		while root[a] != a: a = root[a]
-		cards[a][1].append_array([ix[t], ix[t + 1], ix[t + 2]])
-	var random := RandomNumberGenerator.new()
-	random.seed = 7411 + seed_ * 131
-	for card: Array in cards.values():
-		var points: PackedInt32Array = card[0]
-		var low := points[0]
-		var high := points[0]
-		for i in points:
-			if uv[i].y > uv[low].y: low = i
-			if uv[i].y < uv[high].y: high = i
-		var stem := v[low]
-		var way := v[high] - stem
-		if way.length_squared() < .0001: continue
-		for copy in extra:
-			var turn := Basis(way.normalized(), random.randf_range(.6, 2.5) * (1 if copy % 2 == 0 else -1))
-			turn = Basis(Vector3.UP, random.randf_range(-.7, .7)) * turn
-			var size := random.randf_range(.58, .86)
-			var foot := stem + way * random.randf_range(.02, .55)
-			var base := v.size()
-			var place := {}
-			for i in points:
-				place[i] = v.size()
-				v.append(foot + turn * (v[i] - stem) * size)
-				n.append((turn * n[i]).lerp(n[i], .5).normalized())
-				uv.append(Vector2(1. - uv[i].x, uv[i].y) if copy % 2 == 0 else uv[i])
-				var tone := c[i]
-				tone.r = clampf(tone.r * random.randf_range(.82, 1.12), 0., 1.)
-				c.append(tone)
-			for i: int in card[1]: ix.append(place[i])
-	var made := []
-	made.resize(Mesh.ARRAY_MAX)
-	made[Mesh.ARRAY_VERTEX] = v
-	made[Mesh.ARRAY_NORMAL] = n
-	made[Mesh.ARRAY_TEX_UV] = uv
-	made[Mesh.ARRAY_COLOR] = c
-	made[Mesh.ARRAY_INDEX] = ix
-	var result := ArrayMesh.new()
-	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, made)
-	return result
+## A shrub or herb of the undergrowth.
+static func plant_mesh(kind: String, variant: int) -> Mesh:
+	var forms: Array = kit(kind).get_meta("meshes")
+	var mesh: ArrayMesh = forms[posmod(variant, forms.size())]
+	if mesh.surface_get_material(0) == null:
+		mesh.surface_set_material(0,tree_material(str(kit(kind).get_meta("atlas"))))
+	return mesh
 
 
+## The leaves name the material; shrubs that share a picture share it too.
 static func tree_material(kind: String) -> ShaderMaterial:
 	if not materials.has(kind):
 		var material := ShaderMaterial.new()
 		material.shader = SHADER
-		material.set_shader_parameter("leaves",load(TWIGS + kind + ".webp"))
-		material.set_shader_parameter("leaf_shape",load(TWIGS + kind + "_shape.webp"))
-		material.set_shader_parameter("bark_color",Painted.atlas(Painted.BARK))
+		var twig: String = COUSINS.get(kind,kind)
+		material.set_shader_parameter("leaves",load(TWIGS + twig + ".webp"))
+		material.set_shader_parameter("leaf_shape",load(TWIGS + twig + "_shape.webp"))
+		var skin := twig if HEIGHTS.has(twig) else "maple"
+		material.set_shader_parameter("bark",load(BARKS + skin + ".webp"))
+		material.set_shader_parameter("bark_shape",load(BARKS + skin + "_shape.webp"))
 		material.set_shader_parameter("foliage_tint",Color(TINTS[kind]))
-		material.set_shader_parameter("bark_tint",Color("d4c8ad" if kind=="birch" else "796046"))
+		material.set_shader_parameter("moss",.0 if kind in ["olive","cypress","palm","heath"] else .35 if kind in ["birch","pine"] else .8)
+		if AUTUMN.has(kind):
+			var turn: Array = AUTUMN[kind]
+			material.set_shader_parameter("autumn_low",Color(turn[0]))
+			material.set_shader_parameter("autumn_high",Color(turn[1]))
+			material.set_shader_parameter("turns",turn[2])
+			material.set_shader_parameter("sheds",.84)
 		materials[kind] = material
 	return materials[kind]
 

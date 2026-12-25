@@ -46,7 +46,11 @@ Eesmärk: kirjeldada soovitud lõppmängu, mitte väita, et kõik funktsioonid o
 - Linna kohal kõrgemal kaameraga jäävad nähtavaks laiemad rohututid ja õied, et maa ei paistaks tühja pinnana (24.12.2026).
 - Enne kivisillutist on tänav ja selle kõrvalrada sama tallatud pind: looklev, muru söödud servaga ja nurkadeta. Kivi laotakse alles hiljem ja ainult käidavamatele tänavatele (24.12.2026).
 - Ilma käes puit on hallinenud. Maavarad on looduslikku tooni ja savi on ebakorrapärane kaevatud auk. Müügis olev maa on tähistatud nööriga, mitte värvitud pinnaga (24.12.2026).
-- Puuliigid tuntakse ära lehtede järgi (tamm, pärn, kask, kuusk, mänd, palm). Kaugelt jääb võra kuju samaks.
+- Puuliigid tuntakse ära lehtede, koore ja kuju järgi: tamm, pärn, kask, vaher, paju, kuusk, mänd, küpress, oliivipuu, viigipuu ja palm. Kaugelt jääb võra kuju samaks. Liigid järgivad kliimat: jahedas okaspuud ja kask, parasvöötmes tamm, pärn, vaher ja kask, soojas ja kuivas mänd, oliivipuu ja küpress, jõe ääres paju, džunglis viigipuu ja palm. Maailmakaardil ja detailkaardil on sama liik (25.12.2026).
+- Põõsad, sõnajalad, lilled, seened ja langenud lehed on loomulikus suuruses ja kasvavad seal, kuhu nad kuuluvad: metsas sarapuu, viirpuu, mustikas ja sõnajalg, niidul karikakar, moon ja rukkilill, nõmmel kanarbik ja kadakas, kuivas salvei ja soolapõõsas, džunglis laialehised taimed. Lilled kasvavad kogumikena (25.12.2026).
+- Lehtpuud lähevad sügisel värviliseks ja on lume ajal enamasti raagus, okaspuud ja lõunamaa puud jäävad haljaks. Maailmakaardilt metsad talvel ei kao (25.12.2026).
+- Istandustes ja saludes kasvavad äratuntavad taimed oma viljadega: viinamarjad traatidel, õunapuud, oliivipuud, banaanid, tee- ja kohvipõõsad. Marjapõõsas on kaugelt punaste marjade järgi näha (25.12.2026).
+- Kõndija läheb seisvast puust mööda, mitte läbi (25.12.2026).
 - Taimed ja kivid on ainult välimus. Ressursid, liikumine ja salvestused nendest ei muutu.
 
 ## 6. Linnad, krundid ja hooned
