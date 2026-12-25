@@ -1140,11 +1140,7 @@ func context_action(index: int) -> void:
 		_:
 			match index:
 				0:host.begin_settler_order()
-				1:
-					if not host.detail_mode:
-						host.toggle_detail()
-						if host.detail_mode and host.settler_mode:host.update_status("Choose a town site on the detail map.")
-					else:host.select_city_site()
+				1:host.choose_town_site()
 				2:toggle_resource_layer()
 				3:host.stop_selected_settler()
 

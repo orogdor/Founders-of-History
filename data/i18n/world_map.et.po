@@ -161,3 +161,33 @@ msgstr "Metsik nisu"
 
 msgid "worked"
 msgstr "kasutusel"
+
+msgid "The settlers are aboard a ship. Land them first."
+msgstr "Asunikud on laeva pardal. Too nad enne maale."
+
+msgid "The settlers are still on the road; %d tiles left."
+msgstr "Asunikud on veel teel, jäänud on %d ruutu."
+
+msgid "%s already stands here. Lead the settlers at least %d tiles away to found another town."
+msgstr "Siin on juba linn %s. Vii asunikud vähemalt %d ruutu eemale, et rajada uus linn."
+
+msgid "No town can be founded here: %s is only %d tiles away and there must be at least %d."
+msgstr "Siia ei saa linna rajada: linn %s on ainult %d ruudu kaugusel, vahe peab olema vähemalt %d."
+
+msgid "No town can be founded here: the land already belongs to a village or a realm."
+msgstr "Siia ei saa linna rajada: see maa kuulub juba külale või riigile."
+
+msgid "Click free land to lead them there; green numbers mark good places."
+msgstr "Klõpsa vabal maal, et asunikud sinna viia; rohelised numbrid näitavad häid kohti."
+
+msgid "The settlers have arrived."
+msgstr "Asunikud on kohal."
+
+msgid "The settlers have arrived. Press “Choose town site” to found a town here."
+msgstr "Asunikud on kohal. Vajuta „Vali linna koht“, et rajada siia linn."
+
+msgid "The settlers have arrived on free land. Choose them from Cities to found a town."
+msgstr "Asunikud on jõudnud vabale maale. Vali nad linnade loendist, et rajada linn."
+
+msgid "The settlers set out: %d tiles."
+msgstr "Asunikud asusid teele: %d ruutu."

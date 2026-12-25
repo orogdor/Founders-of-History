@@ -294,3 +294,4 @@ Eeskujuks on Civilization ja Humankind, aga maailmakaart ja detailkaart on sama 
   - Udus ja metsas on näha valguskiiri: kõige rohkem hommikul, selgel keskpäeval peaaegu mitte. Udu ei tohi linna strateegiavaates varjata.
   - Iga osa saab seadetes eraldi välja lülitada. Nõrgemal graafikakaardil töötab mäng ilma nendeta edasi.
 - Oma linna saab alati avada, ka siis, kui uus asunik on valitud, linnas või teel.
+- Asunike kaart avaneb seal, kus asunikud on. „Vali linna koht“ ei vii kunagi vanasse linna: kui sinna linna rajada ei saa, ütleb mäng põhjuse (näiteks kui kaugel on lähim linn) ja järgmine klõps kaardil viib asunikud edasi. Kui jalgealune koht on kallak, kivi või vesi, tuleb peamaja sama ruudu lähimale tasasele kohale (25.12.2026).

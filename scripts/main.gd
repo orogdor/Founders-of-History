@@ -1071,9 +1071,9 @@ func switch_city(index: int) -> void:
 	for i in game.cities.size():
 		if int(game.cities[i].id)==id and int(game.cities[i].team)==0:next=i;break
 	if next<0:return
-	if next==active_city_index and not settler_mode and selected_entity!="army":selected_entity="city";return
+	if next==active_city_index and not settler_mode and selected_entity!="army":selected_entity="city";waiting_band=-1;return
 	if detail_mode:toggle_detail()
-	settler_mode=false;selected_entity="city"
+	settler_mode=false;selected_entity="city";waiting_band=-1
 	army_row.visible=true
 	active_city_index=next
 	var city: Dictionary=game.cities[active_city_index]
@@ -1143,12 +1143,67 @@ func own_city_option(tile: Vector2i) -> int:
 	return -1
 
 ## A selected band cannot settle here: it is still on the road or the land is taken.
-## The map then opens as it would without the band.
 func settler_cannot_camp() -> bool:
-	if not city_created or not settler_mode:return false
-	if not settler.path.is_empty() or settler.get("embarked")!=null:return true
+	return city_created and settler_mode and not settlement_refusal(settler).is_empty()
+
+## Why this band cannot found a town where it stands, in words for the player; empty when it can.
+func settlement_refusal(band: Dictionary) -> String:
+	if band.get("embarked")!=null:return tr("The settlers are aboard a ship. Land them first.")
+	if not band.path.is_empty():return tr("The settlers are still on the road; %d tiles left.")%band.path.size()
+	return settlement_refusal_at(Vector2i(int(band.c),int(band.r)),band)
+
+func settlement_refusal_at(tile: Vector2i,band: Dictionary) -> String:
+	var nearest: Dictionary={};var gap:=Settlement.MIN_CITY_DISTANCE
+	for city: Dictionary in game.cities:
+		var away:=maxi(absi(int(city.c)-tile.x),absi(int(city.r)-tile.y))
+		if away<gap:gap=away;nearest=city
+	if not nearest.is_empty():
+		if gap==0:return tr("%s already stands here. Lead the settlers at least %d tiles away to found another town.")%[nearest.name,Settlement.MIN_CITY_DISTANCE]
+		return tr("No town can be founded here: %s is only %d tiles away and there must be at least %d.")%[nearest.name,gap,Settlement.MIN_CITY_DISTANCE]
 	refresh_city_territory()
-	return settlement_claimed(settler,str(int(settler.c))+":"+str(int(settler.r)))
+	if settlement_claimed(band,"%d:%d"%[tile.x,tile.y]):return tr("No town can be founded here: the land already belongs to a village or a realm.")
+	return ""
+
+## “Choose town site”: on the band's own land this founds the town. Elsewhere the player learns
+## why not, and the next click on the map leads the band on. Never opens another town.
+func choose_town_site() -> void:
+	if detail_mode:select_city_site();return
+	var reason:=settlement_refusal(settler) if city_created and settler_mode else ""
+	if reason.is_empty():
+		toggle_detail()
+		if detail_mode and settler_mode:update_status("Choose a town site on the detail map.")
+		return
+	if settler.path.is_empty() and settler.get("embarked")==null:
+		begin_settler_order()
+		reason+=" "+tr("Click free land to lead them there; green numbers mark good places.")
+	update_status(reason)
+
+## The band that was selected when the player opened a map without it.
+var waiting_band:=-1
+
+func set_band_aside() -> void:
+	waiting_band=int(settler.id)
+	settler_mode=false;selected_entity="city";settler_command_mode=false
+	var city: Dictionary=game.cities[active_city_index]
+	player=Vector2i(int(city.c),int(city.r))
+
+## After that map closes the band is selected again, unless the player chose something else.
+func bring_band_back() -> void:
+	var id:=waiting_band;waiting_band=-1
+	if id<0 or not city_created or settler_mode or selected_entity not in ["city","building"]:return
+	for band: Dictionary in game.settlers:
+		if int(band.id)!=id or int(band.team)!=0:continue
+		settler=band;settler_mode=true;selected_entity="settler";army_command_mode=false;local_nav=null
+		player=Vector2i(int(band.c),int(band.r))
+		army_row.visible=false;detail_button.text="Open the settler's detail map"
+		refresh_city_options();refresh_settler_options()
+		return
+
+func announce_arrival(band: Dictionary,chosen: bool) -> void:
+	var reason:=settlement_refusal(band)
+	if not reason.is_empty():update_status(tr("The settlers have arrived.")+" "+reason)
+	elif chosen:update_status(tr("The settlers have arrived. Press “Choose town site” to found a town here."))
+	else:update_status(tr("The settlers have arrived on free land. Choose them from Cities to found a town."))
 
 func select_player_settler() -> void:
 	if city_created:
@@ -1166,6 +1221,7 @@ func select_owned_settler() -> void:
 		if int(candidate.id)==id and int(candidate.team)==0:selected=candidate;break
 	if selected==null:update_status("You have no settler.");return
 	if detail_mode:toggle_detail()
+	waiting_band=-1
 	settler=selected;settler_mode=true;selected_entity="settler";army_command_mode=false;local_nav=null
 	player=Vector2i(int(settler.c),int(settler.r));camera_target=cell_position(player);world_camera_target=camera_target
 	army_row.visible=false;detail_button.text="Open the settler's detail map"
@@ -3583,7 +3639,10 @@ func select_destination(screen: Vector2,force_move:=false,touch_preview:=false) 
 	settler.travelClock = 0.0
 	settler.travelDuration = 0.0
 	settler.landed = false
-	update_status("Journey of %d tiles. Movement during the migration is faster." % path.size())
+	if not city_created:
+		update_status("Journey of %d tiles. Movement during the migration is faster." % path.size());return
+	var refusal:=settlement_refusal_at(destination,settler)
+	update_status(tr("The settlers set out: %d tiles.")%path.size()+("" if refusal.is_empty() else " "+refusal))
 
 
 func show_tile_info(tile: Vector2i) -> void:
@@ -4315,7 +4374,9 @@ func process_game(delta: float) -> void:
 			if int(moving.team)==0:refresh_fog()
 			if int(moving.team)==0 and (not city_created or settler_mode) and int(moving.id)==int(settler.id):
 				player=Vector2i(int(moving.c),int(moving.r))
-				update_status("On the way; %d tiles left." % moving.path.size())
+				if moving.path.is_empty() and city_created:announce_arrival(moving,true)
+				else:update_status("On the way; %d tiles left." % moving.path.size())
+			elif int(moving.team)==0 and city_created and moving.path.is_empty():announce_arrival(moving,false)
 	if migration_active():follow_migration_band()
 	update_marker()
 	update_army_markers()
@@ -4489,7 +4550,7 @@ func finish_generation(data: Dictionary) -> void:
 	road_visual_stamp=""
 	territory_stamp="";territory_visual_stamp="";territory_allocation={}
 	city_created = false
-	settler_mode=false;selected_entity="settler";settler_select_stamp=""
+	settler_mode=false;selected_entity="settler";settler_select_stamp="";waiting_band=-1
 	settler_local_navs.clear()
 	if settler_row!=null:settler_row.visible=false
 	active_city_index=0;city_select_stamp=""
@@ -4654,9 +4715,11 @@ func open_selected_tile() -> void:
 	var home:=own_city_option(selected)
 	if home>=0:
 		switch_city(home);toggle_detail();return
+	var refusal:=""
 	if settler_cannot_camp():
-		var tile:=selected
-		switch_city(city_select.selected);selected=tile
+		# The land opens as it would without the band, which is selected again afterwards.
+		if selected==player:refusal=settlement_refusal(settler)
+		set_band_aside()
 	elif selected==player:toggle_detail();return
 	world_camera_target=camera_target;world_zoom=zoom
 	var index:=selected.y*Grid.COLS+selected.x
@@ -4711,7 +4774,8 @@ func open_selected_tile() -> void:
 	army_row.visible=false;settler_row.visible=false;found_button.visible=false;build_row.visible=not detail_district.is_empty()
 	start_detail_view(selected,Vector3.ZERO);detail_button.text="Back to the world map"
 	update_camera();update_army_markers();update_city_markers();update_landmark_markers();update_raid_markers();update_merchant_markers();update_ship_markers();update_other_settler_markers();update_world_roads();update_territory_visual()
-	if grid[index].has("ecotype"):show_tile_info(selected)
+	if not refusal.is_empty():update_status(refusal)
+	elif grid[index].has("ecotype"):show_tile_info(selected)
 	else:update_status("Tile %d:%d · detail map." % [selected.x+1,selected.y+1])
 
 func toggle_detail(crossing_to_neighbor:=false) -> void:
@@ -4726,9 +4790,13 @@ func toggle_detail(crossing_to_neighbor:=false) -> void:
 			update_status("Wait for the settler to arrive.")
 			return
 		if settler_cannot_camp():
-			# A waiting or travelling band never bars the way into a town.
+			# The map opens where the band is. Its own town opens as a town; on other land
+			# the player sees the place and learns why no town can stand there.
 			var home:=own_city_option(player)
-			switch_city(home if home>=0 else city_select.selected)
+			if home<0:
+				selected=player;open_selected_tile();return
+			var band:=int(settler.id)
+			switch_city(home);waiting_band=band
 		world_camera_target = camera_target
 		world_zoom = zoom
 		var index := player.y*Grid.COLS+player.x
@@ -4796,6 +4864,7 @@ func toggle_detail(crossing_to_neighbor:=false) -> void:
 		zoom = world_zoom
 		map_change_time=0.0 if crossing_to_neighbor else MAP_CHANGE_DURATION
 		map_change_start=0.86 if world_zoom<18.0 else 0.94
+		if not crossing_to_neighbor:bring_band_back()
 		detail_button.text = "Open the town's detail map" if city_created and not settler_mode else "Open the settler's detail map"
 		update_status("Choose a destination for the settler." if not city_created or settler_mode else "Choose an army and its destination.")
 	if crossing_to_neighbor:return
@@ -4830,6 +4899,10 @@ func select_city_site() -> void:
 	var tile_key:=str(int(settler.c))+":"+str(int(settler.r))
 	var territory_owned:=settlement_claimed(settler,tile_key)
 	var error := Settlement.site_rule(settler,site_position,game.cities,occupied,territory_owned,local_dry,detail_root.resources,int(game.ages[settler.team]))
+	if error != "" and not occupied and not territory_owned and Settlement.spaced(int(settler.c),int(settler.r),game.cities):
+		# Trees, rock or water in the way: the hall takes the nearest level ground of the tile.
+		var spot:=Settlement.hall_site(settler,site_position,game.cities,local_dry,detail_root.resources,int(game.ages[settler.team]))
+		if spot.is_finite():site_position=spot;error=""
 	if error != "":
 		update_status(error + " Choose another spot on the detail map with the mouse.")
 		return

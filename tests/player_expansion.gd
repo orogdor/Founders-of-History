@@ -60,8 +60,40 @@ func run()->void:
 	if not scene.detail_mode or scene.detail_inspection or scene.settler_mode:return fail("Opening the town tile must open the town")
 	scene.toggle_detail();scene.select_owned_settler()
 	if not scene.settler_mode:return fail("The settler can be chosen again")
+	# “Choose town site” never opens the first town: at home it leads on to the next click.
+	scene.choose_town_site()
+	if scene.detail_mode or not scene.settler_mode or not scene.settler_command_mode:return fail("Choosing a site at home must ask for a destination, not open the old town")
+	if not scene.status.text.contains(str(home.name)):return fail("The player must learn which town is too close: "+scene.status.text)
+	scene.stop_selected_settler()
 	# An explored inland map lets the test exercise the route and founding controls.
 	scene.reveal_all=true
+	var near_home:=Vector2i(-1,-1)
+	for step in range(3,Settlement.MIN_CITY_DISTANCE):
+		for way:Vector2i in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
+			var at:Vector2i=Vector2i(home.c,home.r)+way*step
+			if at.x<0 or at.y<0 or at.x>=scene.Grid.COLS or at.y>=scene.Grid.ROWS:continue
+			var cell:Dictionary=scene.grid[at.y*scene.Grid.COLS+at.x]
+			if near_home.x<0 and cell.land and not cell.get("mountain",false):near_home=at
+	var stood:=[scene.settler.c,scene.settler.r]
+	scene.settler.c=near_home.x;scene.settler.r=near_home.y;scene.player=near_home
+	scene.choose_town_site()
+	if scene.detail_mode or not scene.settler_mode or not scene.settler_command_mode:return fail("Land too close to the first town must not open that town")
+	scene.stop_selected_settler()
+	# The map of such land still opens, there and not at the first town, and gives the band back.
+	scene.toggle_detail()
+	if not scene.detail_mode or not scene.detail_inspection or scene.selected!=near_home:return fail("The map must open where the settlers stand")
+	if not scene.status.text.contains(str(home.name)):return fail("The reason is missing on the settlers' map: "+scene.status.text)
+	scene.toggle_detail()
+	if scene.detail_mode or not scene.settler_mode or scene.selected_entity!="settler" or scene.player!=near_home:return fail("The settlers must stay selected after their map closes")
+	# On the road: the button explains, and the own town still opens at a double click.
+	scene.settler.path=[{"c":near_home.x,"r":near_home.y}]
+	scene.choose_town_site()
+	if scene.detail_mode or not scene.settler_mode:return fail("Travelling settlers must not send the player to the first town")
+	scene.selected=Vector2i(home.c,home.r);scene.open_selected_tile()
+	if not scene.detail_mode or scene.detail_inspection or scene.selected_entity!="city":return fail("The own town must open while settlers travel")
+	scene.toggle_detail()
+	scene.settler.path=[];scene.settler.c=stood[0];scene.settler.r=stood[1]
+	scene.select_owned_settler()
 	var options:Array=scene.migration_suggestions()
 	if options.is_empty():return fail("The hometown must have reachable expansion recommendations")
 	var destination:Dictionary=options[0]
@@ -76,8 +108,9 @@ func run()->void:
 		var events:=Movement.advance_settler(band,600.,false,Callable(),Callable(),scene.army_can_traverse)
 		if events.is_empty():return fail("Settler cannot follow suggested route")
 	scene.player=Vector2i(band.c,band.r)
-	scene.toggle_detail()
-	if not scene.detail_mode:return fail("Cannot open settler detail map")
+	if not scene.settlement_refusal(band).is_empty():return fail("A recommended tile was refused: "+scene.settlement_refusal(band))
+	scene.choose_town_site()
+	if not scene.detail_mode or scene.detail_inspection or not scene.settler_mode:return fail("Cannot open settler detail map")
 	var target:Dictionary={}
 	for z in range(-24,25,4):
 		for x in range(-32,33,4):
@@ -92,7 +125,13 @@ func run()->void:
 		if scene.local_nav.move(band,target,2.,3.):arrived=true;break
 	if not arrived:return fail("Settler could not walk to the founding point")
 	var count:int=scene.game.cities.size()
-	scene.found_button.pressed.emit()
+	# A rock under the feet is no obstacle: the hall takes the nearest level ground.
+	var blocked:Vector2=Vector2.INF
+	for z in range(-90,91,6):
+		for x in range(-104,105,6):
+			if blocked==Vector2.INF and not Settlement.site_rule(band,Vector2(x,z),scene.game.cities,false,false,scene.local_dry,scene.detail_root.resources,int(scene.game.ages[0])).is_empty():blocked=Vector2(x,z)
+	if blocked!=Vector2.INF:band.x=blocked.x;band.z=blocked.y
+	scene.choose_town_site()
 	if scene.game.cities.size()!=count+1 or scene.game.settlers.has(band):return fail("Confirming the site must found one city")
 	var next:Dictionary=scene.game.cities[scene.active_city_index]
 	if next.team!=0 or next.id==home.id or next.name==home.name or next.economy.realms[0].pop!=2:return fail("New city identity or population was lost")
