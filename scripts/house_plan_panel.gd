@@ -418,6 +418,7 @@ func layout_web_hud(narrow: bool) -> void:
  map_face_button.position=mini_frame.position;map_face_button.size=mini_frame.size
  mini_title_label.position=Vector2(map_width*0.12,map_height*0.78);mini_title_label.size=Vector2(map_width*0.63,20)
  portrait_view.position=Vector2(right_width*0.29,right_height*0.25);portrait_view.size=Vector2(right_width*0.59,right_height*0.56)
+ portrait_view.material.set_shader_parameter("size",portrait_view.size)
  portrait_title.position=Vector2(right_width*0.33,right_height*0.70);portrait_title.size=Vector2(right_width*0.48,right_height*0.12)
  position_web_orbs(web_map_buttons,map_overlay.size);position_web_orbs(web_selection_buttons,selection_overlay.size)
  var compact:=width<1100 or short
