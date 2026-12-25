@@ -28,7 +28,11 @@ static func offset(delta: Vector2i) -> Vector3:
 	return Vector3(delta.x*225.0,0,delta.y*195.0)
 
 static func revision(host: Node) -> Array:
-	return [host.game.seed,host.game.get("terrainRevision",0),host.game.get("crossingRevision",0)]
+	return [host.game.seed,host.game.get("terrainRevision",0)]
+
+## Fords and bridges change a few tiles only; the others keep their ground and their life.
+static func crossings(host: Node,at: Vector2i) -> int:
+	return int(host.crossing_stamps.get(at,0))
 
 static func explored(host: Node,at: Vector2i) -> bool:
 	return at.x>=0 and at.x<Grid.COLS and at.y>=0 and at.y<Grid.ROWS and (host.reveal_all or host.game.explored[0].has("%d:%d" % [at.x,at.y]))
@@ -60,6 +64,7 @@ func setup(host: Node,center: Vector2i,previous: Node3D=null) -> void:
 			var at:=center+Vector2i(dc,dr)
 			if not explored(host,at):continue
 			var tile: Node3D=old.tile_at(at) if reuse else null
+			if tile!=null and int(tile.get_meta("crossings",0))!=crossings(host,at):tile=null
 			if reuse and at==old.center_tile:continue
 			if tile!=null:
 				var nature: Node=tile.get_node_or_null("Nature")
@@ -81,8 +86,8 @@ func setup(host: Node,center: Vector2i,previous: Node3D=null) -> void:
 		old.queue_free()
 		var former: Vector2i=old.center_tile
 		var distance:=former-center
-		if distance!=Vector2i.ZERO and absi(distance.x)<=1 and absi(distance.y)<=1 and explored(host,former) and can_keep_town(host,former,previous):
-			var tile:=Node3D.new();tile.set_meta("coords",former)
+		if distance!=Vector2i.ZERO and absi(distance.x)<=1 and absi(distance.y)<=1 and explored(host,former) and can_keep_town(host,former,previous) and int(previous.get_meta("crossings",0))==crossings(host,former):
+			var tile:=Node3D.new();tile.set_meta("coords",former);tile.set_meta("crossings",crossings(host,former))
 			tile.set_meta("visual_heights",previous.visual_heights)
 			tile.set_meta("river_segments",previous.river_segments)
 			add_child(tile);tile.position=offset(distance)
@@ -96,7 +101,7 @@ func setup(host: Node,center: Vector2i,previous: Node3D=null) -> void:
 func add_ground(at: Vector2i) -> void:
 	var host:=host_node;var c:=at.x;var r:=at.y
 	var index:=r*Grid.COLS+c;var heights:=Terrain.tile_heights(host.grid,c,r)
-	var tile:=Node3D.new();tile.position=offset(at-center_tile);tile.set_meta("coords",at);add_child(tile)
+	var tile:=Node3D.new();tile.position=offset(at-center_tile);tile.set_meta("coords",at);tile.set_meta("crossings",crossings(host,at));add_child(tile)
 	var color_heights: PackedVector4Array=host.detail_visual_for(c,r)
 	tile.set_meta("visual_heights",color_heights)
 	var ground:=MeshInstance3D.new();ground.mesh=host.detail_mesh_for(c,r,heights,color_heights)

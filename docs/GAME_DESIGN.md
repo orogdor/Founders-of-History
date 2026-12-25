@@ -51,6 +51,7 @@ Eesmärk: kirjeldada soovitud lõppmängu, mitte väita, et kõik funktsioonid o
 - Lehtpuud lähevad sügisel värviliseks ja on lume ajal enamasti raagus, okaspuud ja lõunamaa puud jäävad haljaks. Maailmakaardilt metsad talvel ei kao (25.12.2026).
 - Istandustes ja saludes kasvavad äratuntavad taimed oma viljadega: viinamarjad traatidel, õunapuud, oliivipuud, banaanid, tee- ja kohvipõõsad. Marjapõõsas on kaugelt punaste marjade järgi näha (25.12.2026).
 - Kõndija läheb seisvast puust mööda, mitte läbi (25.12.2026).
+- Detailkaardi ruudu piir ei paista: rohi, puud, majade pinnad, inimesed ja ilm jäävad piiri ületamisel samaks. Vihm, lumi ja sügisvärv lähevad naaberruudu ilmaks üle järk-järgult. Naaberruut on valmis enne, kui mängija sinna jõuab (25.12.2026).
 - Taimed ja kivid on ainult välimus. Ressursid, liikumine ja salvestused nendest ei muutu.
 
 ## 6. Linnad, krundid ja hooned

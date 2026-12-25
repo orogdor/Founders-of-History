@@ -23,12 +23,12 @@ varying float turf;
 void vertex() {
 	substance=UV.x;
 	vec3 anchor=MODEL_MATRIX[3].xyz;
-	roll=fract(sin(dot(floor(anchor.xz*(overview?90.:3.)),vec2(12.989,78.233)))*43758.545);
+	roll=fract(sin(dot(floor((anchor.xz+founders_origin)*(overview?90.:3.)),vec2(12.989,78.233)))*43758.545);
 	VERTEX*=map_growth;
 	mineral=substance<.5 ? clamp(int(UV.y),0,6) : 0;
 	turf=substance<.5 ? fract(UV.y)*1.0526 : 0.;
 	if(substance>1.5 && UV.y>0.)VERTEX+=local_wind(MODEL_MATRIX,wind_at(anchor.xz))*UV.y*(overview?.5:1.);
-	vec3 pos=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
+	vec3 pos=ground_place((MODEL_MATRIX*vec4(VERTEX,1.)).xyz);
 	place=pos/(overview?vec3(.04*map_growth):vec3(4.5,3.8,3.9));
 	facing=normalize(MODEL_NORMAL_MATRIX*NORMAL);
 }

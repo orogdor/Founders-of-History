@@ -1,11 +1,12 @@
 shader_type spatial;
 render_mode cull_disabled, blend_mix, depth_draw_never;
+#include "res://scripts/scene_place.gdshaderinc"
 // Tilled, flowering or trodden soil under a plantation. UV.y counts the rows.
 uniform sampler2D grain_map : source_color, filter_linear_mipmap, repeat_enable;
 uniform bool overview=false;
 varying vec3 spot;
 void vertex() {
-	spot=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz/(overview ? .04/4.2 : 1.);
+	spot=ground_place((MODEL_MATRIX*vec4(VERTEX,1.)).xyz)/(overview ? .04/4.2 : 1.);
 	// Seen from above the cover lies over the coarse ground beneath it.
 	vec3 to_eye=CAMERA_POSITION_WORLD-(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
 	float away=length(to_eye);

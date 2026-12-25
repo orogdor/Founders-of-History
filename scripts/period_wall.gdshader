@@ -19,7 +19,7 @@ void vertex() {
 	fit_curtain(VERTEX, NORMAL);
 	n = NORMAL;
 	medium = floor(COLOR.a * 255. + .5);
-	offset = fract(dot(MODEL_MATRIX[3].xz, vec2(.167, .239)));
+	offset = fract(dot(MODEL_MATRIX[3].xz + founders_origin, vec2(.167, .239)));
 }
 
 void fragment() {
@@ -44,7 +44,7 @@ void fragment() {
 		pigment = pow((pigment+vec3(.055))/1.055,vec3(2.4));
 	}
 	pigment *= tint;
-	vec3 pos = (INV_VIEW_MATRIX * vec4(VERTEX,1.)).xyz;
+	vec3 pos = ground_place((INV_VIEW_MATRIX * vec4(VERTEX,1.)).xyz);
 	if (wood) {
 		// Oak goes grey where sun and rain reach it and stays brown under cover. The far
 		// model has no carving, so its boards and shingles are drawn here.
@@ -120,7 +120,7 @@ void fragment() {
 		pigment*=1.-.24*smoothstep(.435,.49,max(line.x,line.y));
 	}
 	pigment *= mix(vec3(1.),vec3(.78,.80,.70),dark*.55);
-	ALBEDO = roof_weather(pigment,texture_h,up,pos.xz);
+	ALBEDO = roof_weather(pigment,texture_h,up,pos.xz - founders_origin);
 	ROUGHNESS = metal ? .58 : .91 - .22*founders_rain*max(up,0.);
 	METALLIC = metal ? .63 : 0.;
 	SPECULAR = .21;

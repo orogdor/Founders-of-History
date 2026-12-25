@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley;
+#include "res://scripts/scene_place.gdshaderinc"
 #include "res://scripts/painted_relief.gdshaderinc"
 #include "res://scripts/ground_layers.gdshaderinc"
 // Mineral deposits of the detail map. The vertex colour names the mineral; the grain of
@@ -15,7 +16,7 @@ varying vec3 facing;
 
 void vertex() {
 	local = VERTEX;
-	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	place = ground_place((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz);
 	facing = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 }
 

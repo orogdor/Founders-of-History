@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode diffuse_burley;
+#include "res://scripts/scene_place.gdshaderinc"
 #include "res://scripts/painted_relief.gdshaderinc"
 #include "res://scripts/ground_layers.gdshaderinc"
 
@@ -13,7 +14,7 @@ varying vec3 local_position;
 
 void vertex() {
 	local_position = VERTEX;
-	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	world_position = ground_place((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz);
 	stone_normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 }
 

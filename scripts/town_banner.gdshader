@@ -11,7 +11,7 @@ varying vec3 dye;
 void vertex() {
 	vec2 spot = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xz;
 	float force = clamp(length(wind_at(spot)) * 1.3, 0.12, 1.0);
-	float phase = founders_wind.w * (flying ? 5.2 : 2.3) + spot.x * 1.7 + spot.y * 2.3;
+	float phase = founders_wind.w * (flying ? 5.2 : 2.3) + (spot.x + founders_origin.x) * 1.7 + (spot.y + founders_origin.y) * 2.3;
 	dye = COLOR.rgb;
 	if (flying) {
 		float t = UV.x;

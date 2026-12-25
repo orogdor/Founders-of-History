@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, blend_mix, depth_draw_never;
+#include "res://scripts/scene_place.gdshaderinc"
 #include "res://scripts/river_paint.gdshaderinc"
 #include "res://scripts/rain_rings.gdshaderinc"
 #include "res://scripts/detail_outlet.gdshaderinc"
@@ -35,7 +36,7 @@ void fragment() {
 	ALBEDO=reach_water(pigment.rgb,edge,water_position,vec3(UV2,COLOR.g),downstream,fwidth(water_position),foam);
 	float pixel=max(length(dFdx(water_position)),length(dFdy(water_position)));
 	if(COLOR.b>.5)ALBEDO=mix(ALBEDO,river_surface(water_position,downstream,edge,.35+UV2.x,founders_wind.w,pixel),.66*(1.-foam));
-	vec3 world=(INV_VIEW_MATRIX*vec4(VERTEX,1.)).xyz;
+	vec3 world=ground_place((INV_VIEW_MATRIX*vec4(VERTEX,1.)).xyz);
 	ALBEDO=mix(ALBEDO,vec3(.80,.86,.88),rain_rings(world.xz,founders_wind.w)*.55);
 	float transparency=0.95-0.40*pow(edge,3.2)-COLOR.g*.13;
 	vec2 coast_uv=shore_uv*((marine_grid-1.)/marine_grid)+vec2(.5/marine_grid);

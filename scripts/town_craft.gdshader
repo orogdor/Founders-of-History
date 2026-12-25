@@ -12,7 +12,7 @@ varying vec3 facing;
 varying vec3 spot;
 void vertex() {
 	above=VERTEX.y;
-	spot=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
+	spot=ground_place((MODEL_MATRIX*vec4(VERTEX,1.)).xyz);
 	facing=normalize((MODEL_MATRIX*vec4(NORMAL,0.)).xyz);
 }
 void fragment() {
@@ -21,7 +21,7 @@ void fragment() {
 	float id=(3.-cell.y)*4.+cell.x;
 	vec3 tint=id<3.?stain:(id>=4.&&id<8.?wash:vec3(1.));
 	vec3 n=normalize(NORMAL);
-	vec3 world=(INV_VIEW_MATRIX*vec4(VERTEX,1.)).xyz;
+	vec3 world=ground_place((INV_VIEW_MATRIX*vec4(VERTEX,1.)).xyz);
 	float near=1.-smoothstep(8.,40.,length(VERTEX));
 	float rag=weather_patch(vec2(world.x+world.z,world.y*.6)*2.7);
 	float soil=1.-smoothstep(-.1,.42+.42*rag,above);
@@ -42,7 +42,7 @@ void fragment() {
 		float moss=smoothstep(.55,.9,weather_patch(world.xz*1.7+world.y)*.55+max(facing.y,0.)*.30+soil*.35);
 		d.rgb=mix(d.rgb,vec3(.10,.125,.045)*(.6+1.1*sqrt(grey)),moss*.55);
 	}
-	vec3 base=roof_weather(tint*d.rgb,d.a,(INV_VIEW_MATRIX*vec4(n,0.)).y,world.xz);
+	vec3 base=roof_weather(tint*d.rgb,d.a,(INV_VIEW_MATRIX*vec4(n,0.)).y,world.xz-founders_origin);
 	ALBEDO=base*mix(vec3(1.),vec3(.58,.52,.40),soil*.80);
 	ROUGHNESS=id==14.? .45 : .89;
 	SPECULAR=.19;

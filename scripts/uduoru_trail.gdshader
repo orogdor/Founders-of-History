@@ -1,10 +1,11 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley;
+#include "res://scripts/scene_place.gdshaderinc"
 uniform sampler2D dirt : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 varying vec2 world_point;
 
 void vertex() {
-	world_point = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+	world_point = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz + founders_origin;
 }
 
 void fragment() {

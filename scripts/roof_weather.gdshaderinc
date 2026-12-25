@@ -1,10 +1,12 @@
 #include "res://scripts/weather_brush.gdshaderinc"
+#include "res://scripts/scene_place.gdshaderinc"
 global uniform float founders_snow;
 global uniform float founders_rain;
 
 // All roof kits use the same metre-scale patches. Preserve the material's
 // original height grain and let steeper slopes shed snow first.
 vec3 roof_weather(vec3 paint, float ridge, float up, vec2 position) {
+	position += founders_origin;
 	float exposure = smoothstep(0.18, 0.72, up);
 	vec3 result = paint;
 	if (founders_rain > 0.001) {

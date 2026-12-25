@@ -9,7 +9,6 @@ const DetailOcean = preload("res://scripts/detail_ocean.gd")
 const Dressing = preload("res://scripts/rampart_dressing.gd")
 const GateWatch = preload("res://scripts/gate_watch.gd")
 const GroundBlend = preload("res://scripts/house_ground_blend.gd")
-const NearMeadow = preload("res://scripts/near_meadow.gd")
 const GroundCover = preload("res://scripts/detail_ground_cover.gd")
 const FieldTerrain = preload("res://scripts/field_terrain.gd")
 const Fauna=preload("res://scripts/atlas_fauna.gd")
@@ -238,8 +237,19 @@ func reparent_for_tile(parent: Node) -> void:
 	reparenting_tile=false
 
 func set_tile_focus(focused: bool) -> void:
-	if is_instance_valid(village_life):
-		village_life.actor_limit=12 if focused else 2
+	if focused and is_instance_valid(village_life):village_life.actor_limit=12
+
+## How far the camera is from the edge of this tile, along the ground. A tile does not lose
+## its people or its undergrowth at the border, only when it is out of sight.
+func camera_gap(camera: Camera3D) -> float:
+	var at:=to_local(camera.global_position)
+	if at.y>130.0:return INF
+	return Vector2(maxf(absf(at.x)-112.5,0.0),maxf(absf(at.z)-97.5,0.0)).length()
+
+func main_scene() -> Node:
+	var up:=get_parent()
+	while up!=null and not "detail_root" in up:up=up.get_parent()
+	return up
 
 func ensure_detail_person() -> void:
 	if is_instance_valid(person) and person.has_meta("detail_settler"):return
@@ -364,7 +374,6 @@ func make_ground_cover(biome: String,share: float) -> Node3D:
 
 func add_ground_cover(biome: String,share:=1.0) -> void:
 	ground_cover=make_ground_cover(biome,share)
-	add_child(NearMeadow.new(self))
 	ground_cover.clearance_changed.connect(on_cover_clearance_changed)
 
 # Grow the close-up layer only if the player actually stays in this tile.
@@ -374,8 +383,10 @@ var close_cover: Node3D
 
 func refine_active_ground_cover(delta: float) -> void:
 	if not is_instance_valid(ground_cover) or ground_cover.fraction>=1.0:return
-	var host:=get_parent()
-	if host==null or not "detail_root" in host or host.detail_root!=self:
+	var host:=main_scene()
+	var camera:=get_viewport().get_camera_3d()
+	var near: bool=host!=null and (host.detail_root==self or camera!=null and camera_gap(camera)<(64.0 if is_instance_valid(close_cover) else 50.0))
+	if not near or host.battle_view!=null:
 		cover_focus_time=0.0
 		if is_instance_valid(close_cover):
 			close_cover.queue_free()
@@ -857,6 +868,10 @@ func _process(delta: float) -> void:
 	nature_lod_timer=0.0
 	for bush in berry_models.values():update_nature_lod(bush,camera)
 	for animal in visible_animals.values():update_nature_lod(animal,camera)
+	if is_instance_valid(village_life):
+		var host:=main_scene()
+		var full: bool=village_life.actor_limit>2
+		village_life.actor_limit=12 if host!=null and host.detail_root==self or camera_gap(camera)<(92.0 if full else 70.0) else 2
 
 func update_nature_lod(root: Node3D,camera: Camera3D) -> void:
 	if not is_instance_valid(root) or not root.is_inside_tree():return

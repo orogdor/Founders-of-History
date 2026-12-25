@@ -49,6 +49,11 @@ founders_coast_phase={
 "value": 0.0
 }
 
+founders_origin={
+"type": "vec2",
+"value": Vector2(0, 0)
+}
+
 founders_rain={
 "type": "float",
 "value": 0.0

@@ -35,6 +35,7 @@ static var _side:=Vector3.ZERO
 static var _view:=-1
 static var _hour:=0.
 static var _clear_air:=0
+static var _moved:=0
 
 static func rich()->bool:
 	if _rich<0:_rich=int(RenderingServer.get_current_rendering_method()=="forward_plus")
@@ -135,7 +136,7 @@ static func apply(environment:Environment,sun:DirectionalLight3D,view:int,focus:
 	if view!=_view or absf(float(sky.hour)-_hour)>.4:_clear_air=2
 	_view=view;_hour=sky.hour
 	environment.volumetric_fog_enabled=local and shafts and _clear_air<=0
-	_clear_air=maxi(0,_clear_air-1)
+	_clear_air=maxi(0,_clear_air-1);_moved=maxi(0,_moved-1)
 	if environment.volumetric_fog_enabled:
 		environment.volumetric_fog_density=air.density
 		environment.volumetric_fog_length=air.length
@@ -146,9 +147,13 @@ static func apply(environment:Environment,sun:DirectionalLight3D,view:int,focus:
 		# unlit mist would only darken the streets.
 		environment.volumetric_fog_ambient_inject=.24 if walking else .8
 		environment.volumetric_fog_sky_affect=.35
-		environment.volumetric_fog_temporal_reprojection_enabled=true
+		environment.volumetric_fog_temporal_reprojection_enabled=_moved<=0
 		environment.volumetric_fog_temporal_reprojection_amount=.90
 	if sun!=null:sun.light_volumetric_fog_energy=(3.2+1.6*float(air.golden))*(1.-.75*float(sky.wet))*(1.-.35*float(sky.cloud))
+
+## The middle of the scene has moved to another tile: the mist of the last frame lies in the
+## wrong place, so the next few frames do without it.
+static func scene_moved()->void:_moved=3
 
 ## Share of the ground around a walker that stands under trees, 0..1.
 static func woodland(trees:Dictionary,at:Vector3)->float:

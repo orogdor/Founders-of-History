@@ -111,6 +111,10 @@ var world_mesh_samples: Variant
 var world_river_graph: Dictionary={}
 var river_navigation_cache: Dictionary={}
 var bridge_refresh_pending:=false
+## Tiles whose fords or bridges have changed since the last refresh, and how often each tile
+## of the world has been touched by such a change. Only those tiles are built again.
+var changed_crossings: Array[Vector2i]=[]
+var crossing_stamps: Dictionary={}
 var bridge_changes_cliff:=false
 var bridge_access_cache: Dictionary={}
 var sea_basins: PackedInt32Array
@@ -128,8 +132,10 @@ var camera: Camera3D
 var graphics_soldier_names:=true
 var graphics_daylight: String="dynamic"
 var walk_wood:=0.0
+var walk_wood_goal:=0.0
 var light_tile:=Vector2i(-9,-9)
 var light_ground:=Color("6b7a4c")
+var light_ground_goal:=Color("6b7a4c")
 var walk_wood_at:=Vector3.INF
 var graphics_shadows: bool=true
 ## 0 off, 1 medium (two cascades, no shadows from small objects or distant people), 2 high.
@@ -519,6 +525,7 @@ func build_world(saved_world: Dictionary = {}) -> void:
 	clear_detail_landscape_cache()
 	detail_mesh_cache.clear()
 	detail_ocean_cache.clear()
+	crossing_stamps.clear();changed_crossings.clear()
 	clear_territory_layers()
 	world_height_samples=WorldTerrain.samples(grid)
 	var colors:=PackedColorArray();colors.resize(grid.size())
@@ -714,6 +721,29 @@ func weather_at(cell:Vector2i)->Dictionary:
 		return Weather.sample(seed_value,cell,elapsed,"sea",.5,.5)
 	return LivingAtlas.apply_weather(grid[i],Weather.sample(seed_value,cell,elapsed,visual_biome(i),float(heat[i]),float(moisture[i])))
 
+## Weather of the detail view. Near a border it passes gradually into that of the next tile:
+## rain, snow and autumn colour must not change over the whole land in one frame. Only the
+## picture uses this; the economy reads weather_at() of each tile.
+const WEATHER_EDGE:=55.0
+const WEATHER_LOOK:=["amount","snow","cover","cloud","autumn","temperature"]
+func weather_in_view(cell:Vector2i)->Dictionary:
+	var here:=weather_at(cell)
+	if camera==null or battle_view!=null:return here
+	var at:Vector3=camera.global_position if is_instance_valid(fpv_walker) and fpv_walker.active else camera_target
+	var wx:=smoothstep(-WEATHER_EDGE,WEATHER_EDGE,absf(at.x)-112.5);var wz:=smoothstep(-WEATHER_EDGE,WEATHER_EDGE,absf(at.z)-97.5)
+	if wx<=0. and wz<=0.:return here
+	var side:=Vector2i(1 if at.x>0. else -1,1 if at.z>0. else -1)
+	var parts:=[[Vector2i.ZERO,(1.-wx)*(1.-wz)],[Vector2i(side.x,0),wx*(1.-wz)],[Vector2i(0,side.y),(1.-wx)*wz],[side,wx*wz]]
+	var mixed:=here.duplicate()
+	for key:String in WEATHER_LOOK:mixed[key]=0.
+	for part:Array in parts:
+		if part[1]<=0.:continue
+		var tile:Vector2i=cell+part[0]
+		var weather:=here if part[0]==Vector2i.ZERO or tile.x<0 or tile.y<0 or tile.x>=Grid.COLS or tile.y>=Grid.ROWS else weather_at(tile)
+		for key:String in WEATHER_LOOK:mixed[key]+=float(weather.get(key,0.))*float(part[1])
+	for key:String in WEATHER_LOOK:mixed[key]=snappedf(mixed[key],.004)
+	return mixed
+
 func route_speed(a:Dictionary,b:Dictionary)->float:
 	var boost:=Roads.road_boost(game,a,b,game.time)
 	var i:=int(b.r)*Grid.COLS+int(b.c)
@@ -729,7 +759,7 @@ func sample_precipitation()->bool:
 	if battle_view!=null and game.get("battle") is Dictionary and game.battle.has("cell"):
 		cell=Vector2i(int(game.battle.cell.c),int(game.battle.cell.r))
 	elif detail_mode and is_instance_valid(detail_root):cell=detail_root.tree_cell
-	var weather:=weather_at(cell)
+	var weather:=weather_in_view(cell) if local_view else weather_at(cell)
 	if local_view and OS.get_environment("FOH_RAIN")=="1":
 		# Screenshot tool only. Never change household or production samples.
 		weather.merge({"amount":1.,"snow":0.,"cover":0.,"cloud":1.},true)
@@ -799,10 +829,13 @@ func update_scene_light(delta:float)->void:
 	var hour:=daylight_hour();var elevation:=sin((hour-6.0)*PI/12.0)
 	if walking and detail_mode and is_instance_valid(detail_root) and walk_wood_at.distance_squared_to(camera.global_position)>9.:
 		walk_wood_at=camera.global_position
-		walk_wood=SceneLight.woodland(detail_root.tree_transforms,detail_root.to_local(walk_wood_at))
+		walk_wood_goal=SceneLight.woodland(detail_root.tree_transforms,detail_root.to_local(walk_wood_at))
+	walk_wood=move_toward(walk_wood,walk_wood_goal,delta*.35) if walking else walk_wood_goal
 	var wet:=float(precipitation.amount) if is_instance_valid(precipitation) else 0.0
 	var tile:Vector2i=detail_root.tree_cell if detail_mode and is_instance_valid(detail_root) else player
-	if tile!=light_tile:light_tile=tile;light_ground=terrain_color(clampi(tile.y*Grid.COLS+tile.x,0,grid.size()-1)) if not grid.is_empty() else Color("6b7a4c")
+	if tile!=light_tile:
+		light_tile=tile;light_ground_goal=terrain_color(clampi(tile.y*Grid.COLS+tile.x,0,grid.size()-1)) if not grid.is_empty() else Color("6b7a4c")
+	light_ground=light_ground.lerp(light_ground_goal,1.0-exp(-delta*1.4))
 	SceneLight.apply(world_environment.environment,sunlight,view,focus,{"hour":hour,"daylight":LightLook.daylight(elevation),"elevation":elevation,"cloud":float(current_weather.get("cloud",0.)),"wet":wet,"wood":walk_wood if walking else 0.,"ground":light_ground,"snow":float(current_weather.get("cover",0.))})
 	SceneLight.share_shadows(get_tree(),camera.global_position if walking else camera_target,view,delta)
 
@@ -1334,6 +1367,8 @@ func tick_living_map() -> void:
 	WorldRivers.set_flood_appearance(terrain,flooded)
 	if not Geography.set_ford_floods(grid,flooded):return
 	game.crossingRevision=int(game.get("crossingRevision",0))+1
+	for cell: Dictionary in grid:
+		if cell.get("ford",false) and not cell.get("bridge",false):note_crossing(Vector2i(int(cell.c),int(cell.r)))
 	ford_detour_cache.clear()
 	merchant_path_cache.clear();merchant_land_regions.clear()
 	for entity in game.armies+game.settlers:
@@ -4654,6 +4689,27 @@ static func prepare_geography(world_heights: PackedFloat32Array, seed_value: int
 # Only populated detail-to-detail transitions supply a previous view.
 # The same tile keeps its existing scene objects when it changes roles.
 var previous_detail_tile: Node3D
+## The grass around the camera belongs to no single tile; see near_meadow.gd.
+const NearMeadow=preload("res://scripts/near_meadow.gd")
+var near_meadow: Node3D
+## Where the middle of the scene has moved since the map was opened, in metres.
+var scene_origin:=Vector2.ZERO
+
+func settle_scene(center: Vector2i,crossing: bool) -> void:
+	if crossing and is_instance_valid(near_meadow):
+		scene_origin+=Vector2(center-near_meadow.centre_tile)*NearMeadow.TILE
+	else:
+		if is_instance_valid(near_meadow):near_meadow.queue_free()
+		near_meadow=NearMeadow.new(self);add_child(near_meadow)
+		scene_origin=Vector2.ZERO
+	near_meadow.recentre(center)
+	RenderingServer.global_shader_parameter_set(&"founders_origin",scene_origin)
+	SceneLight.scene_moved()
+
+func leave_scene() -> void:
+	if is_instance_valid(near_meadow):near_meadow.queue_free()
+	near_meadow=null;scene_origin=Vector2.ZERO
+	RenderingServer.global_shader_parameter_set(&"founders_origin",scene_origin)
 
 func open_detail_tile_scene(at: Vector2i,world: Dictionary,context: String,empty_survey:=false,show_settler:=false) -> bool:
 	var index:=at.y*Grid.COLS+at.x
@@ -4662,7 +4718,7 @@ func open_detail_tile_scene(at: Vector2i,world: Dictionary,context: String,empty
 		var old: Node=previous_detail_tile.get_node_or_null("NeighborTiles")
 		if old!=null and old.surface_revision==DetailNeighbors.revision(self):
 			var shell: Node3D=old.tile_at(at)
-			if shell!=null:
+			if shell!=null and int(shell.get_meta("crossings",0))==int(crossing_stamps.get(at,0)):
 				var nature: Node3D=shell.get_node_or_null("Nature")
 				if nature!=null:
 					var known: String=nature.get_meta("detail_context","")
@@ -4674,7 +4730,7 @@ func open_detail_tile_scene(at: Vector2i,world: Dictionary,context: String,empty
 					next.river_crossings=next.find_children("BridgeCrossing*","Node3D",true,false)
 					shell.hide();shell.queue_free()
 	detail_root=next if next!=null else DetailView.new()
-	detail_root.set_meta("detail_context",context)
+	detail_root.set_meta("detail_context",context);detail_root.set_meta("crossings",DetailNeighbors.crossings(self,at))
 	if next==null:
 		add_child(detail_root)
 		detail_root.build(grid,at.x,at.y,terrain_color(index),visual_biome(index),int(game.seed),is_forest_core(index),world,float(heat[index]),float(moisture[index]),world_height_samples,world_river_graph)
@@ -4844,7 +4900,7 @@ func toggle_detail(crossing_to_neighbor:=false) -> void:
 		cancel_build_placement()
 		selected_building_index=-1
 		update_selected_building()
-		if not crossing_to_neighbor:detail_root.queue_free()
+		if not crossing_to_neighbor:detail_root.queue_free();leave_scene()
 		detail_root = null
 		detail_district={}
 		if selected_entity=="detail_unit":selected_entity="army" if selected_army()!=null else "city"
@@ -4968,6 +5024,7 @@ func finish_city_visuals(city: Dictionary,from_migration:=false) -> void:
 func attach_detail_neighbors(center: Vector2i) -> void:
 	var previous:=previous_detail_tile
 	previous_detail_tile=null
+	settle_scene(center,is_instance_valid(previous))
 	var old_neighbors: Node=previous.get_node_or_null("NeighborTiles") if is_instance_valid(previous) else null
 	var can_reuse: bool=old_neighbors!=null and old_neighbors.surface_revision==DetailNeighbors.revision(self)
 	var roads: Node3D=previous.get_node_or_null("DetailRoads") if can_reuse else null
@@ -5089,12 +5146,25 @@ func transition_detail_tile(next: Vector2i,delta: Vector2i) -> bool:
 	zoom=previous_zoom;update_camera()
 	return true
 
+const BORDER_SLACK:=10.0
+func tile_known(tile: Vector2i) -> bool:
+	return tile.x>=0 and tile.y>=0 and tile.x<Grid.COLS and tile.y<Grid.ROWS and (reveal_all or game.explored[0].has(str(tile.x)+":"+str(tile.y)))
+
 func follow_detail_camera() -> void:
 	if not detail_mode or battle_view!=null or menu_open or not is_instance_valid(detail_root):return
-	var dc:=1 if camera_target.x>112.5 else -1 if camera_target.x< -112.5 else 0
-	var dr:=1 if camera_target.z>97.5 else -1 if camera_target.z< -97.5 else 0
-	if dc==0 and dr==0:return
 	var base: Vector2i=selected if detail_inspection else player
+	# The edge of the known world stops the camera at once.
+	var over:=Vector2i(signi(int(camera_target.x/112.5)),signi(int(camera_target.z/97.5)))
+	if over==Vector2i.ZERO:return
+	var held:=camera_target
+	if over.x!=0 and not tile_known(base+Vector2i(over.x,0)):camera_target.x=over.x*112.25;over.x=0
+	if over.y!=0 and not tile_known(base+Vector2i(over.x,over.y)):camera_target.z=over.y*97.25;over.y=0
+	if camera_target!=held:update_camera()
+	# Elsewhere the middle of the scene follows a little behind the border. A camera that
+	# rests on the border must not switch the tiles back and forth.
+	var dc:=over.x if absf(camera_target.x)>112.5+BORDER_SLACK else 0
+	var dr:=over.y if absf(camera_target.z)>97.5+BORDER_SLACK else 0
+	if dc==0 and dr==0:return
 	if not transition_detail_tile(base+Vector2i(dc,dr),Vector2i(dc,dr)):
 		camera_target.x=clampf(camera_target.x,-112.25,112.25)
 		camera_target.z=clampf(camera_target.z,-97.25,97.25)
@@ -5475,6 +5545,7 @@ func activate_city_bridge(city:Dictionary) -> bool:
 		if building.get("type","")=="bridge" and building.get("ready",false) and float(building.get("hp",0))>0:
 			prepared_city_terrain.clear()
 			cell.bridge=true;game.crossingRevision=int(game.get("crossingRevision",0))+1
+			note_crossing(Vector2i(c,r))
 			for rz in range(r-1,r+2):
 				for cx in range(c-1,c+2):
 					if cliff_ground.river_sources.has(Vector2i(cx,rz)):bridge_changes_cliff=true
@@ -5495,8 +5566,21 @@ func refresh_world_rivers() -> void:
 	WorldRivers.set_flood_appearance(terrain,ford_flood_active)
 	if is_instance_valid(world_towns):world_towns.refresh_ground()
 
+func note_crossing(tile: Vector2i) -> void:
+	changed_crossings.append(tile)
+	for dr in range(-1,2):
+		for dc in range(-1,2):
+			var at:=tile+Vector2i(dc,dr)
+			crossing_stamps[at]=int(crossing_stamps.get(at,0))+1
+
+static func close_to_any(tile: Vector2i,places: Array[Vector2i],reach: int) -> bool:
+	for place in places:
+		if maxi(absi(place.x-tile.x),absi(place.y-tile.y))<=reach:return true
+	return false
+
 func refresh_after_bridge(message:="The bridge is finished; the river can be crossed.",rebuild_world_rivers:=true) -> void:
 	bridge_refresh_pending=false
+	var touched:=changed_crossings.duplicate();changed_crossings.clear()
 	if generation_thread!=null or game.is_empty():return
 	clear_territory_layers()
 	if bridge_changes_cliff:
@@ -5509,11 +5593,21 @@ func refresh_after_bridge(message:="The bridge is finished; the river can be cro
 		world_river_graph=WorldRivers.prepare(grid,int(game.seed),game.get("landscapeVersion",0)>=2)
 		refresh_world_rivers()
 	prepared_city_terrain.clear()
-	river_navigation_cache.clear();detail_pick_heights.clear();detail_world_previews.clear();detail_visual_cache.clear();detail_mesh_cache.clear();detail_ocean_cache.clear();clear_detail_landscape_cache()
-	city_runtimes.clear();district_agents.clear();detail_unit_navs.clear();settler_local_navs.clear();merchant_path_cache.clear();merchant_land_regions.clear();bridge_access_cache.clear()
+	# Prepared ground is keyed by the stamp of its tile, so that a bridge on the other side of
+	# the world leaves the land, the paths and the people in sight as they are.
+	for key: String in river_navigation_cache.keys():
+		if close_to_any(Vector2i(int(key.get_slice(":",0)),int(key.get_slice(":",1))),touched,1):river_navigation_cache.erase(key)
+	detail_pick_heights.clear()
+	for city: Dictionary in game.cities:
+		var seats: Array[Vector2i]=[Vector2i(int(city.c),int(city.r))]
+		for key: String in city_runtimes.keys():
+			if key.get_slice(":",0)!=str(int(city.id)):continue
+			if key.contains(":"):seats=[Vector2i(int(key.get_slice(":",1)),int(key.get_slice(":",2)))]
+			if close_to_any(seats[0],touched,2):city_runtimes.erase(key)
+	district_agents.clear();detail_unit_navs.clear();settler_local_navs.clear();merchant_path_cache.clear();merchant_land_regions.clear();bridge_access_cache.clear()
 	if city_created and not settler_mode:prepare_city_navigation(game.cities[active_city_index])
 	if game_hud!=null and game_hud.minimap!=null:game_hud.minimap.base_seed=null;game_hud.minimap.fog_stamp=""
-	if detail_mode and battle_view==null:
+	if detail_mode and battle_view==null and close_to_any(selected if detail_inspection else player,touched,2):
 		var tile: Vector2i=selected if detail_inspection else player
 		var focus:=camera_target;var old_zoom:=zoom;var atlas_focus:=world_camera_target;var atlas_zoom:=world_zoom
 		toggle_detail();selected=tile
@@ -5537,7 +5631,7 @@ static func sample_city_river(cells: Array, samples: PackedFloat32Array, graph: 
 	return nav
 
 func preview_key(c: int,r: int) -> String:
-	return "%d:%d:%d:%d:%d" % [game.seed,c,r,game.get("terrainRevision",0),game.get("crossingRevision",0)]
+	return "%d:%d:%d:%d:%d" % [game.seed,c,r,game.get("terrainRevision",0),crossing_stamps.get(Vector2i(c,r),0)]
 
 func keep_detail_preview(key: String,world: Dictionary) -> void:
 	if world.is_empty():return
@@ -5552,11 +5646,11 @@ func open_detail_world(cell: Dictionary,index: int) -> Dictionary:
 		return ready
 	return DetailWorldScript.create(grid,cell,visual_biome(index),int(game.seed))
 
-static func detail_surface_key(c: int, r: int, state: Dictionary) -> String:
-	return "%d:%d:%d:%d" % [c, r, int(state.get("crossingRevision", 0)), int(state.get("terrainRevision", 0))]
+static func detail_surface_key(c: int, r: int, state: Dictionary, crossings:=0) -> String:
+	return "%d:%d:%d:%d" % [c, r, crossings, int(state.get("terrainRevision", 0))]
 
 func detail_visual_for(c: int,r: int,bedrock:=false) -> PackedVector4Array:
-	var key := detail_surface_key(c, r, game)
+	var key := detail_surface_key(c, r, game, int(crossing_stamps.get(Vector2i(c,r),0)))
 	if detail_visual_cache.has(key):
 		var cached: Dictionary=detail_visual_cache[key]
 		detail_visual_cache.erase(key);detail_visual_cache[key]=cached
@@ -5597,7 +5691,7 @@ static func sample_detail_visual(cells: Array, samples: PackedFloat32Array, c: i
 	return {"bed": bed, "ground": values, "face": exposure}
 
 func detail_mesh_for(c: int,r: int,heights: Array,visual: PackedVector4Array) -> ArrayMesh:
-	var key := detail_surface_key(c, r, game)
+	var key := detail_surface_key(c, r, game, int(crossing_stamps.get(Vector2i(c,r),0)))
 	if detail_mesh_cache.has(key):
 		var cached: ArrayMesh=detail_mesh_cache[key]
 		detail_mesh_cache.erase(key);detail_mesh_cache[key]=cached
@@ -5625,7 +5719,7 @@ func harbor_pools(c: int,r: int) -> Array:
 	return []
 
 func detail_ocean_for(c: int,r: int,heights: Array,visual: PackedVector4Array) -> ShaderMaterial:
-	var key := detail_surface_key(c, r, game)
+	var key := detail_surface_key(c, r, game, int(crossing_stamps.get(Vector2i(c,r),0)))
 	if detail_ocean_cache.has(key):
 		var cached: ShaderMaterial=detail_ocean_cache[key]
 		detail_ocean_cache.erase(key);detail_ocean_cache[key]=cached
@@ -5644,7 +5738,7 @@ func clear_detail_landscape_cache() -> void:
 	detail_landscape_cache.clear()
 
 func detail_landscape_for(parent: Node3D,c: int,r: int,heights: Array,visual: PackedVector4Array) -> Array:
-	var key := detail_surface_key(c, r, game)
+	var key := detail_surface_key(c, r, game, int(crossing_stamps.get(Vector2i(c,r),0)))
 	var entry: Dictionary
 	if detail_landscape_cache.has(key):
 		entry=detail_landscape_cache[key]
@@ -6515,7 +6609,7 @@ func ensure_city_runtime(city: Dictionary) -> Dictionary:
 	if city_runtimes.has(key):city_runtimes[key].fortificationEra=fort_age;return city_runtimes[key]
 	var cell := Vector2i(int(city.c), int(city.r))
 	var bounds := city_navigation_bounds(city)
-	var surface_key := detail_surface_key(cell.x, cell.y, game)
+	var surface_key := detail_surface_key(cell.x, cell.y, game, int(crossing_stamps.get(cell,0)))
 	var prepared: Dictionary = prepared_city_terrain.get(surface_key, {})
 	prepared_city_terrain.erase(surface_key)
 	if prepared.get("cliff_revision",-1)!=cliff_ground.revision:prepared={}

@@ -36,7 +36,7 @@ float shape_z(vec2 slope) {
 
 void vertex() {
 	vec3 anchor = MODEL_MATRIX[3].xyz;
-	own = fract(sin(dot(anchor.xz, vec2(12.9898, 78.233))) * 43758.5453);
+	own = plant_roll(anchor.xz);
 	grown = VERTEX;
 	compass = 0.5 + 0.5 * dot(normalize((MODEL_NORMAL_MATRIX * NORMAL).xz + vec2(0.0001)), vec2(-0.76, 0.65));
 	float leaf = step(0.5, COLOR.a);

@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, depth_draw_never;
+#include "res://scripts/scene_place.gdshaderinc"
 #include "res://scripts/ocean_paint.gdshaderinc"
 #include "res://scripts/painted_relief.gdshaderinc"
 #include "res://scripts/rain_rings.gdshaderinc"
@@ -69,7 +70,7 @@ void fragment() {
 	// An albedo wash (not emission) keeps night and weather lighting intact.
 	float sky=grazing*(.54-.25*shore)*(1.-foam*.82);
 	ALBEDO=mix(ink,vec3(.35,.50,.55),sky);
-	vec3 world=(INV_VIEW_MATRIX*vec4(VERTEX,1.)).xyz;
+	vec3 world=ground_place((INV_VIEW_MATRIX*vec4(VERTEX,1.)).xyz);
 	ALBEDO=mix(ALBEDO,vec3(.78,.86,.88),rain_rings(world.xz,founders_wind.w)*.45*(1.-foam));
 	ROUGHNESS=mix(.40,.63,max(shore*.73,foam));
 	ALBEDO=mix(ALBEDO,ice.rgb,ice.a);

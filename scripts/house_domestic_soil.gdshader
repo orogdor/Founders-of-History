@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, depth_draw_never;
+#include "res://scripts/scene_place.gdshaderinc"
 #include "res://scripts/close_surface.gdshaderinc"
 
 #include "res://scripts/weather_brush.gdshaderinc"
@@ -18,7 +19,7 @@ global uniform float founders_snow;
 
 varying vec2 world_ground;
 void vertex() {
-	world_ground = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+	world_ground = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz + founders_origin;
 }
 
 void fragment() {

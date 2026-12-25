@@ -21,7 +21,7 @@ varying vec3 place;
 varying vec3 facing;
 
 void vertex() {
-	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	place = ground_place((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz);
 	facing = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	if (!OUTPUT_IS_SRGB) {
 		COLOR.rgb = mix(pow((COLOR.rgb + vec3(0.055)) * (1.0 / 1.055), vec3(2.4)), COLOR.rgb * (1.0 / 12.92), lessThan(COLOR.rgb, vec3(0.04045)));
@@ -112,7 +112,7 @@ void fragment() {
 	float moss = growth * smoothstep(0.58, 0.88, damp + (1.0 - surface.r) * 0.16) * open;
 	moss *= roof ? smoothstep(0.2, 0.8, up) * (0.44 - 0.16 * facing.z) : smoothstep(0.75, 0.98, up) * 0.35;
 	paint = mix(paint, vec3(0.115, 0.135, 0.045) * (0.6 + surface.r * 0.9), moss);
-	paint = mix(paint, roof_weather(paint, surface.r, up, place.xz), open);
+	paint = mix(paint, roof_weather(paint, surface.r, up, place.xz - founders_origin), open);
 	float wet = founders_rain * open * smoothstep(-0.4, 0.5, up);
 
 	ALBEDO = paint;

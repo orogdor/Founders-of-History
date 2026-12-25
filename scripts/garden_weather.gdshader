@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley;
+#include "res://scripts/scene_place.gdshaderinc"
 #include "res://scripts/weather_brush.gdshaderinc"
 global uniform float founders_rain;
 global uniform float founders_snow;
@@ -11,7 +12,7 @@ void fragment() {
 	}
 	float up = (INV_VIEW_MATRIX * vec4(NORMAL,0.)).y;
 	float facing = smoothstep(0.02,0.8,up);
-	vec3 pos = (INV_VIEW_MATRIX * vec4(VERTEX,1.)).xyz;
+	vec3 pos = ground_place((INV_VIEW_MATRIX * vec4(VERTEX,1.)).xyz);
 	// Dapple the leaves while keeping the painted colours of bark and
 	// vessels. Fade the flecks before they become subpixel.
 	if (COLOR.g > max(COLOR.r,COLOR.b)) {

@@ -4,7 +4,7 @@ extends RefCounted
 ## costs a few draw calls.
 const Trees=preload("res://scripts/painted_tree_models.gd")
 ## species of the crown, tint of the leaves, size against the wild tree, fruit
-const FRUIT:={"apple":["orchard","96ab58",.86,"c23a22"],"plum":["orchard","7f9654",.78,"5a2c58"],"olive":["olive","a0a888",.46,"4a4a34"]}
+const FRUIT:={"apple":["orchard","96ab58",.66,"c23a22"],"plum":["orchard","7f9654",.62,"5a2c58"],"olive":["olive","a0a888",.43,"4a4a34"]}
 const EARTH:=Color("6b4c34")
 static var barks:={}
 var v:=PackedVector3Array();var n:=PackedVector3Array();var c:=PackedColorArray()
@@ -118,7 +118,9 @@ func tree(kind:String,wet:Material)->ArrayMesh:
 	var leaves:=PackedVector3Array()
 	for i in at.size():
 		var leafy:=paint[i].a>.5
-		var p:=at[i]*size
+		# Pruned to its bed: a little narrower than in the open orchard, with a shallow root.
+		var p:=at[i]*Vector3(size,size*1.18,size)
+		p.y=maxf(p.y,-.12)
 		at[i]=p
 		if leafy:leaves.append(p)
 	arrays[Mesh.ARRAY_VERTEX]=at

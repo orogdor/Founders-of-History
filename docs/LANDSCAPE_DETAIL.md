@@ -25,6 +25,8 @@ The rules are in sections 5 and 6 of [GAME_DESIGN.md](GAME_DESIGN.md). Everythin
 
 `stone_centres.png` stores the way from each point to the middle of its stone. The road shader reads the paving mask there, so a stone is drawn whole or not at all. Keep this file uncompressed and without mipmaps.
 
+The scene keeps the open tile in its middle. When the camera is 10 m past a border (a walker 6 m), the middle moves to the next tile. A pattern that depends on the place must therefore use `ground_place()` or `plant_roll()` of `scripts/scene_place.gdshaderinc` and not bare scene coordinates; `tests/tile_crossing.gd` checks this. `near_meadow.gd` belongs to the whole scene and grows across borders. `weather_in_view()` blends the weather of the tiles near a border, for the picture only. A finished bridge or a flooded ford rebuilds only the tiles around it (`note_crossing`).
+
 `detail_view.gd` collects the real outlines of floors and trodden yards (`note_worn_ground`). Grass keeps clear of those and not of the whole plot. Beach turf follows the distance to the sea (`sea_share`, the same value the terrain shader uses), because the shore is almost level.
 
 Turf layers are brought to one family of green at the end of `detail_terrain_paint.gdshaderinc`, after the season tint. Change that line first if the grass looks too yellow or too blue.

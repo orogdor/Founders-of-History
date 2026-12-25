@@ -19,7 +19,7 @@ varying float rare;
 
 void vertex() {
 	vec3 root = MODEL_MATRIX[3].xyz;
-	float roll = fract(sin(dot(root.xz, vec2(12.9898, 78.233))) * 43758.5453);
+	float roll = plant_roll(root.xz);
 	rare = roll;
 	tip = COLOR.a;
 	float stand = 1.0 - wilts * smoothstep(0.10 + 0.25 * roll, 0.35 + 0.30 * roll, founders_snow);

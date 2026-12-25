@@ -7,6 +7,7 @@ const Grid=preload("res://scripts/campaign_grid.gd")
 const Terrain=preload("res://scripts/detail_terrain.gd")
 const HouseCollision=preload("res://scripts/house_collision.gd")
 const Period=preload("res://scripts/house_period_styles.gd")
+const BORDER_SLACK:=6.0
 var host: Node
 var active:=false
 var placing:=false
@@ -374,11 +375,17 @@ func blocked(x: float,z: float) -> bool:
 	if roads!=null and roads.blocks_port_wall(Vector2(x,z)):return true
 	var rocks:Node=host.detail_root.get_node_or_null("ResourceGrounds")
 	if rocks!=null and rocks.solid(Vector2(pos.x,pos.z),Vector2(x,z)):return true
-	if host.detail_root.has_method("trunk_blocks") and host.detail_root.trunk_blocks(Vector2(pos.x,pos.z),Vector2(x,z)):return true
 	if "port_view" in host.detail_root and host.detail_root.port_view.checkpoint.obstructs(Vector2(x,z)):return true
 	var dc:=floori((x+112.5)/225.0);var dr:=floori((z+97.5)/195.0);var at:=current_tile()+Vector2i(dc,dr)
 	if at.x<0 or at.y<0 or at.x>=Grid.COLS or at.y>=Grid.ROWS:return true
 	if not host.reveal_all and not host.game.explored[0].has(str(at.x)+":"+str(at.y)):return true
+	var woods:Node=host.detail_root
+	if dc!=0 or dr!=0:
+		var around:Node=host.detail_root.get_node_or_null("NeighborTiles")
+		var tile_:Node=around.tile_at(at) if around!=null else null
+		woods=tile_.get_node_or_null("Nature") if tile_!=null else null
+	var shift:=Vector2(dc*225.,dr*195.)
+	if woods!=null and woods.has_method("trunk_blocks") and woods.trunk_blocks(Vector2(pos.x,pos.z)-shift,Vector2(x,z)-shift):return true
 	var surface:float=host.detail_rendered_height(x,z)
 	var nav:=tile_river(at,dc==0 and dr==0)
 	var local_p:=Vector2(x-dc*225.,z-dr*195.)
@@ -448,8 +455,10 @@ func step(dt: float,input: Vector2,run: bool) -> void:
 	vertical_speed-=1.66*9.5*dt;pos.y+=vertical_speed*dt
 	if pos.y<=ground:pos.y=ground;vertical_speed=0;airborne=false
 	if moving and not airborne:bob+=dt*(13.0 if run else 8.5)
-	var dc:=1 if pos.x>112.5 else -1 if pos.x< -112.5 else 0
-	var dr:=1 if pos.z>97.5 else -1 if pos.z< -97.5 else 0
+	# The middle of the scene follows a few steps behind the border, so that walking along
+	# the border does not switch the tiles back and forth.
+	var dc:=1 if pos.x>112.5+BORDER_SLACK else -1 if pos.x< -112.5-BORDER_SLACK else 0
+	var dr:=1 if pos.z>97.5+BORDER_SLACK else -1 if pos.z< -97.5-BORDER_SLACK else 0
 	if dc!=0 or dr!=0:
 		var delta:=Vector2i(dc,dr);var next:=current_tile()+delta;switching=true
 		var ok: bool=host.transition_detail_tile(next,delta);switching=false

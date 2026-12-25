@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley;
+#include "res://scripts/scene_place.gdshaderinc"
 #include "res://scripts/painted_relief.gdshaderinc"
 
 // Eight hand-painted surfaces generated with FLUX.1 Schnell (seeds 48731 and 48732).
@@ -17,7 +18,7 @@ void vertex() {
 	point = VERTEX;
 	axis = abs(NORMAL);
 	model_scale = length(MODEL_MATRIX[1].xyz);
-	float phase = dot(MODEL_MATRIX[3].xz, vec2(.41,.72));
+	float phase = dot(MODEL_MATRIX[3].xz + founders_origin, vec2(.41,.72));
 	if (glow_mode == 2) {
 		float tip = smoothstep(14.9,19.5,VERTEX.y);
 		VERTEX.xz += tip*vec2(.52*sin(TIME*3.2+phase+VERTEX.y),.33*cos(TIME*4.7+VERTEX.x));

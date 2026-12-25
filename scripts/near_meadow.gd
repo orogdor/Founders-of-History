@@ -1,6 +1,6 @@
 extends Node3D
-## A close field of real grass that follows the camera across a detail tile.
-## The decorative cover keeps its identities; this layer only fills the ground
+## A close field of real grass that follows the camera across the borders of the detail
+## tiles. The decorative cover keeps its identities; this layer only fills the ground
 ## between them and reads the same roads, plots and water.
 const Terrain=preload("res://scripts/detail_terrain.gd")
 const Scatter=preload("res://scripts/forest_scatter.gd")
@@ -29,11 +29,21 @@ var sward_waiting:Array[Vector2i]=[]
 var sward_centre:=Vector2i(9999,9999)
 static var meshes:Dictionary={}
 static var paints:Dictionary={}
-var view:Node3D
+const TILE:=Vector2(225.,195.)
+## Points on a border belong to both tiles; the tile itself ends just inside.
+const EDGE:=Vector2(112.38,97.38)
+var host:Node
+## The tile the lattice counts from and the one in the middle of the scene now.
+var base:=Vector2i.ZERO
+var centre_tile:=Vector2i.ZERO
+var covers:Dictionary={}
+var known:Dictionary={}
+var survey_time:=0
+var stale:Dictionary={}
+var sward_stale:Dictionary={}
 var cells:Dictionary={}
 var waiting:Array[Vector2i]=[]
 var centre:=Vector2i(9999,9999)
-var cover_id:=0
 var close_up:=true
 
 ## One tuft of bent blades. Kinds: turf, tall (seed heads), herb (broad leaves).
@@ -132,9 +142,64 @@ static func paint(reach:float,hand_over:=0.)->ShaderMaterial:
 		paints[reach]=m
 	return paints[reach]
 
-func _init(owner_:Node3D=null)->void:
-	view=owner_
+func _init(main:Node=null)->void:
+	host=main
 	name="NearMeadow"
+
+## The tile in the middle of the scene has changed. The field stays where it grows: only
+## its own origin moves with the ground below it.
+func recentre(tile:Vector2i)->void:
+	if cells.is_empty() and sward.is_empty():base=tile
+	centre_tile=tile
+	position=Vector3((base.x-tile.x)*TILE.x,0,(base.y-tile.y)*TILE.y)
+	survey_time=0
+
+## Cell of the lattice at a point of the scene. The lattice counts from the corner of the
+## first tile, so its lines fall on the borders of every tile.
+func cell_at(point:Vector2,size:float)->Vector2i:
+	return Vector2i(((point+Vector2(centre_tile-base)*TILE+TILE*.5)/size).floor())
+
+func tile_of(cell:Vector2i,size:float)->Vector2i:
+	return base+Vector2i(((Vector2(cell)+Vector2(.5,.5))*size/TILE).floor())
+
+## Corner of a cell in the coordinates of its own tile, and in those of this node.
+func corner(cell:Vector2i,size:float)->Vector2:
+	return Vector2(cell)*size-Vector2(tile_of(cell,size)-base)*TILE-TILE*.5
+
+func spot(cell:Vector2i,size:float)->Vector3:
+	var at:=Vector2(cell)*size-TILE*.5
+	return Vector3(at.x,0,at.y)
+
+## The plants of every tile in sight that has them, by tile.
+func survey()->void:
+	var found:Dictionary={}
+	var view:Node=host.detail_root
+	if is_instance_valid(view) and is_instance_valid(view.get("ground_cover")):found[centre_tile]=view.ground_cover
+	var around:Node=view.get_node_or_null("NeighborTiles") if is_instance_valid(view) else null
+	if around!=null:
+		for tile:Node in around.get_children():
+			var nature:Node=tile.get_node_or_null("Nature")
+			if nature!=null and is_instance_valid(nature.get("ground_cover")):found[tile.get_meta("coords")]=nature.ground_cover
+	var changed:=false
+	for tile:Vector2i in found:
+		var id:int=found[tile].get_instance_id()
+		if int(known.get(tile,0))==id:continue
+		# A denser cover of the same tile keeps the same roads, plots and water.
+		if not known.has(tile):changed=true
+		known[tile]=id
+		found[tile].clearance_changed.connect(ground_changed.bind(tile))
+	for tile:Vector2i in known.keys():
+		if not found.has(tile):known.erase(tile)
+	covers=found
+	if changed:centre=Vector2i(9999,9999);sward_centre=centre
+
+## Roads, houses or footways of a tile have changed. Its cells grow again one by one, and
+## the old grass stands until the new one is there.
+func ground_changed(tile:Vector2i)->void:
+	for key:Vector2i in cells:
+		if tile_of(key,CELL)==tile:stale[key]=true
+	for key:Vector2i in sward:
+		if tile_of(key,SWARD_CELL)==tile:sward_stale[key]=true
 
 ## How green a biome stands: density, share of tall grass, tint.
 static func habit(biome:String)->Array:
@@ -151,23 +216,24 @@ static func habit(biome:String)->Array:
 
 func _process(_delta:float)->void:
 	var camera:=get_viewport().get_camera_3d()
-	var cover:Node=view.ground_cover if is_instance_valid(view) and is_instance_valid(view.ground_cover) else null
-	if camera==null or cover==null or view.get_parent()==null or view.get_parent().get("detail_root")!=view:
+	if camera==null or host==null or not host.detail_mode or host.battle_view!=null or not is_instance_valid(host.detail_root):
 		hide();return
-	var eye:=view.to_local(camera.global_position)
+	var now:=Time.get_ticks_msec()
+	if now>=survey_time:
+		survey_time=now+260
+		survey()
+	if covers.is_empty():return
+	var eye:=camera.global_position
+	var view:Node=host.detail_root
 	var above:=eye.y-float(view.display_height(clampf(eye.x,-112.,112.),clampf(eye.z,-97.,97.)))
 	if above>SWARD_HEIGHT:
 		if visible:hide()
 		return
 	show()
-	if cover_id!=cover.get_instance_id():
-		cover_id=cover.get_instance_id()
-		reset()
-		cover.clearance_changed.connect(reset)
-	var ahead:=view.to_local(camera.global_position-camera.global_basis.z)-eye
+	var ahead:=-camera.global_basis.z
 	var far:=minf(above/maxf(.05,-ahead.y),42.+above*.9)
 	var look:=Vector2(eye.x,eye.z)+Vector2(ahead.x,ahead.z)*far
-	var focus:=Vector2i((look/SWARD_CELL).floor())
+	var focus:=cell_at(look,SWARD_CELL)
 	if focus!=sward_centre:
 		sward_centre=focus
 		plan_sward()
@@ -177,28 +243,38 @@ func _process(_delta:float)->void:
 		for key:Vector2i in cells:
 			for node:Node3D in cells[key]:node.visible=close
 	var until:=Time.get_ticks_usec()+2200
-	while not sward_waiting.is_empty():
-		grow_sward(sward_waiting.pop_front(),cover)
+	while not sward_waiting.is_empty() or not sward_stale.is_empty():
+		var key:=take(sward_waiting,sward_stale,sward)
+		if key.x==9999:break
+		renew(key,SWARD_CELL,sward,grow_sward)
 		if Time.get_ticks_usec()>until:break
 	if not close:return
-	var at:=Vector2i((Vector2(eye.x,eye.z)/CELL).floor())
+	var at:=cell_at(Vector2(eye.x,eye.z),CELL)
 	if at!=centre:
 		centre=at
 		plan()
 	until=Time.get_ticks_usec()+2600
-	while not waiting.is_empty():
-		grow(waiting.pop_front(),cover)
+	while not waiting.is_empty() or not stale.is_empty():
+		var key:=take(waiting,stale,cells)
+		if key.x==9999:break
+		renew(key,CELL,cells,grow)
 		if Time.get_ticks_usec()>until:break
 
-func reset()->void:
-	for key:Vector2i in cells:
-		for node:Node in cells[key]:node.queue_free()
-	cells.clear()
-	centre=Vector2i(9999,9999)
-	for key:Vector2i in sward:
-		for node:Node in sward[key]:node.queue_free()
-	sward.clear()
-	sward_centre=Vector2i(9999,9999)
+## Bare cells come first, then those whose ground has changed.
+static func take(bare:Array[Vector2i],old:Dictionary,field:Dictionary)->Vector2i:
+	if not bare.is_empty():return bare.pop_front()
+	for key:Vector2i in old:
+		old.erase(key)
+		if field.has(key):return key
+		return take(bare,old,field)
+	return Vector2i(9999,9999)
+
+func renew(key:Vector2i,size:float,field:Dictionary,growing:Callable)->void:
+	var before:Array=field.get(key,[])
+	var cover:Variant=covers.get(tile_of(key,size))
+	if not is_instance_valid(cover):return
+	growing.call(key,cover)
+	for node:Node in before:node.queue_free()
 
 func plan()->void:
 	var far:=ceili((float(THIN[1])+CELL)/CELL)
@@ -210,8 +286,7 @@ func plan()->void:
 	for z in range(-far,far+1):
 		for x in range(-far,far+1):
 			var key:=centre+Vector2i(x,z)
-			if Vector2(x,z).length()>far or cells.has(key):continue
-			if absf((key.x+.5)*CELL)>112. or absf((key.y+.5)*CELL)>97.:continue
+			if Vector2(x,z).length()>far or cells.has(key) or not covers.has(tile_of(key,CELL)):continue
 			waiting.append(key)
 	waiting.sort_custom(func(a:Vector2i,b:Vector2i)->bool:return (a-centre).length_squared()<(b-centre).length_squared())
 
@@ -225,8 +300,7 @@ func plan_sward()->void:
 	for z in range(-far,far+1):
 		for x in range(-far,far+1):
 			var key:=sward_centre+Vector2i(x,z)
-			if Vector2(x,z).length()>far or sward.has(key):continue
-			if absf((key.x+.5)*SWARD_CELL)>112. or absf((key.y+.5)*SWARD_CELL)>97.:continue
+			if Vector2(x,z).length()>far or sward.has(key) or not covers.has(tile_of(key,SWARD_CELL)):continue
 			sward_waiting.append(key)
 	sward_waiting.sort_custom(func(a:Vector2i,b:Vector2i)->bool:return (a-sward_centre).length_squared()<(b-sward_centre).length_squared())
 
@@ -234,15 +308,14 @@ func grow_sward(key:Vector2i,cover:Node)->void:
 	sward[key]=[]
 	var kind:=habit(cover.biome)
 	if kind[0]<=0.:return
-	var origin:=Vector2(key)*SWARD_CELL
-	var r:=RandomNumberGenerator.new();r.seed=hash([key,cover.tile_origin,"sward"])
+	var origin:=corner(key,SWARD_CELL)
+	var r:=RandomNumberGenerator.new();r.seed=hash([origin,cover.tile_origin,"sward"])
 	var tufts:=PackedFloat32Array();var blooms:=PackedFloat32Array()
 	var tone:Color=kind[2]
 	for i in int(SWARD_CELL*SWARD_CELL*SWARD*float(kind[0])):
 		var local:=Vector2(r.randf(),r.randf())*SWARD_CELL
 		var roll:=r.randf();var big:=r.randf();var turn:=r.randf()*TAU;var warm:=.80+.34*r.randf()
-		var p:=origin+local
-		if absf(p.x)>112.4 or absf(p.y)>97.4:continue
+		var p:=(origin+local).clamp(-EDGE,EDGE)
 		var world:Vector2=cover.tile_origin+p
 		var drift:=.5+.5*sin(world.x*.31+1.7*sin(world.y*.19))*sin(world.y*.27+1.3*sin(world.x*.13))
 		var patch:=.5+.5*sin(world.x*.093+2.1*sin(world.y*.061))*sin(world.y*.113+1.8*sin(world.x*.047))
@@ -273,7 +346,7 @@ func grow_sward(key:Vector2i,cover:Node)->void:
 		many.mesh=mesh(entry[0]);many.instance_count=data.size()/16;many.buffer=data
 		var node:=MultiMeshInstance3D.new()
 		node.multimesh=many;node.material_override=paint(150.,15.) if entry[0]=="sward" else paint(140.,21.)
-		node.position=Vector3(origin.x,0,origin.y)
+		node.position=spot(key,SWARD_CELL)
 		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(node)
 		sward[key].append(node)
@@ -283,8 +356,8 @@ static func flower_at(world:Vector2,roll:float)->int:
 	return posmod(int(floor(world.x/19.+sin(world.y*.07)*1.4))*7+int(floor(world.y/17.))*3+(1 if roll<.18 else 0),6)
 
 func grow_flowers(key:Vector2i,cover:Node,free:PackedFloat32Array,high:PackedFloat32Array,share:float,tall:float)->void:
-	var r:=RandomNumberGenerator.new();r.seed=hash([key,cover.tile_origin,"flowers"])
-	var origin:=Vector2(key)*CELL;var step:=CELL/STEPS;var lists:Dictionary={}
+	var r:=RandomNumberGenerator.new();r.seed=hash([key-Vector2i(tile_of(key,CELL)-base)*Vector2i(30,26),cover.tile_origin,"flowers"])
+	var origin:=corner(key,CELL);var step:=CELL/STEPS;var lists:Dictionary={}
 	for i in int(CELL*CELL*COLONIES*share):
 		var at:=Vector2(r.randf(),r.randf())*CELL;var roll:=r.randf();var turn:=r.randf()*TAU;var size:=r.randf_range(.78,1.16);var other:=r.randf()
 		var cell:=Vector2i((at/step).floor()).clamp(Vector2i.ZERO,Vector2i.ONE*(STEPS-1));var f:=at/step-Vector2(cell)
@@ -303,7 +376,7 @@ func grow_flowers(key:Vector2i,cover:Node,free:PackedFloat32Array,high:PackedFlo
 		var many:=MultiMesh.new();many.transform_format=MultiMesh.TRANSFORM_3D;many.use_colors=true
 		many.mesh=Wild.mesh_for("flower_"+name_);many.instance_count=lists[name_].size()/16;many.buffer=lists[name_]
 		var node:=MultiMeshInstance3D.new();node.multimesh=many;node.material_override=Wild.paint("flower_"+name_,COLONY_REACH)
-		node.position=Vector3(origin.x,0,origin.y);node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.position=spot(key,CELL);node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.visibility_range_end=COLONY_REACH+CELL*.75
 		add_child(node);cells[key].append(node)
 
@@ -311,13 +384,13 @@ func grow(key:Vector2i,cover:Node)->void:
 	cells[key]=[]
 	var kind:=habit(cover.biome)
 	if kind[0]<=0.:return
-	var origin:=Vector2(key)*CELL
+	var origin:=corner(key,CELL)
 	var step:=CELL/STEPS
 	var free:=PackedFloat32Array();var high:=PackedFloat32Array()
 	var any:=false
 	for z in STEPS+1:
 		for x in STEPS+1:
-			var p:=origin+Vector2(x,z)*step
+			var p:=(origin+Vector2(x,z)*step).clamp(-EDGE,EDGE)
 			var h:=Terrain.visual_rendered_height(cover.heights,cover.visual_heights,p.x,p.y)
 			var open:=0.
 			var left:float=cover.grass_left(p) if h>.72 else 0.
@@ -333,7 +406,7 @@ func grow(key:Vector2i,cover:Node)->void:
 	for layer in 2:
 		var rule:Array=THIN if layer==0 else FULL
 		var r:=RandomNumberGenerator.new()
-		r.seed=hash([key,cover.tile_origin,layer])
+		r.seed=hash([key-Vector2i(tile_of(key,CELL)-base)*Vector2i(30,26),cover.tile_origin,layer])
 		var total:=int(CELL*CELL*float(rule[0])*float(kind[0]))
 		var lists:={"turf":PackedFloat32Array(),"tall":PackedFloat32Array(),"herb":PackedFloat32Array()}
 		for i in total:
@@ -344,7 +417,7 @@ func grow(key:Vector2i,cover:Node)->void:
 			var k:=b*(STEPS+1)+a
 			var open:=lerpf(lerpf(free[k],free[k+1],fu),lerpf(free[k+STEPS+1],free[k+STEPS+2],fu),fw)
 			if r.randf()>open:continue
-			if minf(minf(free[k],free[k+1]),minf(free[k+STEPS+1],free[k+STEPS+2]))<=0. and cover.grass_left(origin+Vector2(u,w)*step)<=0.:continue
+			if minf(minf(free[k],free[k+1]),minf(free[k+STEPS+1],free[k+STEPS+2]))<=0. and cover.grass_left((origin+Vector2(u,w)*step).clamp(-EDGE,EDGE))<=0.:continue
 			var world:Vector2=cover.tile_origin+origin+Vector2(u,w)*step
 			# Swards, not an even lawn: length and hue drift over metres.
 			var drift:=.5+.5*sin(world.x*.31+1.7*sin(world.y*.19))*sin(world.y*.27+1.3*sin(world.x*.13))
@@ -368,7 +441,7 @@ func grow(key:Vector2i,cover:Node)->void:
 			var node:=MultiMeshInstance3D.new()
 			node.multimesh=many
 			node.material_override=paint(rule[1])
-			node.position=Vector3(origin.x,0,origin.y)
+			node.position=spot(key,CELL)
 			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			node.visibility_range_end=float(rule[1])+CELL
 			add_child(node)
