@@ -11,12 +11,12 @@ const Labor=preload("res://scripts/labor_allocation.gd")
 const BuildingOperations=preload("res://scripts/building_operations.gd")
 const Fortifications=preload("res://scripts/fortifications.gd")
 const Housing=preload("res://scripts/housing_rules.gd")
-const PanelFrame=preload("res://scripts/panel_frame.gd")
-const PANEL_TEXTURE=preload("res://assets/ui/ui-art-v304_panel.webp")
+const Ui=preload("res://scripts/ui_theme.gd")
 var host: Node
 var title_label: Label
 var caption: Label
 var preview: TextureRect
+var medallion: Control
 var preview_path:=""
 var home_preview:SubViewportContainer
 var home_preview_id:Variant=null
@@ -80,28 +80,33 @@ var body: VBoxContainer
 func _ready() -> void:
 	visible=false;mouse_filter=Control.MOUSE_FILTER_STOP
 	var panel:=StyleBoxEmpty.new()
-	panel.content_margin_left=17;panel.content_margin_right=17;panel.content_margin_top=14;panel.content_margin_bottom=14
+	panel.content_margin_left=22;panel.content_margin_right=15;panel.content_margin_top=20;panel.content_margin_bottom=22
 	add_theme_stylebox_override("panel",panel)
 	var scroll:=ScrollContainer.new();scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;add_child(scroll)
-	body=VBoxContainer.new();body.size_flags_horizontal=Control.SIZE_EXPAND_FILL;body.add_theme_constant_override("separation",7);scroll.add_child(body)
+	var clear:=MarginContainer.new();clear.size_flags_horizontal=Control.SIZE_EXPAND_FILL;clear.add_theme_constant_override("margin_right",8);scroll.add_child(clear)
+	body=VBoxContainer.new();body.size_flags_horizontal=Control.SIZE_EXPAND_FILL;body.add_theme_constant_override("separation",8);clear.add_child(body)
 	var sans:Font=preload("res://scripts/ui_theme.gd").font();body.add_theme_font_override("font",sans)
 	var bold:Font=preload("res://scripts/ui_theme.gd").bold()
-	var header:=HBoxContainer.new();body.add_child(header)
-	title_label=Label.new();title_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL;title_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	title_label.add_theme_font_size_override("font_size",19);title_label.add_theme_font_override("font",preload("res://scripts/ui_theme.gd").title_font());title_label.add_theme_color_override("font_color",Color("f1d795"));header.add_child(title_label)
-	var close:=ActionArt.medal("close","",dismiss)
-	close.size_flags_horizontal=Control.SIZE_SHRINK_END
-	close.custom_minimum_size=Vector2(40,40)
+	# The building's picture in its ring, the name beside it.
+	var header:=HBoxContainer.new();header.add_theme_constant_override("separation",12);body.add_child(header)
+	medallion=Ui.portrait(null,112);medallion.size_flags_vertical=Control.SIZE_SHRINK_BEGIN;header.add_child(medallion)
+	var words:=VBoxContainer.new();words.size_flags_horizontal=Control.SIZE_EXPAND_FILL;words.add_theme_constant_override("separation",3);header.add_child(words)
+	title_label=Ui.heading("",21);title_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL;title_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	title_label.add_theme_constant_override("line_spacing",-2)
+	words.add_child(title_label)
+	caption=Label.new();caption.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;caption.add_theme_font_size_override("font_size",14)
+	caption.add_theme_color_override("font_color",Ui.TEXT_DIM);caption.add_theme_constant_override("line_spacing",1);words.add_child(caption)
+	var close:=Ui.close_button(dismiss);close.size_flags_vertical=Control.SIZE_SHRINK_BEGIN
 	close.tooltip_text="Close building info"
 	close.accessibility_name=close.tooltip_text
 	header.add_child(close)
+	body.add_child(Ui.divider(12))
 	notice_button=Button.new();notice_button.text=tr("Open the notice board");notice_button.visible=false
 	notice_button.custom_minimum_size.y=34
 	notice_button.pressed.connect(func():dismiss();host.game_hud.open_card("journal"))
 	body.add_child(notice_button)
 	preview=TextureRect.new();preview.custom_minimum_size.y=112;preview.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;preview.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;preview.mouse_filter=Control.MOUSE_FILTER_IGNORE;body.add_child(preview)
 	fort_choices=HBoxContainer.new();fort_choices.visible=false;fort_choices.add_theme_constant_override("separation",6);body.add_child(fort_choices)
-	caption=Label.new();caption.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;caption.add_theme_font_size_override("font_size",13);body.add_child(caption)
 	body.add_child(harbor_panel)
 	harbor_panel.setup(self)
 	body.add_child(topics_row)
@@ -136,15 +141,15 @@ func _ready() -> void:
 			"status":"medallions/accept","hp":"medallions/castle","ring":"wall","watch":"tower","workers":"workers","efficiency":"medallions/tools",
 			"design_points":"medallions/design","production":"medallions/grain","input":"wood","cost":"medallions/coins",
 			"technology":"medallions/search","progress":"medallions/hammer","remaining":"stone"}.get(pair[0],"medallions/book")
-		row.add_child(ActionArt.picture(symbol,Vector2(20,20)))
-		var name:=Label.new();name.text=pair[1];name.size_flags_horizontal=Control.SIZE_EXPAND_FILL;name.add_theme_font_size_override("font_size",13);row.add_child(name)
-		var value:=Label.new();value.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;value.add_theme_font_size_override("font_size",14);value.add_theme_font_override("font",bold);value.add_theme_color_override("font_color",Color("fff1c7"));row.add_child(value)
+		row.add_child(ActionArt.picture(symbol,Vector2(24,24)))
+		var name:=Label.new();name.text=pair[1];name.size_flags_horizontal=Control.SIZE_EXPAND_FILL;name.add_theme_font_size_override("font_size",15);name.add_theme_color_override("font_color",Ui.TEXT_DIM);row.add_child(name)
+		var value:=Label.new();value.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;value.add_theme_font_size_override("font_size",15);value.add_theme_font_override("font",bold);value.add_theme_color_override("font_color",Color("fff1c7"));row.add_child(value)
 		values[pair[0]]={"row":item,"value":value}
 	worker_row=HBoxContainer.new();body.add_child(worker_row)
 	var worker_title:=Label.new();worker_title.text="Worker limit";worker_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL;worker_row.add_child(worker_title)
 	worker_limit=SpinBox.new();worker_limit.min_value=0;worker_limit.step=0.01;worker_limit.custom_arrow_step=0.25;worker_limit.custom_minimum_size.x=84
 	worker_limit.value_changed.connect(change_workers);worker_row.add_child(worker_limit)
-	var actions:=HFlowContainer.new();actions.add_theme_constant_override("h_separation",6);actions.add_theme_constant_override("v_separation",6);body.add_child(actions)
+	var actions:=GridContainer.new();actions.columns=2;actions.add_theme_constant_override("h_separation",8);actions.add_theme_constant_override("v_separation",7);body.add_child(actions)
 	design_button=Button.new();design_button.text="Design";design_button.pressed.connect(host.open_selected_house_designer);actions.add_child(design_button)
 	tailor_button=Button.new();tailor_button.text="Design clothing";tailor_button.tooltip_text="Design the townsfolk's clothes (tailor's house)";tailor_button.pressed.connect(host.open_selected_tailor);actions.add_child(tailor_button)
 	armour_button=Button.new()
@@ -234,6 +239,12 @@ func _ready() -> void:
 		action.add_theme_font_size_override("font_size",14)
 	refit_button=Button.new();refit_button.text="Rebuild";ActionArt.decorate(refit_button,"medallions/tools",26)
 	refit_button.pressed.connect(open_refit);actions.add_child(refit_button)
+	for action:Button in actions.get_children():
+		action.size_flags_horizontal=Control.SIZE_EXPAND_FILL;action.custom_minimum_size=Vector2(120,42)
+		action.clip_text=true;action.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS;action.add_theme_font_size_override("font_size",15)
+	Ui.make_danger(remove)
+	# What can be done comes before the long list of figures.
+	body.move_child(actions,list.get_index());body.move_child(worker_row,list.get_index())
 	refit_dialog=ConfirmationDialog.new();refit_dialog.title="Rebuild the building";refit_dialog.ok_button_text="Start work";refit_dialog.cancel_button_text="Cancel"
 	preload("res://scripts/ui_theme.gd").style_dialog(refit_dialog,"");add_child(refit_dialog)
 	var choices:=VBoxContainer.new();choices.add_theme_constant_override("separation",12);refit_dialog.add_child(choices)
@@ -245,15 +256,16 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(layout);layout()
 	resized.connect(queue_redraw)
 
+var sheet_style:=Ui.sheet()
 func _draw() -> void:
-	draw_style_box(preload("res://scripts/ui_theme.gd").sheet(),Rect2(Vector2.ZERO,size))
+	draw_style_box(sheet_style,Rect2(Vector2.ZERO,size))
 
 func layout() -> void:
 	var viewport:=get_viewport_rect().size
 	var scale: float=host.game_hud.ui_scale if host!=null and host.game_hud!=null else 1.0
-	var width:=minf(390.0,maxf(180.0,viewport.x-28.0))
-	var top:=76.0*scale;var content_height:=body.get_combined_minimum_size().y+28.0 if body!=null else 380.0
-	var height:=minf(content_height,minf(580.0,maxf(140.0,viewport.y-240.0*scale)))
+	var width:=minf(430.0,maxf(180.0,viewport.x-28.0))
+	var top:=76.0*scale;var content_height:=body.get_combined_minimum_size().y+46.0 if body!=null else 380.0
+	var height:=minf(content_height,minf(690.0,maxf(140.0,viewport.y-240.0*scale)))
 	position=Vector2(viewport.x-width-14.0,top);size=Vector2(width,height)
 
 func selected() -> Variant:
@@ -294,7 +306,8 @@ func format_resources(resources: Dictionary) -> String:
 	return " · ".join(parts) if not parts.is_empty() else "—"
 
 func set_value(key: String,text: String,show:=true) -> void:
-	values[key].row.visible=show;values[key].value.text=text
+	# A line that has nothing to say is left out.
+	values[key].row.visible=show and text!="—";values[key].value.text=text
 
 func refresh_port_view()->void:
 	if host.detail_mode and is_instance_valid(host.detail_root):
@@ -391,21 +404,22 @@ func refresh_recipe(definition:Dictionary,stock:Dictionary)->void:
 	for key:String in inputs:recipe_good(key,float(inputs[key]),key in missing)
 	if not out.is_empty():
 		if not inputs.is_empty():
-			var arrow:=Label.new();arrow.text=" → ";recipe_row.add_child(arrow)
+			var arrow:=ActionArt.picture("back",Vector2(26,26));arrow.texture=Ui.Gilt.kit("round_next");arrow.size_flags_vertical=Control.SIZE_SHRINK_CENTER;recipe_row.add_child(arrow)
 		recipe_good(out,float(definition.get("rate",0)),false)
 
 func recipe_good(key:String,amount:float,missing:bool)->void:
 	var chip:=Button.new()
 	var label:=str(Economy.DATA.data.resource_names.get(key,key))
 	chip.icon=preload("res://scripts/stores_view.gd").icon_for(key)
-	chip.flat=true
 	chip.expand_icon=true
-	chip.add_theme_constant_override("icon_max_width",22)
-	chip.custom_minimum_size=Vector2(48,29)
+	chip.add_theme_constant_override("icon_max_width",26);chip.add_theme_constant_override("h_separation",6)
+	for state:String in ["normal","hover","pressed"]:chip.add_theme_stylebox_override(state,Ui.card("warn" if missing else "lit" if state!="normal" else "normal",8,3))
+	chip.add_theme_font_override("font",Ui.bold())
+	chip.custom_minimum_size=Vector2(82,36)
 	chip.text=String.num(amount,2) if chip.icon!=null else label+" "+String.num(amount,2)
 	chip.tooltip_text=label+(" · too little in stock for one cycle" if missing else "")
 	chip.accessibility_name=chip.tooltip_text+" "+String.num(amount,2)
-	if missing:chip.modulate=Color("ffab82")
+	if missing:chip.add_theme_color_override("font_color",Color("ffb796"))
 	chip.pressed.connect(func():host.update_status(chip.tooltip_text,false))
 	recipe_row.add_child(chip)
 
@@ -436,17 +450,16 @@ func refresh_topics(kind:String,team:int)->void:
 	topics_row.add_child(label)
 	for id:String in ids:
 		var b:=Button.new()
-		b.icon=Topics.art(id)
+		b.icon=ActionArt.coin(Topics.art(id))
 		b.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		b.expand_icon=true
-		b.custom_minimum_size=Vector2(42,42)
-		var frame:=StyleBoxFlat.new()
-		frame.bg_color=Color("102633")
-		frame.border_color=Color("5bb594" if id in r.known else "f4c66b" if id==r.active or id in r.queue else "658292")
-		frame.set_border_width_all(2)
-		frame.set_content_margin_all(3)
-		frame.set_corner_radius_all(5)
-		b.add_theme_stylebox_override("normal",frame)
+		b.custom_minimum_size=Vector2(44,44)
+		var sought:bool=id==r.active or id in r.queue
+		for state:String in ["normal","hover","pressed"]:
+			var frame:=Ui.Gilt.make("medal_on" if sought else "medal_hover",32.,3.,1,1) if sought or state!="normal" else StyleBoxEmpty.new()
+			b.add_theme_stylebox_override(state,frame)
+		if id not in r.known and not sought:
+			b.add_theme_color_override("icon_normal_color",Color(.52,.55,.6))
 		b.tooltip_text=Topics.title(id)+" · "+(tr("Completed") if id in r.known else tr("Current research") if id==r.active else tr("Queued") if id in r.queue else tr("Technology tree"))
 		b.accessibility_name=b.tooltip_text
 		b.pressed.connect(open_topic.bind(id))
@@ -471,21 +484,22 @@ func refresh() -> void:
 	var era:=maxi(int(host.game.ages[city.team]),int(host.CityRules.DATA.data.age.get(b.type,0)))
 	preload("res://scripts/city_properties.gd").ensure_fittings(b,int(host.game.ages[city.team]))
 	var era_name: String=Economy.DATA.data.ages[clampi(era,0,Economy.DATA.data.ages.size()-1)].name
-	title_label.text=str(definition.get("icon","⌂"))+" "+Research.translated(definition.get("name",b.type))
-	if host.FortProfile.small_timber(b):title_label.text=str(definition.get("icon","⌂"))+" Small timber rampart"
-	if host.FortProfile.small_tower(b):title_label.text=str(definition.get("icon","⌂"))+" Small wooden watchtower"
+	var kind_line:=PackedStringArray()
+	title_label.text=Research.translated(definition.get("name",b.type))
+	if host.FortProfile.small_timber(b):title_label.text=tr("Small timber rampart")
+	if host.FortProfile.small_tower(b):title_label.text=tr("Small wooden watchtower")
 	var art:=preload("res://scripts/house_period_styles.gd").portrait_path(host.house_designer_id(str(b.type),city))
 	if art.is_empty():art="res://assets/ui/ui-art-v263_bld_%s.webp"%str(b.type)
 	if b.has("tenure"):
-		title_label.text+=" · "+("Ruler's rental space" if b.tenure=="rented" else "Family property")
+		kind_line.append(tr("Ruler's rental space") if b.tenure=="rented" else tr("Family property"))
 	var show_plan:bool=b.type=="house" and not b.get("houseDesignV354",{}).is_empty()
 	if show_plan:
 		var plan:Dictionary=b.houseDesignV354
 		var mode:int=int(b.get("housePlanMode",-1))
 		var shape:int=int(plan.get("siteShape",-1))
 		var names:Array=host.HouseSites.ROMAN_NAMES if plan.get("id")=="house@2" else host.HouseSites.MODES
-		if mode==host.HouseSites.MANUAL:title_label.text+=" · Build it yourself"
-		elif shape in [0,1,2]:title_label.text+=" · "+("Automatic · " if mode==0 else "")+str(names[shape+1])
+		if mode==host.HouseSites.MANUAL:kind_line.append(tr("Build it yourself"))
+		elif shape in [0,1,2]:kind_line.append((tr("Automatic")+" · " if mode==0 else "")+tr(str(names[shape+1])))
 		if home_preview==null:
 			home_preview=preload("res://scripts/house_plan_preview.gd").new()
 			home_preview.custom_minimum_size.y=136
@@ -499,13 +513,18 @@ func refresh() -> void:
 			home_preview.viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
 	elif home_preview!=null:home_preview.hide()
 	preview.set_meta("showing_house",show_plan)
-	if not show_plan and art!=preview_path:
-		preview_path=art;preview.texture=load(art) if ResourceLoader.exists(art) else null
-	preview.visible=not show_plan and preview.texture!=null
+	if art+str(b.type)!=preview_path:
+		preview_path=art+str(b.type)
+		var drawn:Texture2D=Topics.Portraits.get_image(str(b.type))
+		if drawn==null and ResourceLoader.exists(art):drawn=load(art)
+		var face:TextureRect=medallion.get_node("Painting")
+		face.texture=Ui.square(drawn);face.material=Ui.round_material(face.texture) if drawn!=null else null
+	preview.visible=false
 	refresh_fort_choices(b,era)
 	var educational: bool=b.type in Research.EDUCATION
 	var description: String="Separate field · %s × %s units" % [b.get("width",16),b.get("depth",16)] if b.type=="field" else "Farmstead · "+str(b.get("farming",{}).get("tool","needs its own field")) if b.type=="farm" else "Livestock farm · livestock, meat and water needs" if b.type=="pasture" else "Production building" if not str(definition.get("out","")).is_empty() else Research.education_label(b.type) if educational else "Home · %d places for residents%s" % [int(Economy.house_capacity(b))," · upgraded" if b.get("houseUpgradeLevelV218",0) else ""] if b.type=="house" else "Town hall" if b.type=="hall" else "Town building"
-	caption.text=era_name+" · "+str(city.name);caption.tooltip_text=description
+	kind_line.append(era_name);kind_line.append(str(city.name))
+	caption.text=" · ".join(kind_line);caption.tooltip_text=description
 	var occupied_plan:Dictionary=b.get("houseDesignV354",{})
 	var regional:Dictionary=occupied_plan.get("regionalArchitectureV1",{})
 	var wall_label:=""

@@ -16,6 +16,8 @@ const Trends=preload("res://scripts/stock_trends.gd")
 const Culture=preload("res://scripts/city_culture.gd")
 const LandMarket=preload("res://scripts/land_market.gd")
 const Health=preload("res://scripts/town_health.gd")
+const PageTabs=preload("res://scripts/page_tabs.gd")
+var pages:VBoxContainer
 var health_note:=Label.new()
 var clean_water:=Button.new()
 var good_choice:=OptionButton.new()
@@ -34,7 +36,6 @@ var cards: Dictionary={}
 var town_goals:Button
 var exchange_info:Label
 var alerts: Label
-var detail_toggle: Button
 var resident_row: HBoxContainer
 var resident_selection: SpinBox
 var details: RichTextLabel
@@ -69,8 +70,10 @@ func _ready() -> void:
  host.style_game_dialog(self)
  scroll=ScrollContainer.new();scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;add_child(scroll)
  var body:=VBoxContainer.new();body.size_flags_horizontal=Control.SIZE_EXPAND_FILL;body.add_theme_constant_override("separation",10);scroll.add_child(body)
- grid=GridContainer.new();grid.columns=3;grid.add_theme_constant_override("h_separation",6);grid.add_theme_constant_override("v_separation",6);body.add_child(grid)
+ grid=GridContainer.new();grid.columns=3;grid.add_theme_constant_override("h_separation",8);grid.add_theme_constant_override("v_separation",8);body.add_child(grid)
  for item in [["population","tech/village_council","Residents"],["food","buildings/farm","Food"],["water","buildings/well","Water"],["workers","tech/woodworking","Workers"],["productivity","tech/city_trade","Happiness"],["trade","tech/commerce","Trade"]]:make_card(item[0],item[1],item[2])
+ pages=PageTabs.new(16);body.add_child(pages)
+ body=pages.page("Town","tech/village_council")
  town_goals=Button.new()
  Art.decorate(town_goals,"medallions/map",40)
  town_goals.alignment=HORIZONTAL_ALIGNMENT_LEFT
@@ -105,13 +108,6 @@ func _ready() -> void:
  shelter_button.tooltip_text="Livestock stay under cover. Pasture output stops."
  shelter_button.toggled.connect(toggle_shelter)
  body.add_child(shelter_button)
- detail_toggle=Button.new();detail_toggle.text="▸ Town details";detail_toggle.alignment=HORIZONTAL_ALIGNMENT_LEFT;detail_toggle.pressed.connect(toggle_details);body.add_child(detail_toggle)
- Art.decorate(detail_toggle,"medallions/search",28)
- resident_row=HBoxContainer.new();resident_row.visible=false;body.add_child(resident_row)
- var resident_label:=Label.new();resident_label.text="View a resident";resident_row.add_child(resident_label)
- resident_selection=SpinBox.new();resident_selection.min_value=1;resident_selection.max_value=1;resident_selection.step=1;resident_row.add_child(resident_selection)
- resident_selection.value_changed.connect(func(_value):refresh())
- details=RichTextLabel.new();details.fit_content=true;details.visible=false;details.scroll_active=false;details.add_theme_color_override("default_color",Color("e6d4aa"));body.add_child(details)
  var row:=HBoxContainer.new();row.add_theme_constant_override("separation",6);body.add_child(row)
  for item in [["Build","Open the build menu (B)",func():hide();host.game_hud.dock_menu.open_menu("build")],["Stocks","All town stocks and how they change",func():hide();host.show_resource_details()],["Workers","Labour allocation by building",func():hide();host.show_basic_labor()],["Recruitment","Soldier training",func():hide();host.show_training()],["Recruit a settler","Settler to found a new town",hire_settler]]:
   var button:=Button.new();button.text=tr({"Recruitment":"Train","Recruit a settler":"Settler"}.get(item[0],item[0]));button.tooltip_text=tr(item[1]);button.size_flags_horizontal=Control.SIZE_EXPAND_FILL;button.custom_minimum_size.y=UiTheme.TOUCH_MIN;button.clip_text=true;button.pressed.connect(item[2]);row.add_child(button)
@@ -119,8 +115,7 @@ func _ready() -> void:
   Art.decorate(button,graphic,32)
   button.add_theme_font_size_override("font_size",13)
   if item[0]=="Recruit a settler":recruit_button=button
- body.add_child(HSeparator.new())
- body.add_child(UiTheme.section("Plots and property"))
+ body=pages.page("Property","tech/town_charters")
  var goods_row:=HFlowContainer.new()
  body.add_child(goods_row)
  for good:String in Economy.DATA.data.resource_names:
@@ -176,8 +171,9 @@ func _ready() -> void:
    selected_lot.city.landOffers.erase(selected_lot.lot)
    selected_lot.city.landRevision=int(selected_lot.city.get("landRevision",0))+1
   refresh())
+ body=pages.page("Culture","tech/philosophy")
  build_culture_panel(body)
- body.add_child(UiTheme.section("Goods transport"))
+ body=pages.page("Trade","tech/city_trade")
  trade_button=CheckButton.new();trade_button.text="Trade between towns";trade_button.tooltip_text="Carts and ships carry goods between your towns."
  trade_button.toggled.connect(func(_on):toggle_city_trade());body.add_child(trade_button)
  var trade_link:=preload("res://scripts/ui_action_art.gd").medal("coins",tr("Market, orders and taxes"),func():
@@ -190,10 +186,14 @@ func _ready() -> void:
  var foreign:=HFlowContainer.new();foreign.add_theme_constant_override("h_separation",14);foreign_box.add_child(foreign)
  for team in range(1,6):
   var button:=CheckButton.new();button.toggled.connect(func(_on):toggle_foreign_merchant(team));foreign.add_child(button);merchant_buttons.append(button)
+ body=pages.page("Details","tech/literacy")
+ resident_row=HBoxContainer.new();resident_row.visible=false;resident_row.add_theme_constant_override("separation",10);body.add_child(resident_row)
+ var resident_label:=Label.new();resident_label.text="View a resident";resident_row.add_child(resident_label)
+ resident_selection=SpinBox.new();resident_selection.min_value=1;resident_selection.max_value=1;resident_selection.step=1;resident_row.add_child(resident_selection)
+ resident_selection.value_changed.connect(func(_value):refresh())
+ details=RichTextLabel.new();details.fit_content=true;details.scroll_active=false;details.add_theme_color_override("default_color",UiTheme.TEXT);details.add_theme_constant_override("line_separation",5);body.add_child(details)
 
 func build_culture_panel(body:VBoxContainer)->void:
- body.add_child(HSeparator.new())
- body.add_child(UiTheme.section(tr("Culture")))
  for label:Label in [culture_summary,culture_details]:
   label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;body.add_child(label)
  var row:=HFlowContainer.new();body.add_child(row)
@@ -347,44 +347,37 @@ func select_key(picker: OptionButton, key: String) -> void:
    return
 
 func make_card(key: String,icon: String,label: String) -> void:
- var panel:=PanelContainer.new();panel.size_flags_horizontal=Control.SIZE_EXPAND_FILL;panel.custom_minimum_size=Vector2(110,96)
- var box:=UiTheme.card_box()
- box.set_content_margin_all(4)
- panel.add_theme_stylebox_override("panel",box)
+ var panel:=PanelContainer.new();panel.size_flags_horizontal=Control.SIZE_EXPAND_FILL;panel.custom_minimum_size=Vector2(110,92)
+ panel.add_theme_stylebox_override("panel",UiTheme.card("normal",8,5))
  grid.add_child(panel)
  var content:=HBoxContainer.new()
- content.add_theme_constant_override("separation",9)
+ content.add_theme_constant_override("separation",10)
  panel.add_child(content)
- var painting:=Art.picture(icon,Vector2(62,74))
- painting.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
+ var painting:=UiTheme.portrait(Art.texture(icon),80);painting.size_flags_vertical=Control.SIZE_SHRINK_CENTER
  content.add_child(painting)
  # On a narrow card the numbers and the warning bar take priority.
- panel.resized.connect(func():
-  painting.visible=panel.size.x>=205
-  painting.custom_minimum_size.x=clampf(panel.size.x*.29,55,98))
- var column:=VBoxContainer.new();column.add_theme_constant_override("separation",3);column.size_flags_horizontal=Control.SIZE_EXPAND_FILL;column.alignment=BoxContainer.ALIGNMENT_CENTER;content.add_child(column)
- var heading:=Label.new();heading.text=label.to_upper();heading.add_theme_font_size_override("font_size",UiTheme.SMALL_FONT_SIZE-1);heading.add_theme_color_override("font_color",Color("c8bb9d"));heading.clip_text=true;column.add_child(heading)
- var value:=Label.new();value.add_theme_font_size_override("font_size",19);value.add_theme_color_override("font_color",Color("ffdf96"));value.add_theme_font_override("font",UiTheme.bold());value.clip_text=true;column.add_child(value)
- var bar:=ProgressBar.new();bar.custom_minimum_size.y=5;bar.show_percentage=false;bar.min_value=0;bar.max_value=100
- var track:=StyleBoxFlat.new();track.bg_color=Color("34424a");track.set_corner_radius_all(3);bar.add_theme_stylebox_override("background",track)
- var fill:=StyleBoxFlat.new();fill.bg_color=Color("93b887");fill.set_corner_radius_all(3);bar.add_theme_stylebox_override("fill",fill);column.add_child(bar)
- var sub:=Label.new();sub.add_theme_font_size_override("font_size",UiTheme.SMALL_FONT_SIZE);sub.add_theme_color_override("font_color",Color("c8bb9d"));sub.clip_text=true;column.add_child(sub)
- cards[key]={"panel":panel,"box":box,"value":value,"bar":bar,"sub":sub,"fill":fill}
+ panel.resized.connect(func():painting.visible=panel.size.x>=205)
+ var column:=VBoxContainer.new();column.add_theme_constant_override("separation",1);column.size_flags_horizontal=Control.SIZE_EXPAND_FILL;column.alignment=BoxContainer.ALIGNMENT_CENTER;content.add_child(column)
+ var heading:=UiTheme.heading(label,14);heading.clip_text=true;column.add_child(heading)
+ var value:=Label.new();value.add_theme_font_size_override("font_size",20);value.add_theme_color_override("font_color",Color("fff0c8"));value.add_theme_font_override("font",UiTheme.bold());value.clip_text=true;column.add_child(value)
+ var bar:=ProgressBar.new();bar.custom_minimum_size.y=10;bar.show_percentage=false;bar.min_value=0;bar.max_value=100;column.add_child(bar)
+ var sub:=Label.new();sub.add_theme_font_size_override("font_size",UiTheme.SMALL_FONT_SIZE);sub.add_theme_color_override("font_color",UiTheme.TEXT_DIM);sub.clip_text=true;column.add_child(sub)
+ cards[key]={"panel":panel,"value":value,"bar":bar,"sub":sub}
 
 func set_card(key: String,value: String,sub: String,ratio: float=-1,warn:=false) -> void:
  var card: Dictionary=cards[key];card.panel.tooltip_text=value+" • "+sub;card.value.text=value;card.sub.text=sub;card.bar.visible=ratio>=0
  if ratio>=0:card.bar.value=clampf(ratio*100,0,100)
  if card.get("warn",false)!=warn:
   card.warn=warn
-  var box:=UiTheme.card_box(warn);box.set_content_margin_all(4);card.panel.add_theme_stylebox_override("panel",box)
- card.fill.bg_color=Color("dfa85f") if warn else Color("93b887")
+  card.panel.add_theme_stylebox_override("panel",UiTheme.card("warn" if warn else "normal",8,5))
+  card.bar.add_theme_stylebox_override("fill",UiTheme.gauge("red" if warn else "green"))
 
 func open_screen() -> void:
  if not host.city_created:return
- var viewport_size:=get_viewport().get_visible_rect().size
- scroll.custom_minimum_size=Vector2(maxf(200,minf(880,viewport_size.x-90)),maxf(160,minf(780,viewport_size.y-240)))
- grid.columns=2 if viewport_size.x<500 else 3 if viewport_size.x<900 else 4
- refresh();popup_centered();host.fit_game_dialog(self,Vector2i(940,900))
+ var viewport_size:Vector2=host.get_viewport().get_visible_rect().size
+ scroll.custom_minimum_size=Vector2(maxf(200,minf(980,viewport_size.x-90)),maxf(160,minf(640,viewport_size.y-260)))
+ grid.columns=2 if viewport_size.x<700 else 3
+ refresh();popup_centered();host.fit_game_dialog(self,Vector2i(1060,790))
 
 func open_era_goal()->void:
  var age:=int(host.game.ages[0])
@@ -435,11 +428,6 @@ func update_town_goals(city:Dictionary,needs:Dictionary,buildings:Array,pop:floa
  town_goals.text="  ".join(labels)+"\n"+next
  town_goals.tooltip_text=tip
  town_goals.accessibility_name=town_goals.text+" · "+tip
-
-func toggle_details() -> void:
- details.visible=not details.visible
- refresh()
- detail_toggle.text=("▾ " if details.visible else "▸ ")+"Town details"
 
 func toggle_city_trade() -> void:
  if not host.city_created:return
@@ -614,7 +602,7 @@ func refresh() -> void:
  if city.get("reliefMeals",0)>0:lines.append(tr("Relief food delivered · %.1f meals")%city.reliefMeals)
  for event in city.get("chronicle",[]).slice(0,5):lines.append(tr("%d min · %s")%[event.minute,event.text])
  var life: Dictionary=city.get("residentLife",{})
- resident_row.visible=details.visible and not life.get("people",[]).is_empty()
+ resident_row.visible=not life.get("people",[]).is_empty()
  if not life.is_empty():
   var counts: Dictionary={}
   for person in life.people:

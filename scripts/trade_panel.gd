@@ -6,6 +6,7 @@ const W=preload("res://scripts/world_merchants.gd")
 const Policy=preload("res://scripts/trade_policy.gd")
 const Access=preload("res://scripts/market_access.gd")
 const Art=preload("res://scripts/ui_action_art.gd")
+const Ui=preload("res://scripts/ui_theme.gd")
 const TABS:={"needs":["grain","Households"],"orders":["parcel","Supplies"],"tax":["coins","Taxes"],"routes":["map","Routes"],"lines":["tools","Processing"],"safety":["castle","Reserves"]}
 const HEADINGS:={"food":"Staples","fabric":"Clothing materials","luxury":"Luxury foods"}
 const NEED_STATUS:={"food":"Needs %d more staple foods for high satisfaction.","fabric":"Needs %d more clothing materials for high satisfaction.","luxury":"Needs %d more luxury foods for high satisfaction."}
@@ -78,9 +79,26 @@ func flow()->HFlowContainer:
 
 func action(box:Container,icon:String,title:String,handler:Callable,active:=false)->Button:
 	var button:=Art.medal(icon,title,handler,active,false)
-	button.custom_minimum_size=Vector2(button.get_minimum_size().x+36.,38.)
+	Ui.choose(button,active,11,4);button.add_theme_stylebox_override("disabled",Ui.button_plate("disabled",11,4))
+	button.add_theme_font_size_override("font_size",15);button.add_theme_constant_override("h_separation",7);button.add_theme_constant_override("icon_max_width",30)
+	button.custom_minimum_size=Vector2(button.get_minimum_size().x+38.,40.)
 	box.add_child(button)
 	return button
+
+## One need of the families as a card: its picture, how many kinds reached them and a gauge.
+func need_card(rack:Container,group:String,have:int,want:int)->void:
+	var card:=Button.new();card.name="Need_"+group;Ui.card_button(card,expanded==group)
+	card.custom_minimum_size=Vector2(210,92);card.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	card.accessibility_name="%s %d / %d"%[tr(HEADINGS[group]),have,want];card.tooltip_text=tr("Show what else would do")
+	card.pressed.connect(expand.bind(group));rack.add_child(card)
+	var line:=HBoxContainer.new();line.mouse_filter=Control.MOUSE_FILTER_IGNORE;line.add_theme_constant_override("separation",11);card.add_child(line)
+	line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT,Control.PRESET_MODE_MINSIZE,9)
+	var face:=Ui.portrait(Art.texture({"food":"tech/milling","fabric":"tech/animal_husbandry","luxury":"tech/city_trade"}[group]),74,expanded==group);face.size_flags_vertical=Control.SIZE_SHRINK_CENTER;line.add_child(face)
+	var words:=VBoxContainer.new();words.mouse_filter=Control.MOUSE_FILTER_IGNORE;words.size_flags_horizontal=Control.SIZE_EXPAND_FILL;words.alignment=BoxContainer.ALIGNMENT_CENTER;words.add_theme_constant_override("separation",2);line.add_child(words)
+	var title:=Ui.heading(tr(HEADINGS[group]),16);title.clip_text=true;title.mouse_filter=Control.MOUSE_FILTER_IGNORE;words.add_child(title)
+	var count:=Label.new();count.text="%d / %d"%[have,want];count.mouse_filter=Control.MOUSE_FILTER_IGNORE;count.add_theme_font_override("font",Ui.bold());count.add_theme_font_size_override("font_size",18);words.add_child(count)
+	var bar:=ProgressBar.new();bar.max_value=want;bar.value=mini(have,want);bar.show_percentage=false;bar.custom_minimum_size.y=11;bar.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	bar.add_theme_stylebox_override("background",Ui.gauge());bar.add_theme_stylebox_override("fill",Ui.gauge("green" if have>=want else "gold"));words.add_child(bar)
 
 func switch(tab:String)->void:
 	page=tab
@@ -117,14 +135,14 @@ func expand(group:String)->void:
 func show_needs()->void:
 	var realm:Dictionary=city.economy.realms[city.team]
 	var need:Dictionary=Access.DATA.data.needs[clampi(age,0,Access.DATA.data.needs.size()-1)]
-	note(tr("Recently supplied to families · select a row to find alternatives."))
+	note(tr("Recently supplied to families · select a card to find alternatives."))
 	if not W.Needs.household_snapshot(city).market:note(tr("Staff a market to distribute more goods."),true)
+	var rack:=HBoxContainer.new();rack.add_theme_constant_override("separation",10);body.add_child(rack)
+	for group:String in HEADINGS:
+		if int(need[group])>0:need_card(rack,group,Access.available(realm,group,age).size(),int(need[group]))
 	for group:String in HEADINGS:
 		if int(need[group])==0:continue
 		var goods:=Access.available(realm,group,age)
-		var text:="%s   %d / %d    %s"%[tr(HEADINGS[group]),goods.size(),need[group],"−" if expanded==group else "+"]
-		var button:=action(body,{"food":"grain","fabric":"parcel","luxury":"coins"}[group],text,expand.bind(group),expanded==group)
-		button.alignment=HORIZONTAL_ALIGNMENT_LEFT
 		var short:=int(need[group])-goods.size()
 		if short>0:
 			note(tr(NEED_STATUS[group])%short,true)

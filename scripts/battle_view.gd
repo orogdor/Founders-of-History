@@ -1,6 +1,7 @@
 extends Node3D
 
 const ActionArt=preload("res://scripts/ui_action_art.gd")
+const UiTheme=preload("res://scripts/ui_theme.gd")
 const Districts=preload("res://scripts/district_context.gd")
 const Terrain=preload("res://scripts/detail_terrain.gd")
 const Grid=preload("res://scripts/campaign_grid.gd")
@@ -179,19 +180,18 @@ func build_ui() -> void:
  layer.add_child(standards);standards.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  panel=PanelContainer.new();panel.position=Vector2(12,12);layout_command_panel()
  get_viewport().size_changed.connect(layout_command_panel)
- var box:=StyleBoxFlat.new();box.bg_color=Color(0.055,0.12,0.17,0.97)
- box.border_color=Color("aa894d");box.set_border_width_all(1);box.set_corner_radius_all(8)
- box.content_margin_left=14;box.content_margin_right=14;box.content_margin_top=12;box.content_margin_bottom=12
- panel.add_theme_stylebox_override("panel",box);layer.add_child(panel)
+ panel.theme=UiTheme.shared();panel.add_theme_stylebox_override("panel",UiTheme.sheet(15));layer.add_child(panel)
  var body:=VBoxContainer.new();body.add_theme_constant_override("separation",7);panel.add_child(body)
- var title:=Label.new();title.text="Town siege" if battle.get("fortress") is Dictionary else "Battle";title.add_theme_font_size_override("font_size",20);title.add_theme_color_override("font_color",Color("f6dfa9"));body.add_child(title)
+ var title:=UiTheme.heading("Town siege" if battle.get("fortress") is Dictionary else "Battle",23);title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;body.add_child(title)
+ body.add_child(UiTheme.divider(12))
  info=Label.new();info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;body.add_child(info)
  var groups:=HBoxContainer.new();groups.add_theme_constant_override("separation",4);body.add_child(groups)
  for i in GROUPS.size():
   var button:=Button.new();button.toggle_mode=true;button.text=str(i+1)
   button.tooltip_text=GROUP_NAMES[i]+" ("+str(i+1)+")"
-  ActionArt.decorate(button,["army","guard","tech/archery","tech/horsemanship"][i],26)
-  button.size_flags_horizontal=Control.SIZE_EXPAND_FILL;button.custom_minimum_size.y=35
+  ActionArt.decorate(button,["tech/warfare","tech/knighthood","tech/archery","tech/horsemanship"][i],46)
+  button.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER;button.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP
+  button.size_flags_horizontal=Control.SIZE_EXPAND_FILL;button.custom_minimum_size.y=84
   button.pressed.connect(select_group.bind(i));groups.add_child(button);group_buttons.append(button)
  readiness=Label.new();readiness.add_theme_font_size_override("font_size",14);readiness.add_theme_color_override("font_color",Color("d8c69c"));body.add_child(readiness)
  selection=OptionButton.new();selection.tooltip_text="Drag with the left button to box-select. Shift adds, double-click selects the same type, Alt-click the whole army. Ctrl + number saves a group. Right-click gives an order, dragging sets the facing. The middle button moves the camera.";selection.item_selected.connect(select_squad);body.add_child(selection)
@@ -218,7 +218,7 @@ func build_ui() -> void:
  status=Label.new();status.text="Right-click gives an order. Shift + right-drag sets the front's facing.";status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;body.add_child(status)
 
 func layout_command_panel() -> void:
- panel.custom_minimum_size.x=minf(386.0,get_viewport().get_visible_rect().size.x-24.0)
+ panel.custom_minimum_size.x=minf(420.0,get_viewport().get_visible_rect().size.x-24.0)
  panel.reset_size()
 
 func start_siege_craft(kind: String) -> void:

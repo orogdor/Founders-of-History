@@ -71,6 +71,8 @@ func map_position(point: Dictionary, bounds: Rect2) -> Vector2:
 		clampf(inverse_lerp(f.minZ, f.maxZ, point.z),0,1))
 
 var selection_box:=Rect2()
+const Ui=preload("res://scripts/ui_theme.gd")
+var frame:StyleBox
 
 func marquee(start:Vector2,finish:Vector2)->void:
 	selection_box=Rect2(start,finish-start).abs()
@@ -101,8 +103,8 @@ func _draw() -> void:
 	var bounds := map_input.get_rect()
 	var overview := map_input.visible
 	if overview:
-		draw_rect(bounds.grow(7), Color("#14252ae8"))
-		draw_rect(bounds, Color("#9d9670"), false, 1.0)
+		if frame==null:frame=Ui.card("normal",0,0);frame.shade=.4
+		draw_style_box(frame,bounds.grow(8))
 		var at: Vector3=view.host.camera_target
 		var focus:=map_position({"x":at.x,"z":at.z},bounds)
 		draw_arc(focus,7.5,0,TAU,20,Color("#eceddd"),1.2,true)
@@ -141,11 +143,15 @@ func _draw() -> void:
 		if not get_viewport_rect().intersects(rect) or (overview and rect.intersects(bounds.grow(7))): continue
 		hits.append({"rect":rect,"unit":unit})
 		draw_line(rect.get_center(),screen,tint,1.5,true)
-		draw_rect(rect,INK)
-		draw_rect(rect,GOLD if chosen else tint,false,2.0)
+		# The mark of a squad is a coin in the colour of its realm.
+		var middle:=rect.get_center()
+		draw_circle(middle+Vector2(0,2),17.0,Color(0,0,0,.35),true,-1.0,true)
+		draw_circle(middle,14.5,INK,true,-1.0,true);draw_circle(middle,13.4,Color(tint,.55),true,-1.0,true)
+		draw_texture_rect(Ui.Gilt.kit("ring_lit" if chosen else "ring"),Rect2(middle-Vector2.ONE*19.0,Vector2.ONE*38.0),false)
 		draw_texture_rect(insignia(unit.kind),Rect2(rect.position+Vector2(4,2),Vector2(20,20)),false)
 		var morale := clampf(float(unit.get("morale",82))/100,0,1)
-		var bar := Rect2(rect.position+Vector2(3,23),Vector2(22,3))
+		var bar := Rect2(rect.position+Vector2(2,34),Vector2(24,4))
+		draw_rect(bar.grow(1.2),Color("2b1504"))
 		draw_rect(bar,Color("#464743"))
 		bar.size.x *= morale
 		draw_rect(bar,Color("#f08568") if morale < 0.4 else GOLD if morale < 0.65 else OWN)

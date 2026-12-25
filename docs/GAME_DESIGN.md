@@ -285,6 +285,10 @@ Eeskujuks on Civilization ja Humankind, aga maailmakaart ja detailkaart on sama 
 - Ülaribal on vasakul riik või linn, raha, rahvas ja varud, paremal vaate valik „Maailm / Linn", ilm, kellaaeg, paus ja menüü.
 - All paremal on alati valitud linna, väe, asuniku, laeva või hoone kaart: nimi, tähtsamad andmed ja neli nimega käsku.
 - Linnad, ehitus, väed, kaubandus, diplomaatia ja teated on ühe paneeli vahekaardid. Alamleht viib „Tagasi" oma vahekaardile.
+- Üks stiil igal pool (25.12.2026): ülemise rea ja kaardinurga nikerdatud kuld, sinine email, pärgament ja ümmargused medaljonid. Ülemine rida, kaardinurk ning leiutamise vimpel mõlemal kaardil jäävad alles; teised aknad ja menüüd järgivad neid.
+- Valikud on nähtaval korraga: lühikesed loendid on kõrvuti nupud, valitu on kuldne. Rippmenüü jääb pikkadele loenditele.
+- Pika sisuga aken jaguneb vahekaartideks (linna ülevaade: linn, omand, kultuur, kaubandus, üksikasjad; seaded: liides, pilt, valgus, täpsemad, abi).
+- Igal riigil on oma vapp: kilbi väli on lipuvärvi, märk on riigi oma.
 - Tekst ja nupud kasvavad koos ekraaniga (alus 1920×1080); 3D-pilt kasutab alati akna kõiki piksleid.
 - Uus nähtav tekst on inglise keeles ja `tr()` kaudu tõlgitav; liidese eesti tõlge on failis `data/i18n/interface.et.po`.
 - Valgus: soe päike ja sinakas vari, kuldne hommik ja õhtu, sinine kuuvalge öö, milles tuled annavad valguse. Linn peab ka öösel loetav olema.

@@ -61,7 +61,7 @@ func open(unit_kind: String,unit_team: int,issue_name: String,quality: String,sa
 	columns.add_child(make_stage())
 	var side:=VBoxContainer.new();side.size_flags_horizontal=Control.SIZE_EXPAND_FILL;side.size_flags_stretch_ratio=1.15;side.add_theme_constant_override("separation",8);columns.add_child(side)
 	var name_line:=Label.new();name_line.text=Text.label(Clothes.DATA.data.troops.get(kind,{}).get("name",kind))+"  ·  "+Text.label(AGES[era])
-	name_line.add_theme_font_override("font",Ui.bold());name_line.add_theme_font_size_override("font_size",20);name_line.add_theme_color_override("font_color",Ui.TEXT_TITLE);side.add_child(name_line)
+	name_line.add_theme_font_override("font",Ui.title_font());name_line.add_theme_font_size_override("font_size",21);name_line.add_theme_color_override("font_color",Ui.TEXT_TITLE);side.add_child(name_line)
 	tabs.add_theme_constant_override("h_separation",4);tabs.add_theme_constant_override("v_separation",4);side.add_child(tabs)
 	var group:=ButtonGroup.new()
 	for row in PARTS:
@@ -173,12 +173,14 @@ func fill_shield() -> void:
 		heading(tr("Emblem"));choices(BADGE_NAMES,str(s.get("mark","none")),func(v):set_shield({"mark":v}));swatches(str(s.get("c3","")),func(c):set_shield({"c3":c}))
 
 func heading(text: String) -> void:
-	var l:=Label.new();l.text=text;l.add_theme_font_override("font",Ui.bold());l.add_theme_color_override("font_color",Ui.TEXT_TITLE);page.add_child(l)
+	var l:=Label.new();l.text=text;l.add_theme_font_override("font",Ui.title_font());l.add_theme_color_override("font_color",Ui.TEXT_TITLE);page.add_child(l)
 
 func cards(slot: String,ids: Array,current: String,act: Callable,names: Dictionary,none:="") -> void:
 	var flow:=HFlowContainer.new();flow.add_theme_constant_override("h_separation",8);flow.add_theme_constant_override("v_separation",8);page.add_child(flow)
 	for id: String in ids:
 		var b:=Button.new();b.toggle_mode=true;b.button_pressed=id==current;b.name="Pick_"+(id if id not in ["","-"] else "none");b.custom_minimum_size=Vector2(136,164);b.clip_contents=true
+		Ui.card_button(b)
+		b.add_theme_stylebox_override("hover_pressed",Ui.card("lit",0,0))
 		var box:=VBoxContainer.new();box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT,Control.PRESET_MODE_MINSIZE,9);box.mouse_filter=Control.MOUSE_FILTER_IGNORE;b.add_child(box)
 		var pic:=TextureRect.new();pic.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;pic.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;pic.size_flags_vertical=Control.SIZE_EXPAND_FILL;pic.mouse_filter=Control.MOUSE_FILTER_IGNORE;box.add_child(pic)
 		var l:=Label.new();l.text=none if id=="" else tr(str(names.get(id,id)));l.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;l.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;l.custom_minimum_size.y=34;l.add_theme_font_size_override("font_size",Ui.SMALL_FONT_SIZE);l.add_theme_constant_override("line_spacing",-3);l.mouse_filter=Control.MOUSE_FILTER_IGNORE;box.add_child(l)

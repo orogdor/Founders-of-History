@@ -1,6 +1,7 @@
 extends Node3D
 
 const ActionArt=preload("res://scripts/ui_action_art.gd")
+const UiKit=preload("res://scripts/ui_theme.gd")
 
 const Grid = preload("res://scripts/campaign_grid.gd")
 const Movement = preload("res://scripts/world_movement.gd")
@@ -2408,7 +2409,7 @@ func build_ui() -> void:
 	training_dialog.title="Unit training"
 	add_child(training_dialog);style_game_dialog(training_dialog)
 	var training_box:=VBoxContainer.new()
-	training_box.custom_minimum_size=Vector2(390,0)
+	training_box.custom_minimum_size=Vector2(500,0);training_box.add_theme_constant_override("separation",9)
 	training_dialog.add_child(training_box)
 	unit_select=OptionButton.new()
 	for kind in Economy.DATA.data.troops:
@@ -2442,6 +2443,7 @@ func build_ui() -> void:
 	var recruit_button:=Button.new()
 	recruit_button.text="Add to training"
 	ActionArt.decorate(recruit_button,"army",25)
+	UiKit.make_primary(recruit_button);recruit_button.custom_minimum_size.y=46
 	recruit_button.pressed.connect(queue_selected_unit)
 	training_box.add_child(recruit_button)
 	retrain_select=OptionButton.new();retrain_select.size_flags_horizontal=Control.SIZE_EXPAND_FILL;training_box.add_child(retrain_select)
@@ -2453,20 +2455,19 @@ func build_ui() -> void:
 	labor_dialog.title="Town labour"
 	add_child(labor_dialog);style_game_dialog(labor_dialog)
 	labor_scroll=ScrollContainer.new();labor_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
-	labor_scroll.custom_minimum_size=Vector2(390,330);labor_dialog.add_child(labor_scroll)
+	labor_scroll.custom_minimum_size=Vector2(620,480);labor_dialog.add_child(labor_scroll)
 	var labor_box:=VBoxContainer.new();labor_box.size_flags_horizontal=Control.SIZE_EXPAND_FILL;labor_box.add_theme_constant_override("separation",8);labor_scroll.add_child(labor_box)
 	var labor_bold:Font=preload("res://scripts/ui_theme.gd").bold()
 	var summary_grid:=GridContainer.new();summary_grid.columns=3;summary_grid.add_theme_constant_override("h_separation",6);summary_grid.add_theme_constant_override("v_separation",6);labor_box.add_child(summary_grid)
-	for spec in [["workers","Working","workers"],["bread","Bread","food"],["grain","Grain","ui-art-v263_res_grain"],["wood","Wood","wood"],["stone","Stone","stone"],["science","Science","research"]]:
+	for spec in [["workers","Working","tech/woodworking"],["bread","Bread","tech/milling"],["grain","Grain","tech/agriculture"],["wood","Wood","tech/forestry"],["stone","Stone","tech/masonry"],["science","Science","tech/learning"]]:
 		var summary_panel:=PanelContainer.new();summary_panel.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-		var summary_style:=StyleBoxFlat.new();summary_style.bg_color=Color("102132");summary_style.border_color=Color(0.70,0.56,0.29,0.25);summary_style.set_border_width_all(1);summary_style.set_corner_radius_all(7)
-		summary_style.content_margin_left=7;summary_style.content_margin_right=7;summary_style.content_margin_top=5;summary_style.content_margin_bottom=5;summary_panel.add_theme_stylebox_override("panel",summary_style);summary_grid.add_child(summary_panel)
-		var column:=VBoxContainer.new();column.add_theme_constant_override("separation",1);summary_panel.add_child(column)
-		var heading:=HBoxContainer.new();column.add_child(heading)
-		heading.add_child(labor_icon(spec[2]))
-		var card_title:=Label.new();card_title.text=spec[1];card_title.add_theme_font_size_override("font_size",10);card_title.add_theme_color_override("font_color",Color("c9bc9e"));heading.add_child(card_title)
-		var card_value:=Label.new();card_value.add_theme_font_size_override("font_size",14);card_value.add_theme_font_override("font",labor_bold);column.add_child(card_value)
-		var card_sub:=Label.new();card_sub.add_theme_font_size_override("font_size",9);card_sub.add_theme_color_override("font_color",Color("b5bfbf"));column.add_child(card_sub)
+		summary_panel.add_theme_stylebox_override("panel",UiKit.card("normal",9,7));summary_grid.add_child(summary_panel)
+		var heading:=HBoxContainer.new();heading.add_theme_constant_override("separation",10);summary_panel.add_child(heading)
+		var emblem:=UiKit.portrait(ActionArt.texture(spec[2]),54);emblem.size_flags_vertical=Control.SIZE_SHRINK_CENTER;heading.add_child(emblem)
+		var column:=VBoxContainer.new();column.add_theme_constant_override("separation",0);column.size_flags_horizontal=Control.SIZE_EXPAND_FILL;heading.add_child(column)
+		column.add_child(UiKit.heading(spec[1],14))
+		var card_value:=Label.new();card_value.add_theme_font_size_override("font_size",18);card_value.add_theme_font_override("font",labor_bold);column.add_child(card_value)
+		var card_sub:=Label.new();card_sub.add_theme_font_size_override("font_size",13);card_sub.add_theme_color_override("font_color",UiKit.TEXT_DIM);column.add_child(card_sub)
 		labor_summary_cards[spec[0]]={"value":card_value,"sub":card_sub}
 	labor_summary=Label.new();labor_summary.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;labor_box.add_child(labor_summary)
 	var builder_row:=HBoxContainer.new();labor_box.add_child(builder_row)
@@ -2475,7 +2476,7 @@ func build_ui() -> void:
 	labor_builder_limit=SpinBox.new();labor_builder_limit.min_value=0;labor_builder_limit.step=0.01;labor_builder_limit.custom_arrow_step=0.25;labor_builder_limit.custom_minimum_size.x=88
 	labor_builder_limit.value_changed.connect(change_builder_limit);builder_row.add_child(labor_builder_limit)
 	labor_builder_status=Label.new();labor_builder_status.custom_minimum_size.x=85;builder_row.add_child(labor_builder_status)
-	var work_title:=Label.new();work_title.text="Workplaces";labor_box.add_child(work_title)
+	labor_box.add_child(UiKit.divider(12));labor_box.add_child(UiKit.heading("Workplaces",18))
 	labor_workplaces=VBoxContainer.new();labor_box.add_child(labor_workplaces)
 	labor_training_row=HBoxContainer.new();labor_box.add_child(labor_training_row)
 	labor_training_row.add_child(labor_icon("army"))
@@ -2483,7 +2484,7 @@ func build_ui() -> void:
 	labor_training_limit=SpinBox.new();labor_training_limit.min_value=0;labor_training_limit.max_value=1;labor_training_limit.step=0.01;labor_training_limit.custom_arrow_step=0.25;labor_training_limit.custom_minimum_size.x=88
 	labor_training_limit.value_changed.connect(change_training_labor);labor_training_row.add_child(labor_training_limit)
 	labor_training_status=Label.new();labor_training_status.custom_minimum_size.x=85;labor_training_row.add_child(labor_training_status)
-	var gathering_title:=Label.new();gathering_title.text="Gathering without a workplace";labor_box.add_child(gathering_title)
+	labor_box.add_child(UiKit.divider(12));labor_box.add_child(UiKit.heading("Gathering without a workplace",18))
 	var explanation:=Label.new();explanation.text="The remaining workers gather slowly. During a food or water shortage vital work comes first.";explanation.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;labor_box.add_child(explanation)
 	for key in ["berries","wood","stone","clay"]:
 		var row:=HBoxContainer.new()
@@ -2631,12 +2632,8 @@ func build_ui() -> void:
 	detail_loading_overlay.offset_bottom = 120.0
 	detail_loading_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	detail_loading_overlay.hide()
-	var loading_style := StyleBoxFlat.new()
-	loading_style.bg_color = Color("152735e6")
-	loading_style.border_color = Color("ad884b")
-	loading_style.set_border_width_all(1)
-	loading_style.set_corner_radius_all(7)
-	detail_loading_overlay.add_theme_stylebox_override("panel", loading_style)
+	detail_loading_overlay.theme=UiKit.shared()
+	detail_loading_overlay.add_theme_stylebox_override("panel", UiKit.tip())
 	loading_layer.add_child(detail_loading_overlay)
 	var loading_text := Label.new()
 	loading_text.text = "The forest is loading…"
@@ -6386,10 +6383,10 @@ func show_basic_labor() -> void:
 
 func labor_icon(key: String) -> TextureRect:
 	var icon:=TextureRect.new()
-	icon.texture=ActionArt.texture(key)
+	icon.texture=ActionArt.coin(ActionArt.texture(key))
 	icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.custom_minimum_size=Vector2(20,20)
+	icon.custom_minimum_size=Vector2(27,27)
 	icon.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	return icon
 
@@ -8601,12 +8598,7 @@ func refresh_raid_button()->void:
 		raid_button.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP,Control.PRESET_MODE_MINSIZE)
 		raid_button.offset_left=-115;raid_button.offset_right=115
 		raid_button.offset_top=96;raid_button.offset_bottom=144
-		for look:String in ["normal","hover","pressed","focus"]:
-			var box:=StyleBoxFlat.new()
-			box.bg_color=Color("6e2a22") if look=="hover" else Color("4a1c18")
-			box.border_color=Color("d9ab58");box.set_border_width_all(2);box.set_corner_radius_all(6)
-			raid_button.add_theme_stylebox_override(look,box)
-		raid_button.add_theme_color_override("font_color",Color("f3dfb0"))
+		raid_button.theme=UiKit.shared();UiKit.make_danger(raid_button);ActionArt.decorate(raid_button,"tech/warfare",32)
 		raid_button.pressed.connect(func():
 			if game.get("battle") is Dictionary and game.battle.get("result")==null:open_field_battle_view(game.battle))
 		layer.add_child(raid_button)

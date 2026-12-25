@@ -130,8 +130,8 @@ func open(unit_kind: String,unit_team: int,issue_name: String,quality: String,sa
 	var title_line:=Label.new()
 	title_line.text=Text.label(Clothes.DATA.data.troops.get(kind,{}).get("name",kind))+"  ·  "+Text.label(AGES[age])
 	title_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	title_line.add_theme_font_override("font",Ui.bold())
-	title_line.add_theme_font_size_override("font_size",19)
+	title_line.add_theme_font_override("font",Ui.title_font())
+	title_line.add_theme_font_size_override("font_size",21)
 	title_line.add_theme_color_override("font_color",Ui.TEXT_TITLE)
 	controls.add_child(title_line)
 	add_generator()
@@ -327,8 +327,7 @@ func camera_button(parent: Control,id: String,glyph: String,caption: String) -> 
 	button.custom_minimum_size=Vector2(Ui.TOUCH_MIN,Ui.TOUCH_MIN)
 	button.tooltip_text=caption
 	button.accessibility_name=caption
-	button.add_theme_stylebox_override("normal",Ui.box(Color("102433b3"),Color("baa66d80"),1,6,3,3))
-	button.add_theme_stylebox_override("hover",Ui.box(Color("284656"),Ui.GOLD,1,6,3,3))
+	for state:String in ["normal","hover","pressed"]:button.add_theme_stylebox_override(state,Ui.button_plate("normal" if state=="normal" else "hover",3,3))
 	parent.add_child(button)
 	return button
 
@@ -341,8 +340,7 @@ func add_generator() -> void:
 	generate.tooltip_text=tr("Try a new set. Materials are only spent when recruiting.")
 	generate.pressed.connect(func():replace(Rules.generate(kind,rng.randi(),draft,keep_cuts.button_pressed)))
 	generate.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	generate.add_theme_stylebox_override("normal",Ui.box(Color("34473d"),Ui.GOLD))
-	generate.add_theme_stylebox_override("hover",Ui.box(Color("455d50"),Ui.GOLD_BRIGHT))
+	Ui.make_primary(generate);generate.add_theme_color_override("icon_normal_color",Color("2a1805"));generate.add_theme_color_override("icon_hover_color",Color("2a1805"))
 	undo_button.name="Undo";undo_button.icon=icon("undo")
 	undo_button.tooltip_text=tr("Undo");undo_button.accessibility_name=tr("Undo")
 	undo_button.pressed.connect(func():
@@ -379,9 +377,8 @@ func add_piece_roll(row: HBoxContainer,piece: String) -> void:
 	button.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	button.tooltip_text=tr(ROLL_HINTS[piece])
 	button.accessibility_name=button.tooltip_text
-	button.add_theme_stylebox_override("normal",Ui.box(Color("34473d"),Ui.GOLD,1,5,3,3))
-	button.add_theme_stylebox_override("hover",Ui.box(Color("455d50"),Ui.GOLD_BRIGHT,1,5,3,3))
-	button.add_theme_stylebox_override("pressed",Ui.box(Color("243529"),Ui.GOLD,1,5,3,3))
+	for state:String in ["normal","hover","pressed"]:button.add_theme_stylebox_override(state,Ui.button_plate("primary" if state=="normal" else "primary_hover",3,3))
+	button.add_theme_color_override("icon_normal_color",Color("2a1805"));button.add_theme_color_override("icon_hover_color",Color("2a1805"));button.add_theme_color_override("icon_pressed_color",Color("2a1805"))
 	button.pressed.connect(func():
 		replace(Rules.generate_piece(kind,piece,rng.randi(),draft,keep_cuts.button_pressed)))
 	piece_buttons[piece]=button
@@ -404,8 +401,8 @@ func heading(caption: String) -> void:
 	var row:=HBoxContainer.new()
 	var label:=Label.new()
 	label.text=caption
-	label.add_theme_font_size_override("font_size",Ui.SMALL_FONT_SIZE)
-	label.add_theme_font_override("font",Ui.bold())
+	label.add_theme_font_size_override("font_size",16)
+	label.add_theme_font_override("font",Ui.title_font())
 	label.add_theme_color_override("font_color",Ui.GOLD_BRIGHT)
 	row.add_child(label)
 	var rule:=HSeparator.new();rule.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -453,11 +450,8 @@ func add_styles(parent: Control,field: String,options: Array) -> void:
 		button.set_meta("style",id)
 		button.tooltip_text=tr(CAPTIONS[field])+": "+art_name(field,id)
 		button.accessibility_name=button.tooltip_text
-		button.add_theme_stylebox_override("normal",Ui.box(Color("142e3f"),Color("665837"),1,5,3,3))
-		button.add_theme_stylebox_override("hover",Ui.box(Color("284656"),Ui.GOLD,1,5,3,3))
-		var chosen:=Ui.box(Color("594628"),Ui.GOLD_BRIGHT,2,5,3,3)
-		button.add_theme_stylebox_override("pressed",chosen)
-		button.add_theme_stylebox_override("hover_pressed",chosen)
+		for state:String in ["normal","hover","pressed","hover_pressed"]:button.add_theme_stylebox_override(state,Ui.button_plate({"normal":"normal","hover":"hover"}.get(state,"pressed"),3,3))
+		for tint:String in ["icon_pressed_color","icon_hover_pressed_color"]:button.add_theme_color_override(tint,Color("2a1805"))
 		button.pressed.connect(choose.bind(field,id))
 		row.add_child(button)
 	if field in ["shield","sword","legs"]:add_piece_roll(row,field)

@@ -400,7 +400,9 @@ async function main() {
     // resolution. Their height, stone centres and import settings must stay exact.
     // The world-map swatches are one tall strip of eight layers: twice as tall would
     // no longer fit into a WebP file.
-    const files = all.filter(name => !name.startsWith("assets/sapling-trees/") && !name.startsWith("assets/heritage/") && !name.startsWith("assets/world/ground/"));
+    // The gilt frames of the interface hold several pixels for every unit already, and
+    // scripts/gilt_box.gd cuts them by a fixed number of pixels per unit.
+    const files = all.filter(name => !name.startsWith("assets/sapling-trees/") && !name.startsWith("assets/heritage/") && !name.startsWith("assets/world/ground/") && !name.startsWith("assets/ui/kit/") && name !== "assets/ui/research_buildings.webp");
     for (const f of files) if (/\.(png|jpe?g|webp)$/i.test(f)) loose.add(f);
     stats.loose = loose.size;
     for (const name of files.filter(name => name.endsWith(".glb"))) await indexModel(name);

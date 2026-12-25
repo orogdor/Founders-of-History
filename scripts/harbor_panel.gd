@@ -6,8 +6,9 @@ const Road=preload("res://scripts/harbor_road.gd")
 const Feedback=preload("res://scripts/build_feedback.gd")
 const Growth=preload("res://scripts/harbor_growth.gd")
 const GOLD:=Color("f1d495")
-const SEA:=Color("60caba")
-const WARN:=Color("ff986b")
+const Ui=preload("res://scripts/ui_theme.gd")
+var AMPLE:=Ui.gauge("blue")
+var SHORT:=Ui.gauge("red")
 var inspector:Node
 var metrics:Dictionary={}
 var traffic:Label
@@ -17,7 +18,7 @@ var offer:Dictionary={}
 var stage:=0
 var offer_key:=0
 
-func make_text(font_size:int=12,ink:=GOLD)->Label:
+func make_text(font_size:int=14,ink:=GOLD)->Label:
 	var label:=Label.new()
 	label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	label.add_theme_font_size_override("font_size",font_size)
@@ -29,17 +30,11 @@ func setup(owner_panel:Node)->void:
 	inspector=owner_panel
 	visible=false
 	var panel:=PanelContainer.new()
-	var frame:=StyleBoxFlat.new()
-	frame.bg_color=Color("0c2232ef")
-	frame.set_border_width_all(1)
-	frame.border_color=Color("846034")
-	frame.set_corner_radius_all(5)
-	frame.set_content_margin_all(7)
-	panel.add_theme_stylebox_override("panel",frame)
+	panel.add_theme_stylebox_override("panel",Ui.card("normal",11,9))
 	add_child(panel)
 	var column:=VBoxContainer.new()
 	panel.add_child(column)
-	traffic=make_text(13)
+	traffic=make_text(15)
 	column.add_child(traffic)
 	for key:String in ["water","cargo","defense"]:
 		var line:=HBoxContainer.new()
@@ -50,22 +45,16 @@ func setup(owner_panel:Node)->void:
 		art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		art.texture=Art.texture({"water":"fleet/transport","cargo":"fleet/hoist","defense":"fleet/quay"}[key])
 		line.add_child(art)
-		var desc:=make_text(12,Color("d4e4ed"))
+		var desc:=make_text(14,Ui.TEXT)
 		line.add_child(desc)
 		var bar:=ProgressBar.new()
 		bar.max_value=1.
 		bar.step=.005
 		bar.show_percentage=false
-		bar.custom_minimum_size=Vector2(70,7)
+		bar.custom_minimum_size=Vector2(86,11)
 		bar.size_flags_vertical=Control.SIZE_SHRINK_CENTER
-		var bg:=StyleBoxFlat.new()
-		bg.bg_color=Color("04101b")
-		bg.set_corner_radius_all(3)
-		bar.add_theme_stylebox_override("background",bg)
-		var fill:=bg.duplicate() as StyleBoxFlat
-		bar.add_theme_stylebox_override("fill",fill)
 		line.add_child(bar)
-		metrics[key]=[desc,bar,fill]
+		metrics[key]=[desc,bar]
 	status=make_text()
 	column.add_child(status)
 	road=Button.new()
@@ -76,7 +65,7 @@ func meter(key:String,description:String,value:float,warning:bool)->void:
 	var controls:Array=metrics[key]
 	controls[0].text=description
 	controls[1].value=clampf(value,0.,1.)
-	controls[2].bg_color=WARN if warning else SEA
+	controls[1].add_theme_stylebox_override("fill",SHORT if warning else AMPLE)
 
 func refresh(city:Dictionary,ctx:Dictionary,dock:Dictionary)->void:
 	var host=inspector.host

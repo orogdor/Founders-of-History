@@ -7,8 +7,7 @@ const Path=Catalog.Path
 const Layout=preload("res://scripts/research_layout.gd")
 const GraphView=preload("res://scripts/research_map.gd")
 const Era=preload("res://scripts/era_economy.gd")
-const PanelFrame=preload("res://scripts/panel_frame.gd")
-const FRAME=preload("res://assets/ui/ui-art-v304_panel.webp")
+const Ui=preload("res://scripts/ui_theme.gd")
 const DATA=Research.DATA
 const GOLD:="f2c779"
 const INK:="0b1c28"
@@ -81,26 +80,40 @@ func picture(parent:Control,texture:Texture2D=null)->TextureRect:
 	parent.add_child(rect)
 	return rect
 
-func panel(key:String,style:StyleBoxFlat)->void:
+func panel(key:String,style:StyleBox)->void:
 	var item:=Panel.new()
 	item.add_theme_stylebox_override("panel",style)
 	item.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	add_child(item)
 	elements[key]=item
 
-func style_button(b:Button,fill:="193745",edge:="556659",colour:=LIGHT,pt:=13)->void:
+## fill keeps its meaning: "d7ad64" is the next step, "77582e" the chosen one, "122631" shut.
+func style_button(b:Button,fill:="193745",_edge:="",_colour:=LIGHT,pt:=13)->void:
 	b.clip_text=true
 	b.expand_icon=true
 	b.add_theme_font_override("font",bold)
 	b.add_theme_font_size_override("font_size",pt)
-	b.add_theme_stylebox_override("normal",box(fill,edge,1,5,3))
-	b.add_theme_stylebox_override("hover",box("305364",GOLD,1,5,3))
-	b.add_theme_stylebox_override("pressed",box("456374",GOLD,2,5,3))
-	b.add_theme_stylebox_override("disabled",box("142a35","354853",1,5,3))
-	b.add_theme_color_override("font_color",Color(colour))
-	b.add_theme_color_override("font_hover_color",Color(LIGHT))
-	b.add_theme_color_override("font_pressed_color",Color(LIGHT))
+	var gilt:=fill in ["d7ad64","77582e"]
+	b.add_theme_stylebox_override("normal",Ui.button_plate("primary" if fill=="d7ad64" else "pressed" if gilt else "disabled" if fill=="122631" else "normal",8,3))
+	b.add_theme_stylebox_override("hover",Ui.button_plate("primary_hover" if gilt else "hover",8,3))
+	b.add_theme_stylebox_override("pressed",Ui.button_plate("pressed",8,3))
+	b.add_theme_stylebox_override("disabled",Ui.button_plate("disabled",8,3))
+	var ink:=Color("2a1805")
+	b.add_theme_color_override("font_color",ink if gilt else Color("8fa0aa") if fill=="122631" else Color(LIGHT))
+	b.add_theme_color_override("font_hover_color",ink if gilt else Color(LIGHT))
+	b.add_theme_color_override("font_focus_color",ink if gilt else Color(LIGHT))
+	b.add_theme_color_override("font_pressed_color",ink)
 	b.add_theme_color_override("font_disabled_color",Color("82959c"))
+
+## Round place in the queue with the picture of its discovery.
+func seat(b:Button)->void:
+	for state:Array in [["normal","medal"],["hover","medal_hover"],["pressed","medal_hover"],["disabled","medal"]]:
+		b.add_theme_stylebox_override(state[0],Ui.Gilt.make(state[1],32.,3.,0,0))
+	b.add_theme_font_override("font",bold)
+	var face:=picture(b);face.name="Face"
+	b.resized.connect(func():
+		var inner:=b.size*.70
+		face.position=(b.size-inner)*.5;face.size=inner)
 
 func button(key:String,caption:String,action:Callable)->Button:
 	var b:=Button.new()
@@ -115,16 +128,16 @@ func _ready()->void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter=Control.MOUSE_FILTER_STOP
 	visible=false
-	var edge:=PanelFrame.new()
-	edge.texture=FRAME
-	add_child(edge)
-	elements.frame=edge
-	panel("back",box("0a1c29f5","806242",1,6))
-	panel("map",box("081923","34505e"))
-	panel("aside",box("142d39","776142"))
-	elements.crest=picture(self,preload("res://assets/ui/ui-art-v263_cmd_research.webp"))
-	elements.heading=lettering(self,tr("Technology tree"),25,GOLD)
-	elements.heading.add_theme_font_override("font",heading_font)
+	# The whole screen is one window: enamel in the great frame, its name on parchment.
+	panel("back",box("0a1b29"))
+	panel("frame",Ui.window_box(0))
+	var sunk:=Ui.field();sunk.ground_tint=Color(.62,.64,.68)
+	panel("map",sunk)
+	panel("aside",Ui.card())
+	elements.crest=Ui.portrait(preload("res://assets/ui/ui-art-v263_cmd_research.webp"),76)
+	add_child(elements.crest)
+	elements.heading=Ui.banner(tr("Technology tree"),24)
+	add_child(elements.heading)
 	elements.summary=lettering(self,"",13,LIGHT)
 	elements.online=lettering(self,"",12,SOFT)
 	elements.online.mouse_filter=Control.MOUSE_FILTER_PASS
@@ -134,8 +147,8 @@ func _ready()->void:
 	meter.show_percentage=false
 	meter.step=.01
 	meter.max_value=1.
-	meter.add_theme_stylebox_override("background",box("243c49","",0,2))
-	meter.add_theme_stylebox_override("fill",box("f1bd61","",0,2))
+	meter.add_theme_stylebox_override("background",Ui.gauge())
+	meter.add_theme_stylebox_override("fill",Ui.gauge("gold"))
 	add_child(meter)
 	elements.meter=meter
 	elements.estimate=lettering(self,"",13,GOLD,true)
@@ -143,12 +156,12 @@ func _ready()->void:
 	elements.queue_hint=lettering(self,tr("DISCOVERY RATE"),11,GOLD,true)
 	for i in 5:
 		var b:=button("slot"+str(i),"",queue_slot_pressed.bind(i))
-		b.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		seat(b)
 		queue_buttons.append(b)
 	button("pause","",toggle_research)
 	button("auto","",toggle_auto)
 	elements.auto.tooltip_text=tr("When the queue is empty, continue with the recommended topic")
-	button("close","×",close_screen).add_theme_font_size_override("font_size",21)
+	elements.close=Ui.close_button(close_screen);add_child(elements.close)
 	elements.close.tooltip_text=tr("Close technology tree")
 	tabs.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	tabs.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_SHOW_NEVER
@@ -166,8 +179,6 @@ func _ready()->void:
 	search.clear_button_enabled=true
 	search.placeholder_text=tr("Find a technology, building or good")
 	search.add_theme_font_size_override("font_size",13)
-	search.add_theme_stylebox_override("normal",box("081923","456271",1,5,6))
-	search.add_theme_stylebox_override("focus",box("102837",GOLD,1,5,6))
 	search.text_changed.connect(query_changed)
 	add_child(filter)
 	for key:String in filter_keys:
@@ -181,8 +192,8 @@ func _ready()->void:
 	filter.item_selected.connect(branch_changed)
 	elements.count=lettering(self,"",12,SOFT)
 	button("focus",tr("Path"),toggle_focus).tooltip_text=tr("Show this topic with the steps needed to reach it.")
-	button("minus","−",zoom.bind(-.1)).tooltip_text=tr("Zoom out")
-	button("plus","+",zoom.bind(.1)).tooltip_text=tr("Zoom in")
+	for sign_:Array in [["minus",tr("Zoom out"),-.1],["plus",tr("Zoom in"),.1]]:
+		elements[sign_[0]]=Ui.round_button(sign_[0],sign_[1],zoom.bind(sign_[2]),0.);add_child(elements[sign_[0]])
 	scroll.follow_focus=true
 	scroll.get_h_scroll_bar().value_changed.connect(func(_value:float):cards.queue_redraw())
 	add_child(scroll)
@@ -193,9 +204,11 @@ func _ready()->void:
 	elements.empty=lettering(self,tr("No results. Try another branch or search term."),14,SOFT)
 	elements.empty.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	elements.empty.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	elements.art=picture(self)
+	elements.art=Ui.portrait(preload("res://assets/ui/ui-art-v263_cmd_research.webp"),110)
+	add_child(elements.art)
 	elements.kind=lettering(self,"",11,GOLD,true)
-	elements.title=lettering(self,"",18,LIGHT,true)
+	elements.title=lettering(self,"",19,GOLD)
+	elements.title.add_theme_font_override("font",heading_font)
 	elements.title.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	elements.title.max_lines_visible=2
 	elements.state=lettering(self,"",13,SOFT)
@@ -231,34 +244,39 @@ func layout()->void:
 	var h:=size.y
 	portrait=w<660 and h>w*.85
 	compact=h<570 or w<825 or portrait
-	var rim:=6. if compact else 13.
-	var gutter:=6. if compact else 12.
+	var rim:=6. if compact else 16.
+	var gutter:=6. if compact else 14.
 	var left:=rim+gutter
 	var right:=w-left
 	var span:=right-left
 	var top:=left
-	elements.frame.border_width=rim+2.
+	var edge:StyleBox=elements.frame.get_theme_stylebox("panel")
+	edge.size=.5 if compact else 1.;edge.out=0.;edge.ground_in=3. if compact else 7.
 	place(elements.frame,0,0,w,h)
-	place(elements.back,rim,rim,w-2*rim,h-2*rim)
-	var q:=34. if compact else 49.
+	place(elements.back,0,0,w,h)
+	var q:=34. if compact else 56.
 	var qx:=left if portrait else right-5*(q+5)-q-92.
 	var qy:=top+(40. if portrait else 0.)
 	elements.crest.visible=not compact
-	if not compact:place(elements.crest,left,top,54,54)
-	var tx:=left+(0. if compact else 65.)
+	if not compact:place(elements.crest,left+2,top-8,76,76)
+	var tx:=left+(0. if compact else 88.)
 	var tw:float=(right-q-6 if portrait else qx-10)-tx
-	elements.heading.add_theme_font_size_override("font_size",13 if compact else 22)
-	place(elements.heading,tx,top,tw,20 if compact else 31)
-	place(elements.summary,tx,top+(18 if compact else 31),tw,19)
-	elements.summary.add_theme_font_size_override("font_size",11 if compact else 13)
-	elements.online.visible=not compact and w>=1090
+	# With room for it the name of the window hangs in the middle of the upper edge.
+	var band:float=elements.heading.custom_minimum_size.x
+	var room:=qx-(tx+360.)
+	elements.heading.visible=not compact and room>band+20.
+	if elements.heading.visible:
+		var hx:=clampf((w-band)*.5,tx+370.,qx-band-10.)
+		place(elements.heading,hx,5,band,elements.heading.custom_minimum_size.y);tw=hx-tx-12.
+	place(elements.summary,tx,top+(4 if compact else 10),tw,24)
+	elements.summary.add_theme_font_size_override("font_size",12 if compact else 17)
+	elements.online.visible=not compact and w>=1090 and (not elements.heading.visible or qx-170.>elements.heading.position.x+band)
 	elements.queue_hint.visible=elements.online.visible
 	if elements.online.visible:
-		place(elements.queue_hint,qx-183,top+3,177,19)
-		place(elements.online,qx-183,top+24,177,22)
-		elements.summary.size.x-=185
-		elements.heading.size.x-=185
-	place(elements.meter,tx,top+53,minf(elements.summary.size.x,440.),4)
+		place(elements.queue_hint,qx-163,top+8,153,19)
+		place(elements.online,qx-163,top+27,153,24)
+		if not elements.heading.visible:elements.summary.size.x-=165
+	place(elements.meter,tx,top+40,minf(elements.summary.size.x,440.),12)
 	elements.meter.visible=not compact and usable() and host.game.research[0].active!=null
 	for i in 5:place(queue_buttons[i],qx+i*(q+5.),qy,q,q)
 	place(elements.pause,qx+5*(q+5),qy,80,q)
@@ -299,8 +317,9 @@ func layout()->void:
 	place(elements.empty,left+10,map_y+3,mw-20,mh-toolbar-gutter-6)
 	place(elements.aside,sx,sy,sw,sh)
 	var gap:=8. if compact else 15.
-	var art_size:=59. if compact else 103. if badge else 79.
+	var art_size:=59. if compact else 112. if badge else 84.
 	place(elements.art,sx+gap,sy+gap,art_size,art_size)
+	fit_portrait(elements.art,art_size)
 	var ax:=sx+2*gap+art_size
 	var aw:=sw-3*gap-art_size
 	elements.kind.visible=not compact
@@ -325,6 +344,20 @@ func layout()->void:
 	place(detail,x,content_y,width,action_y-content_y-gap)
 	for font:String in ["normal_font_size","bold_font_size"]:detail.add_theme_font_size_override(font,12 if compact else 14)
 	if visible and usable():refresh()
+
+func fit_portrait(node:Control,size_:float)->void:
+	var inner:=size_*.79
+	node.custom_minimum_size=Vector2.ONE*size_;node.size=node.custom_minimum_size
+	for child:Control in node.get_children():
+		if child.name=="Ring":child.size=Vector2.ONE*size_
+		else:child.position=Vector2.ONE*(size_-inner)*.5;child.size=Vector2.ONE*inner
+
+func show_portrait(node:Control,texture:Texture2D)->void:
+	var face:TextureRect=node.get_node("Painting")
+	if texture==null:face.texture=null;return
+	var cut:=Ui.square(texture)
+	if face.has_meta("shown") and face.get_meta("shown")==texture:return
+	face.set_meta("shown",texture);face.texture=cut;face.material=Ui.round_material(cut)
 
 func style_tabs(span:float,th:float)->void:
 	var tab_width:=floorf((span-24)/7.)
@@ -507,13 +540,14 @@ func refresh()->void:
 	for i in 5:
 		var b:=queue_buttons[i]
 		var key:=str(jobs[i]) if i<jobs.size() and jobs[i]!=null else ""
-		b.icon=Catalog.art(key)
+		var face:TextureRect=b.get_node("Face");face.texture=Ui.square(Catalog.art(key)) if not key.is_empty() else null
+		face.material=Ui.round_material(face.texture) if face.texture!=null else null
 		b.text=str(i) if key.is_empty() and i>0 else "+" if key.is_empty() else ""
 		b.disabled=key.is_empty()
 		var help:=tr("Current research") if i==0 else tr("Remove from queue and drop any dependent steps")
 		b.tooltip_text=Catalog.title(key)+" · "+help if not key.is_empty() else tr("Free research slot")
 		b.accessibility_name=b.tooltip_text
-		style_button(b,"274854",GOLD if i==0 else "50727b")
+		b.add_theme_stylebox_override("normal",Ui.Gilt.make("medal_on" if i==0 and not key.is_empty() else "medal",32.,3.,0,0))
 	refresh_selection()
 	update_live(r)
 
@@ -525,8 +559,9 @@ static func draw_importance(button:Button,center:float,rank:int,branch:String)->
 	var c:=Vector2(center,33.)
 	var radius:=minf(center-5.,29.)
 	button.draw_circle(c,radius,Color("091b27"),true,-1.,true)
-	button.draw_arc(c,radius,0.,TAU,48,Color(ink,.55),1.2,true)
-	button.draw_arc(c,radius+2,-PI*.78,-PI*.22,16,ink,1.3,true)
+	var outer:=radius*1.24
+	button.draw_texture_rect(Ui.Gilt.kit("ring"),Rect2(c-Vector2.ONE*outer,Vector2.ONE*outer*2.),false)
+	button.draw_arc(c,outer*.94,PI*.18,PI*.82,18,ink,2.2,true)
 	for slot in 5:
 		var p:=Vector2(center+(slot-2)*10.,71.)
 		var shape:=PackedVector2Array([p+Vector2(-3.5,0),p+Vector2(0,-3.5),p+Vector2(3.5,0),p+Vector2(0,3.5)])
@@ -565,8 +600,8 @@ func add_card(id:String)->void:
 		left=65.
 		pt=11
 	var art:=picture(b,Catalog.art(id))
-	if not art.texture is AtlasTexture:art.material=seal_mask()
-	var icon_size:=minf(left-15.,54.)
+	art.material=Ui.round_material(art.texture) if art.texture is AtlasTexture else seal_mask()
+	var icon_size:=minf(left-15.,54.)*.96
 	place(art,(left-icon_size)*.5,33.-icon_size*.5,icon_size,icon_size)
 	b.draw.connect(draw_importance.bind(b,left*.5,int(DATA.data.techs[id].importance),str(DATA.data.techs[id].branch)))
 	b.accessibility_name=full+" · "+Catalog.importance(id)
@@ -582,10 +617,10 @@ func add_card(id:String)->void:
 	bar.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	bar.show_percentage=false
 	bar.step=.01
-	bar.add_theme_stylebox_override("background",box("07121a","",0,1))
-	bar.add_theme_stylebox_override("fill",box("e6b45e","",0,1))
+	bar.add_theme_stylebox_override("background",Ui.gauge())
+	bar.add_theme_stylebox_override("fill",Ui.gauge("gold"))
 	b.add_child(bar)
-	place(bar,8,81,188,4)
+	place(bar,left,78,196.-left,7)
 	card_progress[id]=bar
 
 func select_technology(id:String)->void:
@@ -626,6 +661,17 @@ func status(id:String,r:Dictionary)->String:
 	if not Research.tech_block(r,id).is_empty():return tr("Prerequisites")
 	return tr("Ready")
 
+## Known discoveries lie on green enamel, open ones on blue, shut ones on dark ground.
+static var looks:={}
+static func card_look(state:String,lit:bool)->StyleBox:
+	var key:=state+str(lit)
+	if not looks.has(key):
+		var made:=Ui.card("lit" if lit else "normal",0,0)
+		made.ground_tint={"known":Color(1.15,1.72,1.18),"active":Color(3.1,2.0,1.15),"ready":Color(1.55,1.62,1.62),"shut":Color(.80,.80,.82)}[state]
+		if not lit:made.tint={"known":Color(.86,1.,.80),"active":Color(1.3,1.2,1.),"ready":Color.WHITE,"shut":Color(.55,.56,.6)}[state]
+		looks[key]=made
+	return looks[key]
+
 func refresh_selection()->void:
 	var r:Dictionary=host.game.research[0]
 	cards.selected=selected
@@ -644,15 +690,13 @@ func refresh_selection()->void:
 		var active:bool=id==r.active
 		var ready:=Research.tech_block(r,id).is_empty()
 		var done_or_ready:bool=known or ready or active
-		var ink:="123a34" if known else "50391b" if active else "1b4051" if ready else "102531"
-		var border:="508d7a" if known else GOLD if active else "5993a6" if ready else "2c4657"
+		var ink:="known" if known else "active" if active else "ready" if ready else "shut"
 		var b:Button=card_buttons[id]
 		var chosen:=id==selected
-		if chosen:ink="38505a"
-		if chosen or cards.highlighted.has(id):border=GOLD
-		b.add_theme_stylebox_override("normal",box(ink,border,2 if chosen else 1))
-		b.add_theme_stylebox_override("hover",box("365569",GOLD,2))
-		b.add_theme_stylebox_override("pressed",box("516676",GOLD,2))
+		var lit:bool=chosen or cards.highlighted.has(id)
+		b.add_theme_stylebox_override("normal",card_look(ink,lit))
+		b.add_theme_stylebox_override("hover",card_look("active",true))
+		b.add_theme_stylebox_override("pressed",card_look("active",true))
 		b.get_child(0).modulate=Color.WHITE if done_or_ready or chosen else Color("98abb9")
 		card_states[id].add_theme_color_override("font_color",Color(GOLD if chosen or active or id in r.queue else "84ddae" if known else SOFT))
 	for field:String in ["art","title","kind","state","start","queue","route"]:elements[field].visible=not selected.is_empty() and (field!="kind" or not compact)
@@ -668,7 +712,7 @@ func refresh_selection()->void:
 		style_tabs(tabs.size.x,tabs.size.y)
 	elements.title.text=Catalog.title(selected)
 	elements.title.tooltip_text=elements.title.text
-	elements.art.texture=Catalog.art(selected)
+	show_portrait(elements.art,Catalog.art(selected))
 	elements.kind.text=tr(Catalog.BRANCHES[t.branch]).to_upper()
 	elements.kind.add_theme_color_override("font_color",Color(BRANCH_INKS[t.branch]))
 	var unavailable:bool=not host.city_created or selected==r.active or selected in r.known
@@ -884,6 +928,7 @@ func update_live(r:Dictionary)->void:
 	elif r.paused:current=tr("Paused")
 	elif not r.queue.is_empty():current=tr("Queued")+" · "+Catalog.title(r.queue[0])
 	elements.meter.visible=not compact and r.active!=null
+	if r.active!=null:show_portrait(elements.crest,Catalog.art(r.active))
 	if r.active!=null:
 		var cost:=Research.research_cost(host.game,DATA.data.techs[r.active])
 		elements.meter.value=minf(1.,float(r.progress.get(r.active,0.))/cost)

@@ -1,6 +1,7 @@
 extends Control
 
 const ActionArt=preload("res://scripts/ui_action_art.gd")
+const Ui=preload("res://scripts/ui_theme.gd")
 const Canvas=preload("res://scripts/house_plan_canvas.gd")
 const Preview=preload("res://scripts/house_plan_preview.gd")
 const Period=preload("res://scripts/house_period_styles.gd")
@@ -143,23 +144,23 @@ var web_selection_buttons: Array[Button]=[]
 
 func _ready() -> void:
  set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);mouse_filter=Control.MOUSE_FILTER_STOP
- var background:=ColorRect.new();background.color=Color("101820");background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);add_child(background)
- var root_theme:=Theme.new();root_theme.default_font=preload("res://scripts/ui_theme.gd").font();root_theme.default_font_size=14;theme=root_theme
+ var background:=ColorRect.new();background.color=Color("0b1622");background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);add_child(background)
+ var root_theme:Theme=Ui.shared().duplicate();root_theme.default_font_size=14;theme=root_theme
  var layout:=VBoxContainer.new();layout_ref=layout;layout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);add_child(layout)
- var header:=PanelContainer.new();header.custom_minimum_size.y=50;var header_style:=StyleBoxTexture.new();header_style.texture=load("res://assets/house_designer/web-header-art.webp");header_style.content_margin_left=5;header_style.content_margin_right=8;header_style.content_margin_top=3;header_style.content_margin_bottom=7;header.add_theme_stylebox_override("panel",header_style);layout.add_child(header)
- var top:=HFlowContainer.new();top.add_theme_constant_override("h_separation",4);header.add_child(top)
+ var header:=PanelContainer.new();header.custom_minimum_size.y=60;var header_style:=Ui.BarBox.new();header_style.content_margin_left=10;header_style.content_margin_right=12;header_style.content_margin_top=7;header_style.content_margin_bottom=6;header.add_theme_stylebox_override("panel",header_style);layout.add_child(header)
+ var top:=HFlowContainer.new();top.add_theme_constant_override("h_separation",8);top.size_flags_vertical=Control.SIZE_SHRINK_CENTER;header.add_child(top)
  var actions:=HFlowContainer.new();more_actions=actions;actions.add_theme_constant_override("h_separation",4);actions.visible=false;layout.add_child(actions)
  var brand_group:=HBoxContainer.new();brand_group.add_theme_constant_override("separation",5);top.add_child(brand_group)
- var shield:=TextureRect.new();shield.texture=preload("res://assets/ui/founders_shield.tres");shield.custom_minimum_size=Vector2(32,32);shield.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;shield.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;brand_group.add_child(shield)
- header_brand=Label.new();header_brand.text="Founders of History";header_brand.add_theme_color_override("font_color",Color("f0d79d"));header_brand.mouse_filter=Control.MOUSE_FILTER_IGNORE;brand_group.add_child(header_brand)
- title_label=Label.new();title_label.add_theme_color_override("font_color",Color("f0d79d"));title_label.add_theme_font_size_override("font_size",18);title_label.mouse_filter=Control.MOUSE_FILTER_IGNORE;var title_center:=CenterContainer.new();title_center.mouse_filter=Control.MOUSE_FILTER_IGNORE;header.add_child(title_center);title_center.add_child(title_label)
+ var shield:=preload("res://scripts/realm_shield.gd").of(0,Vector2(38,44));shield.tint=Color("1c4a8e");brand_group.add_child(shield)
+ header_brand=Label.new();header_brand.text="Founders of History";header_brand.add_theme_color_override("font_color",Ui.TEXT_TITLE);header_brand.add_theme_font_override("font",Ui.title_font());header_brand.add_theme_font_size_override("font_size",17);header_brand.mouse_filter=Control.MOUSE_FILTER_IGNORE;brand_group.add_child(header_brand)
+ title_label=Label.new();title_label.add_theme_color_override("font_color",Ui.TEXT_TITLE);title_label.add_theme_font_override("font",Ui.title_font());title_label.add_theme_font_size_override("font_size",24);title_label.mouse_filter=Control.MOUSE_FILTER_IGNORE;var title_center:=CenterContainer.new();title_center.mouse_filter=Control.MOUSE_FILTER_IGNORE;header.add_child(title_center);title_center.add_child(title_label)
  measurements=Label.new();top.add_child(measurements)
  estimate_label=Label.new();estimate_label.tooltip_text="Designer's material estimate";estimate_label.visible=false;top.add_child(estimate_label)
- resource_strip=HBoxContainer.new();resource_strip.add_theme_constant_override("separation",4);top.add_child(resource_strip);top.move_child(resource_strip,1)
+ resource_strip=HBoxContainer.new();resource_strip.add_theme_constant_override("separation",10);top.add_child(resource_strip);top.move_child(resource_strip,1)
  for key in ["wood","stone","clay","reed","plank","cutstone","bronze","iron"]:
   var row:=HBoxContainer.new();row.add_theme_constant_override("separation",2);resource_strip.add_child(row)
-  var icon:=TextureRect.new();icon.texture=load("res://assets/house_designer/icon-"+key+".webp");icon.custom_minimum_size=Vector2(22,22);icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;row.add_child(icon)
-  var count:=Label.new();count.add_theme_font_size_override("font_size",13);count.add_theme_color_override("font_color",Color("f6e7c3"));row.add_child(count);resource_widgets[key]={"row":row,"icon":icon,"label":count}
+  var icon:=TextureRect.new();icon.texture=load("res://assets/house_designer/icon-"+key+".webp");icon.custom_minimum_size=Vector2(26,26);icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;row.add_child(icon)
+  var count:=Label.new();count.add_theme_font_size_override("font_size",15);count.add_theme_color_override("font_color",Ui.TEXT);row.add_child(count);resource_widgets[key]={"row":row,"icon":icon,"label":count}
  overview_button=make_button(actions,"Overview",func():mobile_ledger_open=not mobile_ledger_open;update_stage_layout())
  make_button(actions,"Plan / 3D",func():toggle_preview())
  walk_button=make_button(actions,"Walk",func():toggle_walk())
@@ -184,34 +185,32 @@ func _ready() -> void:
  more_actions_button=make_button(top,"☰",func():actions.visible=not actions.visible)
  more_actions_button.custom_minimum_size.x=42
  more_actions_button.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
- save_button=make_button(top,"Save",save_current_design)
+ save_button=make_button(top,"Save",save_current_design);Ui.make_primary(save_button);save_button.custom_minimum_size=Vector2(104,36)
  close_button=make_button(top,"Close",func():cancelled.emit();queue_free())
  var stage:=Control.new();stage_ref=stage;stage.size_flags_horizontal=Control.SIZE_EXPAND_FILL;stage.size_flags_vertical=Control.SIZE_EXPAND_FILL;layout.add_child(stage)
  canvas=Canvas.new();canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);stage.add_child(canvas)
  preview=Preview.new();preview.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);preview.visible=false;stage.add_child(preview)
- floor_background=Panel.new();floor_background.mouse_filter=Control.MOUSE_FILTER_IGNORE;var floor_style:=StyleBoxFlat.new();floor_style.bg_color=Color("102237ef");floor_style.border_color=Color("9e8158");floor_style.set_border_width_all(1);floor_style.set_corner_radius_all(8);floor_background.add_theme_stylebox_override("panel",floor_style);stage.add_child(floor_background)
+ floor_background=Panel.new();floor_background.mouse_filter=Control.MOUSE_FILTER_IGNORE;floor_background.add_theme_stylebox_override("panel",Ui.card());stage.add_child(floor_background)
  var floor_bar:=HBoxContainer.new();floor_bar_ref=floor_bar;floor_bar.set_anchors_preset(Control.PRESET_CENTER_TOP);floor_bar.offset_left=-145;floor_bar.offset_right=145;floor_bar.offset_top=12;floor_bar.offset_bottom=52;stage.add_child(floor_bar)
  floor_bar.alignment=BoxContainer.ALIGNMENT_CENTER
  for button in [floor_one,floor_two,floor_add,floor_copy_button,floor_remove_button]:button.reparent(floor_bar);style_floor_button(button)
- ledger=PanelContainer.new();ledger.position=Vector2(12,12);ledger.custom_minimum_size=Vector2(190,0);stage.add_child(ledger)
- var ledger_style:=StyleBoxFlat.new();ledger_style.bg_color=Color("102337");ledger_style.border_color=Color("a18452");ledger_style.set_border_width_all(1);ledger_style.set_corner_radius_all(7)
- ledger_style.content_margin_left=12;ledger_style.content_margin_right=12;ledger_style.content_margin_top=10;ledger_style.content_margin_bottom=10
- ledger.add_theme_stylebox_override("panel",ledger_style)
+ ledger=PanelContainer.new();ledger.position=Vector2(12,12);ledger.custom_minimum_size=Vector2(228,0);stage.add_child(ledger)
+ ledger.add_theme_stylebox_override("panel",Ui.card("normal",15,13))
  var ledger_content:=VBoxContainer.new();ledger.add_child(ledger_content)
  ledger_header_button=Button.new();ledger_header_button.flat=true;ledger_header_button.pressed.connect(func():ledger_expanded=not ledger_expanded;refresh_ledger());ledger_content.add_child(ledger_header_button)
  var ledger_head:=HBoxContainer.new();ledger_head.mouse_filter=Control.MOUSE_FILTER_IGNORE;ledger_header_button.add_child(ledger_head);ledger_head.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  ledger_portrait=TextureRect.new();ledger_portrait.custom_minimum_size=Vector2(42,42);ledger_portrait.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;ledger_portrait.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED;ledger_portrait.mouse_filter=Control.MOUSE_FILTER_IGNORE;ledger_head.add_child(ledger_portrait)
  var ledger_titles:=VBoxContainer.new();ledger_titles.size_flags_horizontal=Control.SIZE_EXPAND_FILL;ledger_titles.mouse_filter=Control.MOUSE_FILTER_IGNORE;ledger_head.add_child(ledger_titles)
- ledger_name=Label.new();ledger_name.add_theme_color_override("font_color",Color("f0d18a"));ledger_name.add_theme_font_size_override("font_size",16);ledger_titles.add_child(ledger_name)
+ ledger_name=Label.new();ledger_name.add_theme_color_override("font_color",Ui.TEXT_TITLE);ledger_name.add_theme_font_override("font",Ui.title_font());ledger_name.add_theme_font_size_override("font_size",17);ledger_titles.add_child(ledger_name)
  ledger_name.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
- ledger_kind=Label.new();ledger_kind.add_theme_color_override("font_color",Color("bfa676"));ledger_kind.add_theme_font_size_override("font_size",11);ledger_titles.add_child(ledger_kind)
+ ledger_kind=Label.new();ledger_kind.add_theme_color_override("font_color",Color("bfa676"));ledger_kind.add_theme_font_size_override("font_size",13);ledger_titles.add_child(ledger_kind)
  ledger_toggle_mark=Label.new();ledger_toggle_mark.add_theme_color_override("font_color",Color("f0d18a"));ledger_toggle_mark.mouse_filter=Control.MOUSE_FILTER_IGNORE;ledger_head.add_child(ledger_toggle_mark)
  ledger_header_button.custom_minimum_size.y=46
  ledger_body=VBoxContainer.new();ledger_body.size_flags_vertical=Control.SIZE_EXPAND_FILL;ledger_content.add_child(ledger_body)
- ledger_description=Label.new();ledger_description.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;ledger_description.add_theme_color_override("font_color",Color("e2d3b0"));ledger_description.add_theme_font_size_override("font_size",12);ledger_body.add_child(ledger_description)
+ ledger_description=Label.new();ledger_description.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;ledger_description.add_theme_color_override("font_color",Color("e2d3b0"));ledger_description.add_theme_font_size_override("font_size",14);ledger_body.add_child(ledger_description)
  var ledger_scroll:=ScrollContainer.new();ledger_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;ledger_scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL;ledger_body.add_child(ledger_scroll)
- ledger_text=Label.new();ledger_text.add_theme_font_size_override("font_size",12);ledger_text.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;ledger_text.size_flags_horizontal=Control.SIZE_EXPAND_FILL;ledger_text.mouse_filter=Control.MOUSE_FILTER_IGNORE;ledger_scroll.add_child(ledger_text)
- mini_frame=PanelContainer.new();mini_frame.set_anchors_preset(Control.PRESET_TOP_RIGHT);mini_frame.offset_left=-235;mini_frame.offset_right=-12;mini_frame.offset_top=12;mini_frame.offset_bottom=220;mini_frame.add_theme_stylebox_override("panel",editor_panel_style());stage.add_child(mini_frame)
+ ledger_text=Label.new();ledger_text.add_theme_font_size_override("font_size",14);ledger_text.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;ledger_text.size_flags_horizontal=Control.SIZE_EXPAND_FILL;ledger_text.mouse_filter=Control.MOUSE_FILTER_IGNORE;ledger_scroll.add_child(ledger_text)
+ mini_frame=PanelContainer.new();mini_frame.set_anchors_preset(Control.PRESET_TOP_RIGHT);mini_frame.offset_left=-235;mini_frame.offset_right=-12;mini_frame.offset_top=12;mini_frame.offset_bottom=220;mini_frame.add_theme_stylebox_override("panel",Ui.sheet(12));stage.add_child(mini_frame)
  var mini_box:=VBoxContainer.new();mini_frame.add_child(mini_box)
  var mini_title:=Label.new();mini_title_label=mini_title;mini_title.text="3D preview";mini_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;mini_box.add_child(mini_title)
  mini_preview=Preview.new();mini_preview.size_flags_vertical=Control.SIZE_EXPAND_FILL;mini_box.add_child(mini_preview)
@@ -228,12 +227,12 @@ func _ready() -> void:
  preview.walking_changed.connect(func(active):
   walk_pad.visible=active
   update_roof_overlay())
- roof_overlay=PanelContainer.new();roof_overlay.set_anchors_preset(Control.PRESET_TOP_RIGHT);roof_overlay.offset_left=-225;roof_overlay.offset_right=-12;roof_overlay.offset_top=225;roof_overlay.offset_bottom=330;var roof_style:=StyleBoxFlat.new();roof_style.bg_color=Color("102337ef");roof_style.border_color=Color("927449");roof_style.set_border_width_all(1);roof_style.set_corner_radius_all(5);roof_style.content_margin_left=11;roof_style.content_margin_right=11;roof_style.content_margin_top=6;roof_style.content_margin_bottom=6;roof_overlay.add_theme_stylebox_override("panel",roof_style);roof_overlay.visible=false;stage.add_child(roof_overlay)
+ roof_overlay=PanelContainer.new();roof_overlay.set_anchors_preset(Control.PRESET_TOP_RIGHT);roof_overlay.offset_left=-225;roof_overlay.offset_right=-12;roof_overlay.offset_top=225;roof_overlay.offset_bottom=330;roof_overlay.add_theme_stylebox_override("panel",Ui.card("normal",13,8));roof_overlay.visible=false;stage.add_child(roof_overlay)
  var height_box:=VBoxContainer.new();roof_overlay.add_child(height_box)
  var roof_label_3d:=Label.new();preview_roof_label=roof_label_3d;roof_label_3d.text="Roof height";height_box.add_child(roof_label_3d)
- preview_roof_height=HSlider.new();preview_roof_height.min_value=60;preview_roof_height.max_value=150;preview_roof_height.step=5;preview_roof_height.modulate=Color("e6c27c");preview_roof_height.value_changed.connect(func(v):height_choices.value=v);height_box.add_child(preview_roof_height)
+ preview_roof_height=HSlider.new();preview_roof_height.min_value=60;preview_roof_height.max_value=150;preview_roof_height.step=5;preview_roof_height.value_changed.connect(func(v):height_choices.value=v);height_box.add_child(preview_roof_height)
  var wall_label_3d:=Label.new();preview_wall_label=wall_label_3d;wall_label_3d.text="Wall height";height_box.add_child(wall_label_3d)
- preview_wall_height=HSlider.new();preview_wall_height.min_value=80;preview_wall_height.max_value=160;preview_wall_height.step=5;preview_wall_height.modulate=Color("e6c27c");preview_wall_height.value_changed.connect(func(v):wall_height_choices.value=v);height_box.add_child(preview_wall_height)
+ preview_wall_height=HSlider.new();preview_wall_height.min_value=80;preview_wall_height.max_value=160;preview_wall_height.step=5;preview_wall_height.value_changed.connect(func(v):wall_height_choices.value=v);height_box.add_child(preview_wall_height)
  stage.resized.connect(update_stage_layout)
  canvas.changed.connect(func(value):
   update_measurements(canvas.current_plan())
@@ -243,9 +242,9 @@ func _ready() -> void:
   mini_preview.show_design(value);mini_plan.show_design(canvas.current_plan())
   if preview.visible:preview.show_design(value))
  var dock_center:=CenterContainer.new();layout.add_child(dock_center)
- var dock:=PanelContainer.new();dock_panel=dock;dock.custom_minimum_size.x=710;var dock_style:=editor_panel_style();dock_style.content_margin_left=10;dock_style.content_margin_right=10;dock.add_theme_stylebox_override("panel",dock_style);dock_center.add_child(dock)
+ var dock:=PanelContainer.new();dock_panel=dock;dock.custom_minimum_size.x=710;var dock_style:=Ui.sheet(11);dock.add_theme_stylebox_override("panel",dock_style);dock_center.add_child(dock)
  var dock_contents:=VBoxContainer.new();dock.add_child(dock_contents)
- status=Label.new();status.text="Choose a tool and draw on the plan.";status.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;status.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;status.add_theme_font_size_override("font_size",12);var hint_style:=StyleBoxFlat.new();hint_style.bg_color=Color("102337");hint_style.border_color=Color("927449");hint_style.set_border_width_all(1);hint_style.set_corner_radius_all(4);status.add_theme_stylebox_override("normal",hint_style);stage_ref.add_child(status);status.set_anchors_preset(Control.PRESET_CENTER_BOTTOM);status.offset_left=-250;status.offset_right=250;status.offset_top=-34;status.offset_bottom=-6
+ status=Label.new();status.text="Choose a tool and draw on the plan.";status.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;status.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;status.add_theme_font_size_override("font_size",14);status.add_theme_stylebox_override("normal",Ui.tip());stage_ref.add_child(status);status.set_anchors_preset(Control.PRESET_CENTER_BOTTOM);status.offset_left=-250;status.offset_right=250;status.offset_top=-34;status.offset_bottom=-6
  canvas.message.connect(func(text):status.text=text)
  var toolbar:=HBoxContainer.new();toolbar_ref=toolbar;toolbar.add_theme_constant_override("separation",3);dock_contents.add_child(toolbar)
  category_scroll=preload("res://scripts/house_touch_scroll.gd").new();category_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_SHOW_NEVER;category_scroll.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;category_scroll.custom_minimum_size.y=35;category_scroll.size_flags_horizontal=Control.SIZE_EXPAND_FILL;toolbar.add_child(category_scroll)
@@ -304,7 +303,7 @@ func style_floor_button(button: Button) -> void:
  style_web_button(button)
  for key in ["normal","hover","pressed","hover_pressed","disabled"]:
   var box=button.get_theme_stylebox(key)
-  if box is StyleBoxFlat:box.set_corner_radius_all(5);box.content_margin_left=5;box.content_margin_right=5
+  box.content_margin_left=11;box.content_margin_right=11
  if button==floor_add_button:
   button.add_theme_stylebox_override("normal",button.get_theme_stylebox("pressed"));button.add_theme_color_override("font_color",Color("2b180c"))
  button.add_theme_font_size_override("font_size",12)
@@ -326,7 +325,7 @@ func update_card_dimensions(narrow: bool) -> void:
    var caption:Label=card.get_meta("card_caption")
    caption.offset_top=-32 if short else -37
    caption.add_theme_constant_override("line_spacing",-3 if short else -1)
-   caption.add_theme_font_size_override("font_size",10 if short else 11)
+   caption.add_theme_font_size_override("font_size",11 if short else 12)
   if card.has_meta("card_picture"):
    var picture:TextureRect=card.get_meta("card_picture");picture.offset_bottom=58 if short else 61 if narrow else 82
 
@@ -339,17 +338,15 @@ func refresh_ledger() -> void:
  fit_ledger.call_deferred()
 
 func style_web_button(button: Button) -> void:
- var normal:=StyleBoxFlat.new();normal.bg_color=Color("112638");normal.border_color=Color("aa874f");normal.set_border_width_all(1);normal.set_corner_radius_all(18);normal.content_margin_left=9;normal.content_margin_right=9;normal.content_margin_top=3;normal.content_margin_bottom=3
- var hover:StyleBoxFlat=normal.duplicate();hover.bg_color=Color("27445c");hover.border_color=Color("e8c47e")
- var selected:StyleBoxFlat=normal.duplicate();selected.bg_color=Color("e2c995");selected.border_color=Color("f2d39a")
- button.add_theme_stylebox_override("normal",normal);button.add_theme_stylebox_override("hover",hover);button.add_theme_stylebox_override("pressed",selected);button.add_theme_stylebox_override("hover_pressed",selected);button.add_theme_stylebox_override("disabled",normal)
- button.add_theme_color_override("font_color",Color("f0dfb8"));button.add_theme_color_override("font_hover_color",Color("fff1cb"));button.add_theme_color_override("font_pressed_color",Color("2b180c"));button.add_theme_color_override("font_hover_pressed_color",Color("2b180c"));button.add_theme_color_override("font_disabled_color",Color("a99977"))
+ for state:Array in [["normal","normal"],["hover","hover"],["pressed","pressed"],["hover_pressed","pressed"],["disabled","disabled"]]:button.add_theme_stylebox_override(state[0],Ui.button_plate(state[1],10,3))
+ button.add_theme_color_override("font_color",Ui.TEXT);button.add_theme_color_override("font_hover_color",Color("fff1cb"));button.add_theme_color_override("font_pressed_color",Color("2a1805"));button.add_theme_color_override("font_hover_pressed_color",Color("2a1805"));button.add_theme_color_override("font_disabled_color",Color("8d8a80"))
 
 func web_art(parent: Node,path: String) -> TextureRect:
  var art:=TextureRect.new();art.texture=load(path);art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;art.stretch_mode=TextureRect.STRETCH_SCALE;art.mouse_filter=Control.MOUSE_FILTER_IGNORE;parent.add_child(art);return art
 
 func web_orb(parent: Node,glyph: String,tip: String,action: Callable,x:float,y:float,diameter:float) -> Button:
- var button:=Button.new();button.text=glyph;button.tooltip_text=tip;button.accessibility_name=tip;button.focus_mode=Control.FOCUS_ALL;button.flat=true;button.add_theme_font_size_override("font_size",18);button.add_theme_color_override("font_color",Color("eacb86"));button.add_theme_color_override("font_hover_color",Color("fff2c4"));button.pressed.connect(action);button.set_meta("web_x",x);button.set_meta("web_y",y);button.set_meta("web_diameter",diameter);parent.add_child(button);return button
+ var button:=Button.new();button.text=glyph;button.tooltip_text=tip;button.accessibility_name=tip;button.focus_mode=Control.FOCUS_ALL;button.flat=true;for state in ["normal","hover","pressed","disabled"]:button.add_theme_stylebox_override(state,StyleBoxEmpty.new())
+ button.add_theme_font_size_override("font_size",18);button.add_theme_color_override("font_color",Color("eacb86"));button.add_theme_color_override("font_hover_color",Color("fff2c4"));button.pressed.connect(action);button.set_meta("web_x",x);button.set_meta("web_y",y);button.set_meta("web_diameter",diameter);parent.add_child(button);return button
 
 func set_web_orb_icon(button: Button,path: String) -> void:
  button.text="";button.icon=load(path);button.expand_icon=true;button.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
@@ -389,7 +386,7 @@ func setup_web_hud() -> void:
   if ResourceLoader.exists(ERA_ART[era_index]):icon.texture=load(ERA_ART[era_index])
   icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED;icon.material=mask;icon.mouse_filter=Control.MOUSE_FILTER_IGNORE;button.add_child(icon);icon.position=Vector2(4,4);icon.size=Vector2(32,32);era_images.append(icon)
   var label:=Label.new();label.text=era_name;label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;label.mouse_filter=Control.MOUSE_FILTER_IGNORE;button.add_child(label);label.position=Vector2(37,0);label.size=Vector2(90,40);era_labels.append(label)
- view_caption=Label.new();view_caption.text="PEALTVAADE";view_caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;view_caption.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;view_caption.add_theme_color_override("font_color",Color("f1d394"));view_caption.add_theme_font_size_override("font_size",11);var caption_style:=StyleBoxFlat.new();caption_style.bg_color=Color("102337");caption_style.border_color=Color("927449");caption_style.set_border_width_all(1);caption_style.set_corner_radius_all(4);view_caption.add_theme_stylebox_override("normal",caption_style);stage_ref.add_child(view_caption)
+ view_caption=Label.new();view_caption.text=tr("Top view");view_caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;view_caption.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;view_caption.add_theme_color_override("font_color",Color("f1d394"));view_caption.add_theme_font_size_override("font_size",13);view_caption.add_theme_stylebox_override("normal",Ui.card("normal",6,2));stage_ref.add_child(view_caption)
  view_tools=HBoxContainer.new();stage_ref.add_child(view_tools)
  for spec in [["↶","Rotate left",func():preview.yaw-=PI/6;preview.update_camera()],["↷","Rotate right",func():preview.yaw+=PI/6;preview.update_camera()],["⌂","Reset the view",reset_view],["♟","Walk",toggle_walk],["▱","Roof on / off",toggle_roof]]:
   var button:=Button.new();button.text=spec[0];button.tooltip_text=spec[1];button.custom_minimum_size=Vector2(39,39);button.add_theme_font_size_override("font_size",18);style_web_button(button);button.pressed.connect(spec[2]);view_tools.add_child(button)
@@ -459,7 +456,7 @@ func layout_web_hud(narrow: bool) -> void:
  roof_overlay.offset_top=54 if short else 155 if compact else 70;roof_overlay.offset_bottom=roof_overlay.offset_top+105
  view_tools.position=Vector2(maxf(0,stage_ref.size.x-223),maxf(0,stage_ref.size.y-50) if compact else 12)
  if short:view_tools.position=Vector2(maxf(0,(stage_ref.size.x-223)*.5),maxf(90,stage_ref.size.y-54))
- var hint_width:=minf(width-2*right_width-20.,500.) if short else minf(500,maxf(200,width-30));status.offset_left=-hint_width/2;status.offset_right=hint_width/2;status.offset_top=-50 if compact else -34
+ var hint_width:=minf(width-2*right_width-20.,500.) if short else minf(760,maxf(200,width-30));status.offset_left=-hint_width/2;status.offset_right=hint_width/2;status.offset_top=-60 if compact else -46
  # Keep the complete editable canvas between controls. Moving the Control
  # also moves touch hit testing and the coordinates used by the ruler.
  canvas.offset_left=era_width+15. if short else 0.
@@ -476,14 +473,7 @@ func layout_web_hud(narrow: bool) -> void:
 func refresh_web_view() -> void:
  if not is_instance_valid(view_tools):return
  view_tools.visible=preview.visible and not preview.walking
- view_caption.text=("3D · WITH ROOF" if preview.roof_visible else "3D · WITHOUT ROOF") if preview.visible else "PEALTVAADE"
-
-func editor_panel_style() -> StyleBoxTexture:
- var style:=StyleBoxTexture.new();style.texture=load("res://assets/house_designer/editor-panel-art.webp")
- var image_scale:=2.0 if preload("res://scripts/hd_texture_relief.gd").baked() else 1.0
- style.texture_margin_left=45*image_scale;style.texture_margin_right=45*image_scale;style.texture_margin_top=45*image_scale;style.texture_margin_bottom=45*image_scale
- style.content_margin_left=16;style.content_margin_right=16;style.content_margin_top=16;style.content_margin_bottom=16
- return style
+ view_caption.text=("3D · WITH ROOF" if preview.roof_visible else "3D · WITHOUT ROOF") if preview.visible else tr("Top view")
 
 func make_button(parent: Node,text: String,action: Callable) -> Button:
  var button:=Button.new();button.text=text;button.custom_minimum_size.y=34;style_web_button(button);button.pressed.connect(action);parent.add_child(button)
@@ -498,15 +488,13 @@ func make_button(parent: Node,text: String,action: Callable) -> Button:
 
 func make_tool_card(parent: Node,id: String,title: String) -> Button:
  var button:=Button.new();button.toggle_mode=true;button.custom_minimum_size=Vector2(92,128);button.pressed.connect(select_tool.bind(id));parent.add_child(button)
- var frame:=StyleBoxTexture.new();frame.texture=load("res://assets/house_designer/editor-card-art.webp")
- for state in ["normal","hover","focus"]:button.add_theme_stylebox_override(state,frame)
- var active: StyleBoxTexture=frame.duplicate();active.modulate_color=Color(1.25,1.18,0.75);button.add_theme_stylebox_override("pressed",active)
+ for state in ["normal","hover","pressed","hover_pressed"]:button.add_theme_stylebox_override(state,Ui.card("normal" if state=="normal" else "lit"))
  var picture:=TextureRect.new();picture.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;picture.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;picture.mouse_filter=Control.MOUSE_FILTER_IGNORE;button.add_child(picture);picture.set_anchors_preset(Control.PRESET_TOP_WIDE);picture.offset_left=8;picture.offset_right=-8;picture.offset_top=6;picture.offset_bottom=82
  var icon_key:=preload("res://scripts/household_models.gd").card_key(str(TOOL_IMAGES.get(id,id)),era)
  var icon_path: String="res://assets/house_designer/web_cards/"+icon_key+".png"
  if ResourceLoader.exists(icon_path):picture.texture=load(icon_path)
  button.set_meta("card_picture",picture)
- var label:=Label.new();label.text=title;label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;label.add_theme_font_size_override("font_size",11);label.add_theme_color_override("font_color",Color("352415"));label.mouse_filter=Control.MOUSE_FILTER_IGNORE;button.add_child(label);label.set_anchors_preset(Control.PRESET_BOTTOM_WIDE);label.offset_left=5;label.offset_right=-5;label.offset_top=-34;label.offset_bottom=-4
+ var label:=Label.new();label.text=title;label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;label.add_theme_font_size_override("font_size",12);label.add_theme_color_override("font_color",Ui.TEXT);label.mouse_filter=Control.MOUSE_FILTER_IGNORE;button.add_child(label);label.set_anchors_preset(Control.PRESET_BOTTOM_WIDE);label.offset_left=5;label.offset_right=-5;label.offset_top=-34;label.offset_bottom=-4
  label.max_lines_visible=2
  label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
  label.clip_text=true

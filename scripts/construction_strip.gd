@@ -170,6 +170,7 @@ func rotate() -> void:
 func house_options(plan: String, recipe: int) -> void:
 	var names:=Sites.ROMAN_NAMES if plan=="house@2" else Sites.MODES
 	var automatic:=Art.medal("map",tr("Auto") if not small else "",choose_plan.bind(0),host.house_mode==0,false)
+	UI.choose(automatic,host.house_mode==0,8,3)
 	automatic.accessibility_name=names[0]
 	automatic.tooltip_text=names[0]
 	options.add_child(automatic)
@@ -193,10 +194,7 @@ func plan_button(caption: String, action: Callable, selected: bool) -> Button:
 	button.alignment=HORIZONTAL_ALIGNMENT_RIGHT
 	button.add_theme_font_size_override("font_size",13)
 	button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	if selected:
-		var active:=UI.box(Color("594728"),Color("ffdc83"),2,5)
-		for state in ["normal","hover","pressed"]:
-			button.add_theme_stylebox_override(state,active)
+	UI.choose(button,selected,10,4)
 	button.pressed.connect(action)
 	options.add_child(button)
 	return button

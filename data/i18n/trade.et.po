@@ -117,8 +117,8 @@ msgstr "Külaliskaupmehed"
 msgid "Local sales"
 msgstr "Kohalike kaupmeeste müük"
 
-msgid "Recently supplied to families · select a row to find alternatives."
-msgstr "Peredeni jõudnud kaubad · vali rida, et näha teisi võimalusi."
+msgid "Recently supplied to families · select a card to find alternatives."
+msgstr "Peredeni jõudnud kaubad · vali kaart, et näha teisi võimalusi."
 
 msgid "Staff a market to distribute more goods."
 msgstr "Määra turule töötajaid, et pered saaksid rohkem kaupu."

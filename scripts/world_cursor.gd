@@ -23,7 +23,7 @@ var route: Array=[]
 var route_key:=""
 var route_seconds:=-1.0
 var blocked:=false
-var panel: StyleBoxFlat
+var panel: StyleBox
 var grid_strength:=-1.0
 var town:=-1
 
@@ -174,15 +174,14 @@ func draw(view: Control) -> void:
 	var size:=roundi(13*u);var width:=0.0;var step:=18.0*u
 	for i in shown.size():width=maxf(width,(bold if i==0 else font).get_string_size(shown[i][0],HORIZONTAL_ALIGNMENT_LEFT,-1,size).x)
 	# Towards the middle of the screen, where no panel of the interface covers it.
-	var box:=Rect2(pointer+Vector2(20,18)*u,Vector2(width+20*u,step*shown.size()+11*u))
+	var box:=Rect2(pointer+Vector2(20,18)*u,Vector2(width+28*u,step*shown.size()+17*u))
 	if pointer.x>view.size.x*.6:box.position.x=pointer.x-box.size.x-14*u
 	if pointer.y>view.size.y*.5:box.position.y=pointer.y-box.size.y-12*u
 	if panel==null:
-		panel=StyleBoxFlat.new();panel.bg_color=Color(UiTheme.NAVY_DARK,.94);panel.border_color=UiTheme.GOLD
-		panel.set_border_width_all(1);panel.set_corner_radius_all(6);panel.shadow_color=Color(0,0,0,.4);panel.shadow_size=5
+		panel=UiTheme.tip()
 	view.draw_style_box(panel,box)
 	for i in shown.size():
-		view.draw_string(bold if i==0 else font,box.position+Vector2(10*u,step*(i+1)-1*u),shown[i][0],HORIZONTAL_ALIGNMENT_LEFT,-1,size,shown[i][1])
+		view.draw_string(bold if i==0 else font,box.position+Vector2(14*u,step*(i+1)+2*u),shown[i][0],HORIZONTAL_ALIGNMENT_LEFT,-1,size,shown[i][1])
 
 ## The planned march, before the order is given.
 func draw_route(view: Control) -> void:

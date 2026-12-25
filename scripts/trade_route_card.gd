@@ -4,6 +4,7 @@ const Goods=preload("res://scripts/market_art.gd")
 const Ports=preload("res://scripts/port_operations.gd")
 const Art=preload("res://scripts/ui_action_art.gd")
 const AGE=preload("res://scripts/house_period_styles.gd")
+const Ui=preload("res://scripts/ui_theme.gd")
 const GOLD:=Color("f1c979")
 const FOAM:=Color("84dac8")
 const WAIT:=Color("ffab77")
@@ -40,12 +41,6 @@ static func artwork(mode:String,age:int)->Texture2D:
 		portraits[key]=load("res://assets/merchant_fleet/%s.res"%key)
 	return portraits[key]
 
-static func finish(color:Color,radius:int)->StyleBoxFlat:
-	var style:=StyleBoxFlat.new()
-	style.bg_color=color
-	style.set_corner_radius_all(radius)
-	return style
-
 func line(parent:Container,value:String,tint:Color,size:int)->Label:
 	var label:=Label.new()
 	label.text=value
@@ -60,11 +55,7 @@ func build(state:Dictionary,shipment:Dictionary,route:String,direction:String,ca
 	cargo=shipment
 	var mode:String=cargo.get("mode","road")
 	var age:=AGE.campaign_age(state,int(cargo.get("team",0)))
-	var frame:=finish(Color("112334"),6)
-	frame.border_color=Color("906d3c")
-	frame.set_border_width_all(1)
-	frame.set_content_margin_all(9)
-	add_theme_stylebox_override("panel",frame)
+	add_theme_stylebox_override("panel",Ui.card("normal",13,11))
 	row=HBoxContainer.new()
 	row.add_theme_constant_override("separation",12)
 	add_child(row)
@@ -99,9 +90,9 @@ func build(state:Dictionary,shipment:Dictionary,route:String,direction:String,ca
 	meter.max_value=1.
 	meter.step=.001
 	meter.show_percentage=false
-	meter.custom_minimum_size.y=5
-	meter.add_theme_stylebox_override("background",finish(Color("06111e"),2))
-	meter.add_theme_stylebox_override("fill",finish(FOAM,2))
+	meter.custom_minimum_size.y=11
+	meter.add_theme_stylebox_override("background",Ui.gauge())
+	meter.add_theme_stylebox_override("fill",Ui.gauge("blue"))
 	column.add_child(meter)
 	detail=line(column,"",FOAM,14)
 	heading_text=direction+"  ·  "+tr(MODES.get(mode,"Road"))

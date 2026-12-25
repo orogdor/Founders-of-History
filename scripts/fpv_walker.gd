@@ -1,5 +1,6 @@
 extends Node
 
+const Ui=preload("res://scripts/ui_theme.gd")
 const Human=preload("res://assets/people/human_far.glb")
 const Motion=preload("res://scripts/human_motion.gd")
 const Navigation=preload("res://scripts/local_navigation.gd")
@@ -58,10 +59,11 @@ const Crossing=preload("res://scripts/period_river_crossing.gd")
 func _ready() -> void:
 	model=Human.instantiate();preload("res://scripts/character_paint.gd").paint_marker(model);model.name="FirstPersonWalker";model.scale=Vector3.ONE*1.66;model.visible=false;add_child(model)
 	overlay=CanvasLayer.new();overlay.layer=20;add_child(overlay)
-	bar=Control.new();bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);bar.mouse_filter=Control.MOUSE_FILTER_IGNORE;bar.visible=false;overlay.add_child(bar)
+	bar=Control.new();bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);bar.mouse_filter=Control.MOUSE_FILTER_IGNORE;bar.visible=false;bar.theme=Ui.shared();overlay.add_child(bar)
 	var cross:=Label.new();cross.text="+";cross.add_theme_font_size_override("font_size",24);cross.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;cross.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;cross.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);cross.mouse_filter=Control.MOUSE_FILTER_IGNORE;bar.add_child(cross)
-	var info:=Label.new();info.text="First-person view · WASD move · mouse look · Shift run · Space jump · Tab mouse · Esc exit";info.position=Vector2(20,20);info.add_theme_font_size_override("font_size",17);info.add_theme_color_override("font_color",Color.WHITE);info.add_theme_color_override("font_shadow_color",Color.BLACK);info.add_theme_constant_override("shadow_offset_x",2);info.add_theme_constant_override("shadow_offset_y",2);bar.add_child(info)
-	var buttons:=HBoxContainer.new();buttons.set_anchors_preset(Control.PRESET_TOP_RIGHT);buttons.position=Vector2(-340,54);bar.add_child(buttons)
+	var info:=Label.new();info.text="First-person view · WASD move · mouse look · Shift run · Space jump · Tab mouse · Esc exit";info.position=Vector2(16,14);info.add_theme_font_size_override("font_size",15);info.add_theme_stylebox_override("normal",Ui.tip());bar.add_child(info)
+	var buttons:=HBoxContainer.new();buttons.add_theme_constant_override("separation",8);bar.add_child(buttons)
+	buttons.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT,Control.PRESET_MODE_MINSIZE,16);buttons.grow_horizontal=Control.GROW_DIRECTION_BEGIN
 	names_button=Button.new();names_button.text="Names: on" if host.graphics_soldier_names else "Names: off"
 	names_button.pressed.connect(func():
 		host.game_hud.game_menu.set_graphics_value("names",not host.graphics_soldier_names)
@@ -79,7 +81,7 @@ func _ready() -> void:
 	tower_ladder_button.hide()
 	tower_ladder_button.pressed.connect(use_tower_ladder)
 	bar.add_child(tower_ladder_button)
-	hint=Label.new();hint.text="Click a spot on the detail map to place the character · Esc cancels";hint.position=Vector2(20,65);hint.visible=false;overlay.add_child(hint)
+	hint=Label.new();hint.text="Click a spot on the detail map to place the character · Esc cancels";hint.position=Vector2(260,84);hint.visible=false;hint.theme=Ui.shared();hint.add_theme_stylebox_override("normal",Ui.tip());overlay.add_child(hint)
 	notice=notice_label(58,Color("f6e6bf"))
 	alarm=notice_label(104,Color("ffb09a"))
 	touch_stick=Panel.new();touch_stick.size=Vector2(110,110);touch_stick.mouse_filter=Control.MOUSE_FILTER_IGNORE;touch_stick.visible=false

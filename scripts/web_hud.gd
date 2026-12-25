@@ -30,7 +30,6 @@ var labels: Dictionary = {}
 var ui_scale := 1.0
 var user_ui_scale := 1.0
 var compact_hud := true
-var card_atlases: Dictionary={}
 var status_revision:=-1
 var status_clock:=0.0
 const SETTINGS_PATH:="user://kuningriigid_godot_settings.cfg"
@@ -77,7 +76,18 @@ var ui_bold: Font
 const OpeningGuide = preload("res://scripts/opening_guide.gd")
 var opening_guide: PanelContainer
 
+const Gilt:=preload("res://scripts/gilt_box.gd")
+
+## Base of the six round cards: carved ends, the middle stretches.
+class Rail extends Control:
+	func _draw()->void:
+		var base:=Gilt.kit("dock");var px:=base.get_width()/460.;var k:=size.y/76.
+		var end:=150.*k;var middle:=maxf(1.,size.x-end*2.)
+		for part:Array in [[0.,150.,0.,end],[150.,160.,end,middle],[310.,150.,end+middle,end]]:
+			draw_texture_rect_region(base,Rect2(part[2],0,part[3],size.y),Rect2(part[0]*px,0,part[1]*px,base.get_height()))
+
 func _ready() -> void:
+	get_viewport().canvas_item_default_texture_filter=Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	ui_font=UiTheme.font()
 	ui_bold=UiTheme.bold()
 	var hud_theme:=Theme.new();hud_theme.default_font=ui_font;theme=hud_theme
@@ -113,6 +123,8 @@ func _ready() -> void:
 	dock_menu.set_script(DockMenu)
 	dock_menu.host=host;dock_menu.hud=self;dock_menu.theme=legacy_panel.theme
 	add_child(dock_menu)
+	for key:String in CARD_ORDER:move_child(elements["card_"+key],-1)
+	move_child(notice_hint,-1)
 	construction=preload("res://scripts/construction_strip.gd").new()
 	construction.host=host
 	construction.hud=self
@@ -139,7 +151,7 @@ func _ready() -> void:
 	var tile_style:=UiTheme.sheet(12)
 	tile_panel.add_theme_stylebox_override("panel",tile_style);tile_panel.theme=legacy_panel.theme;add_child(tile_panel)
 	var tile_body:=VBoxContainer.new();tile_body.add_theme_constant_override("separation",5);tile_panel.add_child(tile_body)
-	tile_title=Label.new();tile_title.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;tile_body.add_child(tile_title)
+	tile_title=UiTheme.heading("",18);tile_title.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;tile_body.add_child(tile_title)
 	tile_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	tile_panel.grow_horizontal=Control.GROW_DIRECTION_BEGIN
 	tile_resources=HFlowContainer.new();tile_resources.add_theme_constant_override("h_separation",3);tile_body.add_child(tile_resources)
@@ -197,28 +209,90 @@ func refresh_card_era()->void:
 	var era:String=CARD_ERAS[clampi(int(ages[0]) if not ages.is_empty() else 0,0,CARD_ERAS.size()-1)]
 	if era==card_era:return
 	card_era=era
-	card_atlases.clear()
-	for key:String in CARD_TITLES:
-		var card:TextureButton=elements.get("card_"+key)
-		if card==null:continue
-		card.texture_normal=art(card_asset(key,era))
-		card.set_meta("full_art",card.texture_normal)
-	layout()
+	for key:String in CARD_TITLES:card_picture(key)
 
-# The wide cards show their name on the parchment as live, translatable text.
-func parchment_title(card:TextureButton,key:String)->void:
-	var title:Label=card.get_node_or_null("Title")
-	if title==null:
-		title=Label.new();title.name="Title";title.mouse_filter=Control.MOUSE_FILTER_IGNORE
-		title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;title.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
-		title.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-		title.add_theme_color_override("font_color",Color("24170c"))
-		card.add_child(title)
-	title.text=tr(CARD_TITLES[key])
-	title.position=Vector2(card.size.x*.08,card.size.y*.70)
-	title.size=Vector2(card.size.x*.84,card.size.y*.20)
-	title.add_theme_font_size_override("font_size",maxi(11,roundi(card.size.y*.075)))
-	title.show()
+## The painting of a card, cut round for its ring.
+func card_picture(key:String)->void:
+	var painting:TextureRect=elements["card_"+key].get_node("Painting")
+	var cut:=AtlasTexture.new();cut.atlas=art(card_asset(key,card_era));cut.filter_clip=true
+	var full:=cut.atlas.get_size()
+	cut.region=Rect2(full.x*.076,full.y*.080,full.x*.848,full.x*.848)
+	painting.texture=cut
+	painting.material.set_shader_parameter("cell",Vector4(cut.region.position.x/full.x,cut.region.position.y/full.y,cut.region.size.x/full.x,cut.region.size.y/full.y))
+
+## A round card of the dock: painting, carved ring, name on parchment.
+func dock_card(key:String,description:String,action:Callable)->TextureButton:
+	var card:=TextureButton.new();card.name="Card_"+key
+	card.tooltip_text=description;card.accessibility_name=description
+	card.pressed.connect(action);add_child(card);elements["card_"+key]=card
+	var painting:=TextureRect.new();painting.name="Painting";painting.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	painting.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;painting.stretch_mode=TextureRect.STRETCH_SCALE;painting.material=circular_texture(.5);card.add_child(painting)
+	var ring:=TextureRect.new();ring.name="Ring";ring.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	ring.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;ring.stretch_mode=TextureRect.STRETCH_SCALE;ring.texture=Gilt.kit("ring");card.add_child(ring)
+	var name_:=UiTheme.tag("");name_.name="Name";card.add_child(name_)
+	card.mouse_entered.connect(light_card.bind(card,true));card.mouse_exited.connect(light_card.bind(card,false))
+	card.focus_entered.connect(light_card.bind(card,true));card.focus_exited.connect(light_card.bind(card,false))
+	card_picture(key)
+	return card
+
+func light_card(card:Control,on:bool)->void:
+	var chosen:bool=card.get_meta("chosen",false)
+	card.get_node("Ring").texture=Gilt.kit("ring_lit" if on or chosen else "ring")
+	card.get_node("Painting").self_modulate=Color(1.16,1.13,1.06) if on or chosen else Color(.80,.82,.86) if card.has_meta("tab") else Color.WHITE
+
+const CARD_ORDER:=["cities","build","armies","trade","diplomacy","journal"]
+var cards_shown:=true
+## The six round cards stand on their base at the foot of the screen; while a page is open
+## they are its tabs and ride on its upper edge.
+func place_cards(glide:=false)->void:
+	var viewport:=get_viewport_rect().size;var narrow:=viewport.x<720.0
+	var tabs:=dock_menu!=null and dock_menu.visible
+	var from:=354.0*minf(ui_scale,minf(viewport.x/1560.0,viewport.y/850.0))*(.74 if compact_hud or narrow else 1.) if not narrow else 8.0
+	var room:=(selection_edge(viewport)-10.0 if not narrow else viewport.x-8.0)-from
+	var step:=minf(room/6.0,142.0*clampf(viewport.y/1080.0*sqrt(user_ui_scale),.6,1.5)*(1. if compact_hud or narrow else 1.18))
+	var ring:=minf(step*.90,154.0) if not narrow else minf(step*1.02,66.0)
+	var start:=from+(room-step*6.0)*.5;var line:=viewport.y-ring*.62-(4.0 if not narrow else 6.0)
+	var rail:Control=elements.dock_background
+	rail.position=Vector2(start-ring*.42,viewport.y-ring*.56);rail.size=Vector2(step*6.0+ring*.84,ring*.58)
+	rail.visible=cards_shown and not tabs
+	var here:=""
+	if tabs:
+		var page:Rect2=dock_menu.get_rect()
+		ring=DockMenu.TAB_RING if not narrow else 50.0
+		step=(page.size.x-(110.0 if not narrow else 48.0))/6.0;start=page.position.x+(24.0 if not narrow else 6.0);line=page.position.y+8.0
+		here=DockMenu.PARENTS.get(dock_menu.kind,dock_menu.kind)
+	for i in 6:
+		var key:String=CARD_ORDER[i]
+		var card:Control=elements["card_"+key]
+		card.visible=tabs or cards_shown
+		card.set_meta("chosen",key==here)
+		if tabs:card.set_meta("tab",true)
+		elif card.has_meta("tab"):card.remove_meta("tab")
+		var big:=ring*(1.12 if key==here and tabs else 1.0)
+		var target:=Vector2(start+step*(i+.5)-big*.5,line-big*.5)
+		card.size=Vector2(big,big*1.16)
+		if glide and card.visible:
+			var move:=create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			move.tween_property(card,"position",target,.18)
+		else:card.position=target
+		var inner:=big*.79
+		card.get_node("Painting").position=Vector2.ONE*(big-inner)*.5;card.get_node("Painting").size=Vector2.ONE*inner
+		card.get_node("Ring").position=Vector2.ZERO;card.get_node("Ring").size=Vector2.ONE*big
+		var name_:Control=card.get_node("Name")
+		var high:=ring*.262 if not tabs else 23.0
+		name_.size=Vector2(minf(ring*1.14,step-2.0) if not tabs else minf(step-4.0,132.0),high);name_.position=Vector2((big-name_.size.x)*.5,big*.78)
+		name_.letters=clampi(roundi(high*.48),9,20);name_.text=tr({"cities":"Towns","build":"Build","armies":"Armies","trade":"Market" if narrow else "Trade","diplomacy":"Relations" if narrow else "Diplomacy","journal":"Notices"}[key],"menu");name_.queue_redraw()
+		light_card(card,false)
+
+func round_sign(name:String,sign_:String)->void:
+	var button:TextureButton=elements[name]
+	button.texture_normal=Gilt.kit("round_"+sign_);button.stretch_mode=TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+
+func kit_picture(name:String,piece:String)->TextureRect:
+	var node:=TextureRect.new();node.texture=Gilt.kit(piece)
+	node.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;node.stretch_mode=TextureRect.STRETCH_SCALE
+	node.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(node);elements[name]=node
+	return node
 
 func image_button(name: String, asset: String, description: String, action: Callable, enabled := true) -> TextureButton:
 	var node := TextureButton.new()
@@ -238,25 +312,11 @@ func image_button(name: String, asset: String, description: String, action: Call
 	add_child(node);elements[name] = node
 	return node
 
-func menu_box(color: Color, border: Color) -> StyleBoxFlat:
-	var box:=StyleBoxFlat.new()
-	box.bg_color=color;box.border_color=border
-	box.set_border_width_all(1);box.set_corner_radius_all(3)
-	box.content_margin_left=8;box.content_margin_right=8
-	box.content_margin_top=5;box.content_margin_bottom=5
-	return box
-
 func style_menu() -> void:
-	var panel:=StyleBoxTexture.new()
-	panel.texture=art("ui-art-v304_panel")
-	var image_scale:=2.0 if preload("res://scripts/hd_texture_relief.gd").baked() else 1.0
-	panel.texture_margin_left=70*image_scale;panel.texture_margin_right=70*image_scale
-	panel.texture_margin_top=50*image_scale;panel.texture_margin_bottom=50*image_scale
-	panel.content_margin_left=14;panel.content_margin_right=14
-	panel.content_margin_top=14;panel.content_margin_bottom=14
-	legacy_panel.add_theme_stylebox_override("panel",panel)
+	legacy_panel.add_theme_stylebox_override("panel",UiTheme.sheet(14))
 	# Kõik menüüd ja paneelid kasutavad ühist teemat (ui_theme.gd).
 	legacy_panel.theme=UiTheme.shared()
+
 func hotspot(name: String, description: String, action: Callable) -> void:
 	var node:=Button.new()
 	node.flat=true
@@ -289,18 +349,17 @@ func research_portrait(button:TextureButton,id:String)->void:
 func build_hud() -> void:
 	var header:=Panel.new();header.mouse_filter=Control.MOUSE_FILTER_STOP
 	header.add_theme_stylebox_override("panel",top_bar());add_child(header);elements.header=header
-	var shield:=TextureRect.new()
-	shield.texture=preload("res://assets/ui/founders_shield.tres")
-	shield.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
-	shield.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	shield.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	kit_picture("pendant","pendant")
+	# The lion of the realm, carved and gilt, on its old blue field.
+	var shield:=preload("res://scripts/realm_shield.gd").of(0,Vector2.ZERO)
+	shield.tint=Color("1c4a8e")
 	add_child(shield);elements["brand_shield"]=shield
 	var brand:=text_item("brand_name","Founders of History",17)
 	brand.add_theme_font_override("font",UiTheme.title_font())
 	brand.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
 	brand.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	var stock_bar:=Panel.new();stock_bar.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	stock_bar.add_theme_stylebox_override("panel",menu_box(Color("142936"),Color("92784b")))
+	stock_bar.add_theme_stylebox_override("panel",UiTheme.card("normal",8,5))
 	add_child(stock_bar);elements.narrow_stock_bar=stock_bar
 	for key:String in ["gold","population"]+HEADER_STOCK:
 		var asset:String={"food":"ui-art-v263_res_food","materials":"tech/masonry","luxury":"tech/commerce","science":"tech/writing"}.get(key,"ui-art-v263_res_"+key)
@@ -324,7 +383,7 @@ func build_hud() -> void:
 	add_child(weather)
 	elements.weather=weather
 	var status_back:=Panel.new();status_back.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	status_back.add_theme_stylebox_override("panel",UiTheme.plate(Color(.075,.150,.205,.90),Color(.040,.090,.130,.92),Color("b8935070"),8,0,0,.06));add_child(status_back);elements.status_back=status_back
+	status_back.add_theme_stylebox_override("panel",UiTheme.tip());add_child(status_back);elements.status_back=status_back
 	var hint:=text_item("status_line","",15)
 	hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	hint.max_lines_visible=2;hint.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -344,10 +403,10 @@ func build_hud() -> void:
 	hotspot("population_button",tr("Towns"),func():stores_panel.hide();dock_menu.open_menu("cities"))
 	image_button("pause","ui-art-v306_pause","Pause the game",func():host.toggle_simulation_pause())
 	image_button("settings","ui-art-v306_settings","Menu and game settings",toggle_menu)
-	picture("research_frame","ui-art-v302_research")
+	kit_picture("research_frame","research_pennant")
 	var research_icon:=image_button("research_icon","ui-art-v263_cmd_research","Research",open_research)
-	research_icon.material=circular_texture(0.46)
-	research_icon.material.set_shader_parameter("bottom",.735)
+	research_icon.material=circular_texture(0.482)
+	research_icon.material.set_shader_parameter("bottom",.745)
 	var research_name:=text_item("research_name","Choose research",15,Color("24170c"))
 	research_name.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	research_name.max_lines_visible=2
@@ -360,8 +419,8 @@ func build_hud() -> void:
 	var progress:=ProgressBar.new()
 	progress.show_percentage=false;progress.min_value=0;progress.max_value=100
 	progress.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	progress.add_theme_stylebox_override("background",UiTheme.box(Color("081525"),Color("977537"),1,3,0,0))
-	progress.add_theme_stylebox_override("fill",UiTheme.box(Color("ffd272"),Color("f4d889"),0,2,0,0))
+	progress.add_theme_stylebox_override("background",UiTheme.gauge())
+	progress.add_theme_stylebox_override("fill",UiTheme.gauge("gold"))
 	add_child(progress);elements["research_progress"]=progress
 	var queue_mask:=circular_texture(0.43)
 	for i in 4:
@@ -372,41 +431,41 @@ func build_hud() -> void:
 		plus.add_theme_color_override("font_color",Color("f5d790"));plus.add_theme_color_override("font_shadow_color",Color.BLACK);plus.add_theme_constant_override("shadow_offset_y",1)
 		plus.set_meta("base_font_size",25);plus.add_theme_font_size_override("font_size",25);slot.add_child(plus);elements["research_queue_plus_"+str(i)]=plus
 	image_button("research_all","ui-art-v291_research_city","All discoveries",open_research)
-	picture("dock_background","ui-art-v304_panel")
-	picture("map_frame","ui-art-v302_minimap")
+	var rail:=Rail.new();rail.mouse_filter=Control.MOUSE_FILTER_IGNORE;rail.resized.connect(rail.queue_redraw);add_child(rail);elements.dock_background=rail
+	kit_picture("map_frame","map_corner")
 	minimap.get_parent().remove_child(minimap)
 	add_child(minimap);elements["minimap"]=minimap
 	minimap.circular=true
+	kit_picture("map_ring","map_ring")
 	image_button("zoom_in","ui-art-v303_map_zoom_in","Enlarge",func():change_zoom(1.0/1.15))
 	image_button("zoom_out","ui-art-v303_map_zoom_out","Reduce",func():change_zoom(1.15))
 	image_button("center","ui-art-v303_map_center","Focus on the selection",func():host.focus_selected_entity())
 	image_button("layers","ui-art-v303_map_layers","Map actions",show_map_actions)
 	image_button("resource_layer","ui-art-v291_map_show","Show or hide deposits",toggle_resource_layer)
 	image_button("map_switch","ui-art-v263_cmd_map","Switch map view",func():host.toggle_detail())
+	for sign_:Array in [["zoom_in","plus"],["zoom_out","minus"],["center","target"],["layers","list"],["resource_layer","eye"]]:round_sign(sign_[0],sign_[1])
 	var walk:=Button.new();walk.text="Walk";walk.tooltip_text="Walk on the detail map in first-person view";walk.pressed.connect(func():host.fpv_walker.start());walk.theme=UiTheme.shared()
 	walk.add_theme_font_size_override("font_size",15)
 	add_child(walk);elements.walk=walk;ActionArt.decorate(walk,"walk",20)
-	var wall_shape:=Button.new();wall_shape.tooltip_text="Straight or curved wall (C)";wall_shape.pressed.connect(host.toggle_wall_shape);add_child(wall_shape);elements.wall_shape=wall_shape;ActionArt.decorate(wall_shape,"wall",20)
-	var wall_tier:=Button.new();wall_tier.tooltip_text="Timber rampart height: small, low, tall (T)";wall_tier.pressed.connect(host.toggle_wall_tier);add_child(wall_tier);elements.wall_tier=wall_tier;ActionArt.decorate(wall_tier,"wood_wall",20)
+	var wall_shape:=Button.new();wall_shape.tooltip_text="Straight or curved wall (C)";wall_shape.pressed.connect(host.toggle_wall_shape);wall_shape.theme=UiTheme.shared();wall_shape.add_theme_font_size_override("font_size",15);add_child(wall_shape);elements.wall_shape=wall_shape;ActionArt.decorate(wall_shape,"wall",20)
+	var wall_tier:=Button.new();wall_tier.tooltip_text="Timber rampart height: small, low, tall (T)";wall_tier.pressed.connect(host.toggle_wall_tier);wall_tier.theme=UiTheme.shared();wall_tier.add_theme_font_size_override("font_size",15);add_child(wall_tier);elements.wall_tier=wall_tier;ActionArt.decorate(wall_tier,"wood_wall",20)
 	for item in [["cities","Towns","card_cities"],["build","Building","card_build"],["armies","Armies","card_armies"],["trade","Trade","card_trade"],["diplomacy","Diplomacy","card_diplomacy"],["journal","Notice board and journal","card_journal"]]:
-		var available: bool=item[0] in ["cities","build","armies","trade","journal","diplomacy"]
-		image_button("card_"+item[0],card_asset(item[0],"stone"),item[1],open_card.bind(item[0]),available)
+		dock_card(item[0],item[1],open_card.bind(item[0]))
 	var notice_card:Control=elements.card_journal
 	notice_badge=Label.new();notice_badge.name="NoticeUnread";notice_badge.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;notice_badge.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;notice_badge.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	notice_badge.add_theme_stylebox_override("normal",menu_box(Color("8e342b"),Color("eac274")));notice_badge.add_theme_font_size_override("font_size",12)
+	notice_badge.add_theme_stylebox_override("normal",UiTheme.box(Color("9c3426"),Color("ffd98a"),2,13,6,0));notice_badge.add_theme_font_size_override("font_size",13);notice_badge.add_theme_font_override("font",ui_bold);notice_badge.add_theme_color_override("font_color",Color("fff3d4"))
 	notice_card.add_child(notice_badge)
-	notice_badge.set_anchors_preset(Control.PRESET_TOP_RIGHT);notice_badge.offset_left=-24;notice_badge.offset_top=3;notice_badge.offset_right=-4;notice_badge.offset_bottom=23;notice_badge.hide()
+	notice_badge.set_anchors_preset(Control.PRESET_TOP_RIGHT);notice_badge.offset_left=-42;notice_badge.offset_top=4;notice_badge.offset_right=-8;notice_badge.offset_bottom=30;notice_badge.hide()
 	notice_hint=Button.new();notice_hint.name="NoticeHint";notice_hint.text=tr("New notice · open the board");notice_hint.add_theme_font_size_override("font_size",13)
-	notice_hint.add_theme_stylebox_override("normal",menu_box(Color("243b49"),Color("eac274")));notice_hint.pressed.connect(func():open_card("journal"));add_child(notice_hint);notice_hint.hide()
-	var card:=Panel.new();card.mouse_filter=Control.MOUSE_FILTER_STOP
-	card.add_theme_stylebox_override("panel",UiTheme.sheet());add_child(card);elements.selection_frame=card
-	var ring:=Panel.new();ring.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(ring);elements.portrait_ring=ring
+	notice_hint.theme=UiTheme.shared();notice_hint.pressed.connect(func():open_card("journal"));add_child(notice_hint);notice_hint.hide()
+	var card:=kit_picture("selection_frame","choice_corner");card.mouse_filter=Control.MOUSE_FILTER_STOP
 	image_button("selection_info","ui-art-v303_map_layers","Orders for the selected unit",show_selection_actions)
 	image_button("selection_menu","ui-art-v306_settings","Menu and game settings",toggle_menu)
 	var portrait:=picture("portrait","ui-art-v263_unit_settler")
 	var mask:=Shader.new()
 	mask.code="shader_type canvas_item; void fragment(){ if (distance(UV, vec2(0.5)) > 0.5) discard; COLOR *= texture(TEXTURE, UV); }"
 	var material:=ShaderMaterial.new();material.shader=mask;portrait.material=material
+	kit_picture("portrait_ring","ring")
 	var chosen:=text_item("selection_name","Settler",20)
 	chosen.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT;chosen.add_theme_font_override("font",UiTheme.title_font())
 	chosen.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -417,11 +476,7 @@ func build_hud() -> void:
 		order.icon_alignment=HORIZONTAL_ALIGNMENT_LEFT;order.alignment=HORIZONTAL_ALIGNMENT_LEFT
 		order.pressed.connect(context_action.bind(i));add_child(order);elements["action_"+str(i)]=order
 
-## The bar is one calm surface with a gilt lower edge; it carries no ornament of its own.
-static func top_bar() -> StyleBox:
-	var bar:=UiTheme.plate(Color("20384a"),Color("0c1a25"),Color("c39a54"),3,0,0,.05)
-	bar.expand_margin_left=8;bar.expand_margin_right=8;bar.expand_margin_top=8
-	return bar
+static func top_bar() -> StyleBox:return UiTheme.BarBox.new()
 
 func place(name: String, x: float, y: float, w: float, h: float, fit := 1.0) -> void:
 	var node: Control = elements[name]
@@ -441,7 +496,7 @@ func layout() -> void:
 	ui_scale=minf(viewport.x/1672.0,viewport.y/941.0)*user_ui_scale
 	var right:=viewport.x/ui_scale
 	place("header",0,0,right,54)
-	place("brand_shield",10,4,42,47)
+	place("brand_shield",7,1,45,53)
 	place("brand_name",58,4,right*.105,24)
 	var header_font_scale:=minf(ui_scale,viewport.x/1672.0)
 	place("world_title",right*0.396,2,right*0.211,45)
@@ -450,10 +505,12 @@ func layout() -> void:
 	var badge_x:=right*.834
 	place("weather",badge_x,6,40,42)
 	place("clock",badge_x+44.,7,right*.935-badge_x-46.,40)
-	place("status_line",right*0.30,62,right*0.40,42)
-	place("status_back",right*.30-7,60,right*.40+14,46)
-	place("wall_shape",388,60,100,36)
-	place("wall_tier",493,60,105,36)
+	place("pendant",right*.5-150,48,300,34)
+	place("status_line",right*0.31,71,right*0.38,40)
+	place("status_back",right*.30-9,66,right*.40+18,50)
+	status_fitted=[]
+	place("wall_shape",216,68,112,36)
+	place("wall_tier",334,68,112,36)
 	place("pause",right-104,5,46,44)
 	place("settings",right-54,6,42,42)
 	for label in labels.values():
@@ -479,6 +536,28 @@ func layout() -> void:
 		tile_panel.offset_right=-8.0
 		tile_panel.offset_top=60.0*ui_scale
 		tile_panel.offset_bottom=tile_panel.offset_top
+
+## The plaque below the top bar is as wide as its message, and two lines high at most.
+var status_fitted:=[]
+func fit_status() -> void:
+	var viewport:=get_viewport_rect().size
+	if viewport.x<900. or ui_scale<.51:status_fitted=[];return
+	var label:Label=labels.status_line
+	var size_:=label.get_theme_font_size("font_size");var words:=tr(label.text)
+	var stamp:=[words,size_,viewport]
+	if stamp==status_fitted:return
+	status_fitted=stamp
+	var face:=label.get_theme_font("font");var most:=viewport.x*.40
+	var wide:=0.
+	for line:String in words.split("\n"):wide=maxf(wide,face.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,size_).x)
+	var one:=wide<=most and not "\n" in words
+	var room:=Vector2(maxf(wide+4.,120.) if one else most,size_*(1.55 if one else 2.95))
+	var pad:=Vector2(26,9)
+	# A wrapping label remembers its former height, so one line is kept from wrapping.
+	label.autowrap_mode=TextServer.AUTOWRAP_OFF if one else TextServer.AUTOWRAP_WORD_SMART
+	elements.status_back.size=room+pad*2.
+	elements.status_back.position=Vector2((viewport.x-room.x)*.5-pad.x,70.*ui_scale).round()
+	label.position=elements.status_back.position+pad;label.size=room
 
 func layout_narrow_header(viewport: Vector2) -> void:
 	var w:=viewport.x
@@ -508,8 +587,8 @@ func layout_research_badge(viewport:Vector2,narrow:bool)->void:
 	var origin:=Vector2(7,112 if narrow else 54*ui_scale)
 	var frame:TextureRect=elements.research_frame
 	frame.position=origin
-	frame.size=Vector2(230,355)*fit
-	for spec in [["research_icon",Vector2(32,12),Vector2(163,163)],["research_name",Vector2(39,134),Vector2(150,37)],["research_progress",Vector2(56,265),Vector2(118,7)],["research_all",Vector2(182,175),Vector2(46,46)],["research_eta",Vector2(44,275),Vector2(142,25)]]:
+	frame.size=Vector2(230,358)*fit
+	for spec in [["research_icon",Vector2(36,19),Vector2(154,154)],["research_name",Vector2(39,130),Vector2(148,37)],["research_progress",Vector2(54,262),Vector2(122,10)],["research_all",Vector2(184.6,180),Vector2(40,40)],["research_eta",Vector2(44,271),Vector2(142,24)]]:
 		var node:Control=elements[spec[0]]
 		node.position=origin+spec[1]*fit
 		node.size=spec[2]*fit
@@ -517,8 +596,8 @@ func layout_research_badge(viewport:Vector2,narrow:bool)->void:
 	fit_discovery_title()
 	for i in 4:
 		var slot:Control=elements["research_queue_"+str(i)]
-		slot.position=origin+Vector2([2.,42.,92.,142.][i],[175.,205.,211.,205.][i])*fit
-		slot.size=Vector2(46,46)*fit
+		slot.position=origin+(Vector2([25.2,64.8,114.8,164.8][i],[199.8,228.9,236.5,228.9][i])-Vector2(20,20))*fit
+		slot.size=Vector2(40,40)*fit
 		elements["research_queue_plus_"+str(i)].add_theme_font_size_override("font_size",maxi(12,roundi(26*fit)))
 
 func fit_discovery_title()->void:
@@ -527,122 +606,74 @@ func fit_discovery_title()->void:
 	var pt:=maxi(9,roundi(15.*fit))
 	while pt>9 and ui_bold.get_multiline_string_size(title.text,HORIZONTAL_ALIGNMENT_CENTER,146.*fit,pt).y>35.*fit:pt-=1
 	title.add_theme_font_size_override("font_size",pt)
-	title.size=Vector2(150,37)*fit
-	title.position=elements.research_frame.position+Vector2(39,134)*fit
+	title.size=Vector2(148,37)*fit
+	title.position=elements.research_frame.position+Vector2(39,130)*fit
+
+const MAP_BUTTONS:={"zoom_in":Vector2(144.3,53.8),"zoom_out":Vector2(204.6,64.6),"center":Vector2(259.6,97.6),"layers":Vector2(293.4,152.5),"resource_layer":Vector2(298.4,214.5)}
+## Where the seventh ring of the map corner stands on the screen: the catalogue of creatures.
+var spare_ring:=Rect2()
 
 func layout_bottom(viewport: Vector2) -> void:
-	if compact_hud or viewport.x<720.0:
-		layout_compact_bottom(viewport);return
-	for key: String in ["cities","build","armies","trade","diplomacy","journal"]:
-		var card: TextureButton=elements["card_"+key]
-		if card.has_meta("full_art"):card.texture_normal=card.get_meta("full_art")
-		if card.has_node("Caption"):card.get_node("Caption").hide()
-	# Preserve room for all six command cards as the preference enlarges the HUD.
-	var scale_fit:=minf(ui_scale,minf(viewport.x/1560.0,viewport.y/850.0))
-	var ratio:=scale_fit/ui_scale
-	var right:=viewport.x/scale_fit
-	var bottom:=viewport.y/scale_fit+18.0
-	place("map_frame",0,bottom-401,344,376,ratio)
-	place("minimap",28.2,bottom-307.4,232,232,ratio)
-	place("zoom_in",115,bottom-378,62,64,ratio)
-	place("zoom_out",172,bottom-367,62,64,ratio)
-	place("center",230,bottom-341,62,64,ratio)
-	place("layers",267,bottom-281,62,64,ratio)
-	place("resource_layer",267,bottom-209,62,64,ratio)
-	place("map_switch",26,bottom-375,73,72,ratio)
-	var left:=354.0;var available:=(selection_edge(viewport)-10.0)/scale_fit-left;var gap:=8.0
-	var card_width: float=(available-gap*5.0)/6.0
-	var card_height:=card_width*1.5
-	var card_y:=bottom-38-card_height
-	place("dock_background",left-14,card_y-14,available+28,card_height+28,ratio)
-	for i in 6:
-		var key: String=["cities","build","armies","trade","diplomacy","journal"][i]
-		place("card_"+key,left+i*(card_width+gap),card_y,card_width,card_height,ratio)
-		parchment_title(elements["card_"+key],key)
-	place("walk",12,bottom-448,126,42,ratio)
-	place_selection(viewport)
-	if dock_menu!=null:
-		dock_menu.set_geometry(Vector2(left,card_y)*scale_fit,Vector2(available,card_height)*scale_fit,Vector2(card_width,card_height)*scale_fit)
-
-func layout_compact_bottom(viewport: Vector2) -> void:
-	var scale_fit:=minf(ui_scale,minf(viewport.x/1560.0,viewport.y/850.0))*.74
-	var ratio:=scale_fit/ui_scale;var right:=viewport.x/scale_fit;var bottom:=(viewport.y+(0.0 if viewport.x<720.0 else 16.0))/scale_fit
 	var narrow:=viewport.x<720.0
-	var map_bottom:=bottom-76.0/scale_fit if narrow else bottom
-	place("map_frame",0,map_bottom-401,344,376,ratio)
-	place("minimap",28.2,map_bottom-307.4,232,232,ratio)
-	place("zoom_in",115,map_bottom-378,62,64,ratio);place("zoom_out",172,map_bottom-367,62,64,ratio)
-	place("center",230,map_bottom-341,62,64,ratio);place("layers",267,map_bottom-281,62,64,ratio)
-	place("resource_layer",267,map_bottom-209,62,64,ratio);place("map_switch",26,map_bottom-375,73,72,ratio)
-	var left:=10.0/scale_fit if narrow else 354.0
-	var available:=right-left*2.0 if narrow else (selection_edge(viewport)-10.0)/scale_fit-left
-	var gap:=5.0/scale_fit if narrow else 12.0
-	var card_width: float=(available-gap*5.0)/6.0
-	if not narrow:card_width=minf(168.0,card_width)
-	var card_height:=minf(66.0/scale_fit,card_width*1.07) if narrow else card_width*1.1
-	var card_y:=bottom-(8.0 if narrow else 40.0)/scale_fit-card_height
-	var strip_width:=card_width*6+gap*5;var strip_x:=left+(available-strip_width)*.5
-	place("dock_background",strip_x-14,card_y-12,strip_width+28,card_height+24,ratio)
-	var names:=["Towns","Build","Armies","Market","Relations","Notices"] if narrow else ["Towns","Build","Armies","Trade","Diplomacy","Notices"]
-	for i in 6:
-		var key: String=["cities","build","armies","trade","diplomacy","journal"][i]
-		var card: TextureButton=elements["card_"+key]
-		if not card.has_meta("full_art"):card.set_meta("full_art",card.texture_normal)
-		if not card_atlases.has(key):
-			var atlas:=AtlasTexture.new();atlas.atlas=card.get_meta("full_art");atlas.region=Rect2(Vector2.ZERO,Vector2(atlas.atlas.get_width(),atlas.atlas.get_height()*.69));atlas.filter_clip=true;card_atlases[key]=atlas
-		card.texture_normal=card_atlases[key]
-		place("card_"+key,strip_x+i*(card_width+gap),card_y,card_width,card_height,ratio)
-		if card.has_node("Title"):card.get_node("Title").hide()
-		var caption: Panel=card.get_node_or_null("Caption")
-		if not caption:
-			caption=Panel.new();caption.name="Caption";caption.mouse_filter=Control.MOUSE_FILTER_IGNORE;card.add_child(caption)
-			caption.add_theme_stylebox_override("panel",UiTheme.plate(Color("20384a"),Color("122431"),Color("a5844a"),4,0,0,.08))
-			var label:=Label.new();label.name="Name";label.mouse_filter=Control.MOUSE_FILTER_IGNORE;label.text=tr(names[i]);label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);caption.add_child(label)
-		var caption_height:=16.0 if narrow else 24.0
-		caption.show();caption.position=Vector2(0,card.size.y-caption_height);caption.size=Vector2(card.size.x,caption_height)
-		caption.get_node("Name").auto_translate_mode=Node.AUTO_TRANSLATE_MODE_DISABLED;caption.get_node("Name").text=tr(names[i],"menu")
-		caption.get_node("Name").add_theme_font_size_override("font_size",10 if narrow else clampi(roundi(18*scale_fit),11,15))
-	if not narrow:place("walk",12,map_bottom-462,170,54,ratio)
+	var fit:=minf(ui_scale,minf(viewport.x/1560.0,viewport.y/850.0))*(.74 if compact_hud or narrow else 1.)
+	var ratio:=fit/ui_scale
+	var foot:=viewport.y/fit
+	if narrow:foot-=76.0/fit
+	var top:=foot-378.
+	place("map_frame",0,top,346,378,ratio);place("map_ring",0,top,346,378,ratio)
+	place("minimap",30.3,top+91.3,231.4,231.4,ratio)
+	for key:String in MAP_BUTTONS:place(key,MAP_BUTTONS[key].x-27.8,top+MAP_BUTTONS[key].y-27.8,55.6,55.6,ratio)
+	place("map_switch",67.3-31,top+70.3-31,62,62,ratio)
+	spare_ring=Rect2(Vector2(298.4-27.8,top+276.5-27.8)*fit,Vector2(55.6,55.6)*fit)
+	if not narrow:place("walk",14,top-52,150,42,ratio)
 	place_selection(viewport)
+	# Six round cards between the map and the chosen unit.
+	var from:=354.0*fit if not narrow else 8.0
+	var room:=(selection_edge(viewport)-10.0 if not narrow else viewport.x-8.0)-from
 	if narrow:
-		var bottom_px: float=map_bottom*scale_fit
+		var bottom_px:=viewport.y-76.0
 		var pixels:=1.0/ui_scale
 		var tools_y:=maxf(52.0,bottom_px-123.0)
-		for i in 6:
-			place(["map_switch","zoom_in","zoom_out","center","layers","resource_layer"][i],6.0+34.0*i,tools_y,32,32,pixels)
-		place("map_frame",4,bottom_px-88,89,87,pixels)
+		for i in 6:place(["map_switch","zoom_in","zoom_out","center","layers","resource_layer"][i],6.0+34.0*i,tools_y,32,32,pixels)
+		place("map_frame",4,bottom_px-88,89,87,pixels);place("map_ring",4,bottom_px-88,89,87,pixels)
 		place("minimap",11,bottom_px-66,61,59,pixels)
 	if dock_menu!=null:
-		var expanded_width:=clampf(150.0*user_ui_scale,132.0,180.0)
-		var expanded_height:=minf(expanded_width*1.5,viewport.y*.34)
-		var dock_bottom: float=card_y*scale_fit-8.0 if narrow else viewport.y-8.0
-		dock_menu.set_geometry(Vector2(left*scale_fit,dock_bottom-expanded_height),Vector2(available*scale_fit,expanded_height),Vector2(expanded_width,expanded_height))
+		var wide:=clampf(150.0*user_ui_scale,132.0,180.0)
+		var high:=minf(wide*1.5,viewport.y*.34)
+		var bottom:=viewport.y-96.0 if narrow else viewport.y-10.0
+		dock_menu.set_geometry(Vector2(from,bottom-high),Vector2(room,high),Vector2(wide,high))
+	place_cards()
 
 func selection_scale(viewport: Vector2) -> float:return clampf(viewport.y/1080.0*sqrt(user_ui_scale),.62,1.5)
-func selection_edge(viewport: Vector2) -> float:return viewport.x-8.0-410.0*selection_scale(viewport)
+func selection_edge(viewport: Vector2) -> float:return viewport.x-430.0*selection_scale(viewport)
 
-## Who is chosen, how it is doing and what it can be told to do, in one card.
+## Who is chosen, how it is doing and what it can be told to do: the right-hand counterpart
+## of the map corner.
 func place_selection(viewport: Vector2) -> void:
 	var fit:=selection_scale(viewport);var narrow:=viewport.x<720.0
-	var size_:=Vector2(minf(viewport.x-12.0,410*fit),(214 if not narrow else 112)*fit)
-	var at:=Vector2(viewport.x-size_.x-8,viewport.y-size_.y-(8.0 if not narrow else 86.0))
+	var frame:TextureRect=elements.selection_frame
 	var put:=func(name:String,x:float,y:float,w:float,h:float):
-		elements[name].position=at+Vector2(x,y)*fit;elements[name].size=Vector2(w,h)*fit
-	elements.selection_frame.position=at;elements.selection_frame.size=size_
-	var face:=112.0 if not narrow else 56.0;var wide:=size_.x/fit
-	put.call("portrait",16,14,face,face);put.call("portrait_ring",12,10,face+8,face+8)
-	elements.portrait_ring.add_theme_stylebox_override("panel",UiTheme.box(Color(0,0,0,0),UiTheme.GOLD,maxi(2,roundi(3*fit)),roundi((face+8)*fit*.5),0,0))
-	put.call("selection_name",face+32,10,wide-face-46,30)
-	labels.selection_name.add_theme_font_size_override("font_size",maxi(12,roundi(20*fit)))
-	put.call("selection_facts",face+32,42,wide-face-46,86)
-	for key in ["normal_font_size","bold_font_size"]:elements.selection_facts.add_theme_font_size_override(key,maxi(11,roundi(15*fit)))
+		elements[name].position=frame.position+Vector2(x,y)*fit;elements[name].size=Vector2(w,h)*fit
+	if narrow:
+		frame.size=Vector2(viewport.x-12.0,112*fit);frame.position=Vector2(6,viewport.y-frame.size.y-86.0)
+		var wide:=frame.size.x/fit
+		put.call("portrait",12,12,56,56);put.call("portrait_ring",5,5,70,70)
+		put.call("selection_name",88,10,wide-100,30)
+		for i in 4:put.call("action_"+str(i),12+i*((wide-24)/4.0),72,(wide-24)/4.0-4,32)
+	else:
+		frame.size=Vector2(424,256)*fit;frame.position=Vector2(viewport.x-424*fit,viewport.y-250*fit)
+		put.call("portrait",21,23,122,122);put.call("portrait_ring",7,9,150,150)
+		elements.portrait_ring.hide()
+		put.call("selection_name",162,48,238,30)
+		put.call("selection_facts",162,80,240,84)
+		for i in 4:put.call("action_"+str(i),22+(i%2)*190,162+(i/2)*35,184,32)
+	labels.selection_name.add_theme_font_size_override("font_size",maxi(12,roundi(21*fit)))
+	for key in ["normal_font_size","bold_font_size"]:elements.selection_facts.add_theme_font_size_override(key,maxi(11,roundi(15.5*fit)))
 	elements.selection_facts.visible=not narrow
 	for i in 4:
-		var order:Button=elements["action_"+str(i)];var w:=(wide-32.0)*.5
-		if narrow:put.call("action_"+str(i),12+i*((wide-24)/4.0),70,(wide-24)/4.0-4,34)
-		else:put.call("action_"+str(i),12+(i%2)*(w+8),136+(i/2)*36,w,33)
+		var order:Button=elements["action_"+str(i)]
 		order.add_theme_font_size_override("font_size",maxi(10,roundi(14*fit)))
-		order.add_theme_constant_override("icon_max_width",roundi(24*fit))
+		order.add_theme_constant_override("icon_max_width",roundi(22*fit))
 	for key in ["selection_info","selection_menu"]:elements[key].hide()
 
 ## The two map views are one switch: the lit half is where you are.
@@ -655,8 +686,8 @@ func mark_view() -> void:
 		var tab:Button=elements[key];var here:bool=(key=="town_toggle")==host.detail_mode
 		tab.text=tr("World") if key=="world_toggle" else tr("Town")
 		tab.tooltip_text=tr("World map") if key=="world_toggle" else tr("Detail map");tab.accessibility_name=tab.tooltip_text
-		for style:String in ["normal","hover","pressed"]:tab.add_theme_stylebox_override(style,UiTheme.button_plate("pressed" if here else style,8,3))
-		tab.add_theme_color_override("font_color",Color("fff0c4") if here else Color("bfb59b"))
+		for style:String in ["normal","hover","pressed"]:tab.add_theme_stylebox_override(style,UiTheme.button_plate("pressed" if here else style,10,3))
+		for tint:String in ["font_color","font_hover_color","font_focus_color"]:tab.add_theme_color_override(tint,Color("2a1805") if here else Color("dccfae"))
 
 func city_picture(_city: Dictionary) -> String:return city_portrait_path()
 
@@ -760,9 +791,8 @@ func refresh_tile_resources() -> void:
 		if key_id=="oil" and not oil_known:continue
 		if not present and key_id not in ["wood","stone","water","grain","game","fish"]:continue
 		var button:=Button.new()
-		button.icon=load("res://assets/ui/"+TILE_ART[key_id]+".webp")
-		button.expand_icon=true;button.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
-		button.custom_minimum_size=Vector2(40,40)
+		button.icon=ActionArt.coin(load("res://assets/ui/"+TILE_ART[key_id]+".webp"))
+		UiTheme.seat(button,46)
 		button.self_modulate=Color.WHITE if present else Color(.55,.55,.55,.78)
 		var caption:=str(TILE_LABELS[key_id])+(" · present" if present else " · missing")
 		if present and key_id=="game":caption+=". A grey partridge taking flight gives away the hare's position."
@@ -1242,12 +1272,14 @@ func toggle_menu() -> void:
 	else:game_menu.open_menu()
 
 func set_main_cards_visible(value: bool) -> void:
-	for key in ["cities","build","armies","trade","diplomacy","journal"]:elements["card_"+key].visible=value
-	# Avatud kaardimenüü kaardid seisavad ise; tühja tumedat alust pole vaja.
-	elements.dock_background.visible=value
+	if value==cards_shown and elements.dock_background.visible==(value and not dock_menu.visible):return
+	cards_shown=value
+	place_cards(true)
 
 func open_card(kind: String) -> void:
 	stores_panel.visible=false
+	# The lit tab closes its page again.
+	if dock_menu.visible and dock_menu.kind==kind:dock_menu.close_menu();return
 	if kind=="journal":
 		notice_hint_left=0.
 		notice_hint.hide()
@@ -1330,6 +1362,7 @@ func _process(delta: float) -> void:
 	labels.status_line.modulate=Color.WHITE if placement_note.is_empty() or not host.build_preview_blocked else Color("ffb29c")
 	labels.status_line.visible=not placement_note.is_empty() or status_clock<8.0
 	elements.status_back.visible=labels.status_line.visible
+	if labels.status_line.visible:fit_status()
 	var minutes:=int(host.elapsed)
 	elements.weather.refresh(host.current_weather,host.daylight_hour())
 	if get_viewport_rect().size.x<720 or labels.clock.size.x<80.:
@@ -1391,7 +1424,7 @@ func _process(delta: float) -> void:
 	if portrait.texture.resource_path != portrait_path:portrait.texture=load(portrait_path)
 	update_context_actions()
 	var mythic_selected: bool=is_instance_valid(host.mythic_world.ui) and host.mythic_world.ui.inspector.visible
-	for key: String in ["selection_frame","portrait","portrait_ring","selection_name"]:elements[key].visible=not mythic_selected
+	for key: String in ["selection_frame","portrait","selection_name"]:elements[key].visible=not mythic_selected
 	elements.selection_facts.visible=not mythic_selected and get_viewport_rect().size.x>=720.0
 	refresh_selection_facts(delta)
 	mark_view()

@@ -1,4 +1,5 @@
 extends Control
+const UiTheme=preload("res://scripts/ui_theme.gd")
 const Catalog=preload("res://scripts/mythic_catalog.gd")
 const Rules=preload("res://scripts/mythic_rules.gd")
 const AGES:=["Stone Age","Bronze Age","Iron Age","Medieval","Renaissance","Industrial era","Early modern"]
@@ -45,46 +46,41 @@ static func icon(kind: String) -> Texture2D:
 	image.load_svg_from_string('<svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 44 44"><path d="'+str(ICON_PATHS.get(kind,ICON_PATHS.book))+'" fill="none" stroke="#e8cb89" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>')
 	icons[kind]=ImageTexture.create_from_image(image);return icons[kind]
 
-static func style(background: Color,border: Color=Color("726344"),padding:=14.0) -> StyleBoxFlat:
-	var box:=StyleBoxFlat.new();box.bg_color=background;box.border_color=border;box.set_border_width_all(1);box.set_corner_radius_all(10)
-	box.content_margin_left=padding;box.content_margin_right=padding;box.content_margin_top=padding;box.content_margin_bottom=padding
-	box.shadow_color=Color(0,0,0,.35);box.shadow_size=8;return box
+static func style(state:="normal",padding:=14.0) -> StyleBox:
+	return UiTheme.card(state,padding,padding)
 
 static func button(symbol: String,label: String,tooltip: String,action: Callable) -> Button:
-	var b:=Button.new();b.icon=icon(symbol);b.text=label;b.tooltip_text=tooltip;b.expand_icon=true;b.add_theme_constant_override("icon_max_width",27)
-	b.custom_minimum_size=Vector2(48,46);b.pressed.connect(action)
-	b.add_theme_stylebox_override("normal",style(Color("1c3344"),Color("887044"),8))
-	b.add_theme_stylebox_override("hover",style(Color("30485a"),Color("cfb570"),8))
-	b.add_theme_stylebox_override("pressed",style(Color("122431"),Color("e9cf87"),8))
-	b.add_theme_stylebox_override("focus",style(Color(0,0,0,0),Color("f5dc9c"),8))
+	var b:=Button.new();b.text=label;b.tooltip_text=tooltip;b.expand_icon=true;b.add_theme_constant_override("icon_max_width",27)
+	if not symbol.is_empty():b.icon=icon(symbol)
+	b.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER if label.is_empty() else HORIZONTAL_ALIGNMENT_LEFT
+	b.custom_minimum_size=Vector2(54,46);b.pressed.connect(action)
 	return b
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);mouse_filter=Control.MOUSE_FILTER_IGNORE
-	var font:Font=preload("res://scripts/ui_theme.gd").font()
-	theme=Theme.new();theme.default_font=font;theme.default_font_size=15;theme.set_color("font_color","Label",Color("e4e6d9"));theme.set_color("font_color","Button",Color("e9dfc5"))
+	theme=UiTheme.shared()
 	launcher=preload("res://scripts/ui_action_art.gd").medal("book","",toggle_catalog)
 	launcher.tooltip_text="Creature atlas · B"
 	add_child(launcher)
 	shade=ColorRect.new();shade.color=Color(0.015,.025,.02,.72);shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);shade.visible=false;add_child(shade)
 	shade.gui_input.connect(func(event):
 		if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:catalog.hide();shade.hide())
-	catalog=PanelContainer.new();catalog.add_theme_stylebox_override("panel",preload("res://scripts/ui_theme.gd").gilt(20,22,22));catalog.visible=false;add_child(catalog)
+	catalog=PanelContainer.new();catalog.add_theme_stylebox_override("panel",UiTheme.window_box(30));catalog.visible=false;add_child(catalog)
+	UiTheme.crown(catalog,tr("Atlas of the wild world"),25)
 	var body:=VBoxContainer.new();body.add_theme_constant_override("separation",16);catalog.add_child(body)
 	var header:=HBoxContainer.new();body.add_child(header)
-	var title:=Label.new();title.text="Atlas of the wild world";title.add_theme_font_size_override("font_size",27);title.size_flags_horizontal=Control.SIZE_EXPAND_FILL;header.add_child(title)
-	header.add_child(button("close","","Close · Esc",toggle_catalog))
-	var subtitle:=Label.new();subtitle.text="Encounters, nests and their guardians";subtitle.modulate=Color("a9b5a4");body.add_child(subtitle)
+	var subtitle:=Label.new();subtitle.text="Encounters, nests and their guardians";subtitle.add_theme_color_override("font_color",UiTheme.TEXT_DIM);subtitle.size_flags_horizontal=Control.SIZE_EXPAND_FILL;header.add_child(subtitle)
+	header.add_child(UiTheme.close_button(toggle_catalog))
 	var scroll:=ScrollContainer.new();scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL;scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;body.add_child(scroll)
 	cards=GridContainer.new();cards.columns=4;cards.add_theme_constant_override("h_separation",12);cards.add_theme_constant_override("v_separation",12);cards.size_flags_horizontal=Control.SIZE_EXPAND_FILL;scroll.add_child(cards)
-	inspector=PanelContainer.new();inspector.visible=false;inspector.add_theme_stylebox_override("panel",style(Color("132837"),Color("9f8c5c"),16));add_child(inspector)
+	inspector=PanelContainer.new();inspector.visible=false;inspector.add_theme_stylebox_override("panel",UiTheme.sheet(14));add_child(inspector)
 	inspector_scroll=ScrollContainer.new();inspector_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;inspector.add_child(inspector_scroll)
 	var info:=VBoxContainer.new();info.size_flags_horizontal=Control.SIZE_EXPAND_FILL;info.add_theme_constant_override("separation",10);inspector_scroll.add_child(info)
 	var row:=HBoxContainer.new();info.add_child(row)
-	name_label=Label.new();name_label.add_theme_font_size_override("font_size",20);name_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL;name_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;row.add_child(name_label)
-	row.add_child(button("close","","Close",func():inspector.hide();selected_id=-1))
+	name_label=UiTheme.heading("",20);name_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL;name_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;row.add_child(name_label)
+	row.add_child(UiTheme.close_button(func():inspector.hide();selected_id=-1))
 	portrait=TextureRect.new();portrait.custom_minimum_size=Vector2(0,165);portrait.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;portrait.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;info.add_child(portrait)
-	state_label=Label.new();state_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;state_label.add_theme_color_override("font_color",Color("c7bc8c"));info.add_child(state_label)
+	state_label=Label.new();state_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;state_label.add_theme_color_override("font_color",UiTheme.GOLD_BRIGHT);info.add_child(state_label)
 	observer.row=HBoxContainer.new()
 	observer.row.hide()
 	info.add_child(observer.row)
@@ -95,13 +91,12 @@ func _ready() -> void:
 	observer.row.add_child(observer.watch)
 	observer.leave=button("close","",tr("Stop watching"),func():observer.stop(host))
 	observer.row.add_child(observer.leave)
-	hp_bar=ProgressBar.new();hp_bar.custom_minimum_size.y=7;hp_bar.show_percentage=false
-	hp_bar.add_theme_stylebox_override("background",style(Color("0e1712"),Color("0e1712"),0));hp_bar.add_theme_stylebox_override("fill",style(Color("8ca562"),Color("8ca562"),0));info.add_child(hp_bar)
+	hp_bar=ProgressBar.new();hp_bar.custom_minimum_size.y=11;hp_bar.show_percentage=false;info.add_child(hp_bar)
 	stats=HBoxContainer.new();stats.alignment=BoxContainer.ALIGNMENT_CENTER;stats.add_theme_constant_override("separation",17);info.add_child(stats)
 	action_row=HBoxContainer.new();action_row.alignment=BoxContainer.ALIGNMENT_CENTER;action_row.add_theme_constant_override("separation",8);info.add_child(action_row)
 	var explain:=button("book","","Behaviour and ways to defend",func():show_rules=not show_rules;hint.visible=show_rules;relayout())
 	explain.custom_minimum_size.y=38;info.add_child(explain)
-	hint=Label.new();hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;hint.visible=false;hint.add_theme_color_override("font_color",Color("b8c0af"));hint.add_theme_font_size_override("font_size",13);info.add_child(hint)
+	hint=Label.new();hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;hint.visible=false;hint.add_theme_color_override("font_color",UiTheme.TEXT_DIM);hint.add_theme_font_size_override("font_size",14);info.add_child(hint)
 	get_viewport().size_changed.connect(relayout);relayout()
 
 func reset() -> void:
@@ -143,10 +138,10 @@ func relayout() -> void:
 	var width:=minf(940,viewport.x-30);var height:=minf(690,viewport.y-80)
 	catalog.position=Vector2((viewport.x-width)*.5,(viewport.y-height)*.5);catalog.size=Vector2(width,height)
 	cards.columns=4 if width>=800 else 3 if width>=600 else 2
-	var panel_width:=minf(340,viewport.x-24)
-	var panel_height:=minf(520.0 if show_rules else 438.0,maxf(260,viewport.y-230))
+	var panel_width:=minf(370,viewport.x-24)
+	var panel_height:=minf(560.0 if show_rules else 478.0,maxf(260,viewport.y-230))
 	inspector.position=Vector2(viewport.x-panel_width-14,116);inspector.size=Vector2(panel_width,panel_height)
-	if hint:hint.custom_minimum_size.x=panel_width-34
+	if hint:hint.custom_minimum_size.x=panel_width-48
 
 func portrait_texture(kind: String,variant:=0) -> Texture2D:
 	var path:="res://assets/mythic/portraits/%s_%d.png"%[kind,posmod(variant,5)+1]
@@ -174,12 +169,13 @@ func refresh_cards() -> void:
 		var card:=button("","","",func():
 			if first.has(kind):show_site(first[kind]);catalog.hide();shade.hide()
 			else:show_description(kind))
-		card.icon=null;card.custom_minimum_size=Vector2(190 if cards.columns==4 else 160,180);card.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		UiTheme.card_button(card);card.custom_minimum_size=Vector2(190 if cards.columns==4 else 160,186);card.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		card.tooltip_text=Catalog.entry(kind).hint;cards.add_child(card)
 		var contents:=VBoxContainer.new();contents.mouse_filter=Control.MOUSE_FILTER_IGNORE;contents.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);contents.offset_left=10;contents.offset_right=-10;contents.offset_top=8;contents.offset_bottom=-8;card.add_child(contents)
-		var art:=TextureRect.new();art.texture=portrait_texture(kind);art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;art.custom_minimum_size.y=125;art.mouse_filter=Control.MOUSE_FILTER_IGNORE;contents.add_child(art)
-		var name:=Label.new();name.text=Catalog.entry(kind).name;name.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;contents.add_child(name)
-		var count:=Label.new();count.text="%d nests discovered"%int(counts[kind]) if counts.has(kind) else "Undiscovered";count.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;count.add_theme_font_size_override("font_size",11);count.modulate=Color("a0b09a");contents.add_child(count)
+		var art:=UiTheme.portrait(portrait_texture(kind),118);art.size_flags_horizontal=Control.SIZE_SHRINK_CENTER;contents.add_child(art)
+		contents.add_theme_constant_override("separation",1)
+		var name:=UiTheme.heading(tr(Catalog.entry(kind).name),16);name.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;contents.add_child(name)
+		var count:=Label.new();count.text="%d nests discovered"%int(counts[kind]) if counts.has(kind) else "Undiscovered";count.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;count.add_theme_font_size_override("font_size",13);count.modulate=Color("a0b09a");contents.add_child(count)
 
 func show_description(kind: String) -> void:
 	observer.stop(host)

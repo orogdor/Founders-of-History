@@ -7,6 +7,7 @@ extends Control
 signal accepted(designs: Dictionary)
 signal cancelled
 
+const Ui=preload("res://scripts/ui_theme.gd")
 const Clothing=preload("res://scripts/clothing_economy.gd")
 const Tailor=preload("res://scripts/tailor_outfits.gd")
 const Humans=preload("res://scripts/human_factory.gd")
@@ -43,16 +44,19 @@ func open_tailor(city_age: int,saved: Dictionary,tier:=0) -> bool:
 
 func build_ui() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);mouse_filter=Control.MOUSE_FILTER_STOP
-	var bg:=ColorRect.new();bg.color=Color(0.07,0.075,0.085,0.97);bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);add_child(bg)
-	var root:=VBoxContainer.new();root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);root.offset_left=14;root.offset_right=-14;root.offset_top=10;root.offset_bottom=-10;add_child(root)
-	var head:=HFlowContainer.new();root.add_child(head)
-	title=Label.new();title.add_theme_font_size_override("font_size",22);title.size_flags_horizontal=Control.SIZE_EXPAND_FILL;head.add_child(title)
+	theme=Ui.shared()
+	# One great window that fills the screen, like the technology tree.
+	var bg:=Panel.new();var frame:=Ui.window_box(0);frame.out=0.0;frame.ground_in=6.0;frame.shade=0.0
+	bg.add_theme_stylebox_override("panel",frame);bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);add_child(bg)
+	var root:=VBoxContainer.new();root.add_theme_constant_override("separation",12);root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);root.offset_left=44;root.offset_right=-44;root.offset_top=32;root.offset_bottom=-36;add_child(root)
+	var head:=HFlowContainer.new();head.add_theme_constant_override("h_separation",8);root.add_child(head)
+	title=Ui.heading("",25);title.size_flags_horizontal=Control.SIZE_EXPAND_FILL;head.add_child(title)
 	for pair in [["male","Man"],["female","Woman"]]:
 		var b:=Button.new();b.text=label_for(pair[1]);b.toggle_mode=true;b.name="sex_"+pair[0];b.pressed.connect(func():sex=pair[0];show_person();rebuild_side());head.add_child(b)
 	var std:=Button.new();std.text="Standard";std.tooltip_text=label_for("Everyday clothing of this period");std.pressed.connect(func():designs[sex]=Tailor.standard(era,sex);refresh_person();rebuild_side());head.add_child(std)
 	var rnd:=Button.new();rnd.text=label_for("Randomise colours");rnd.pressed.connect(func():designs[sex]=Tailor.varied(designs[sex],randi());refresh_person();rebuild_side());head.add_child(rnd)
 	var cancel:=Button.new();cancel.text=label_for("Cancel");cancel.pressed.connect(func():cancelled.emit();queue_free());head.add_child(cancel)
-	var save:=Button.new();save.text=label_for("Order outfits");save.pressed.connect(accept);head.add_child(save)
+	var save:=Button.new();save.text=label_for("Order outfits");save.pressed.connect(accept);Ui.make_primary(save);head.add_child(save)
 	var body:=BoxContainer.new();body.size_flags_vertical=Control.SIZE_EXPAND_FILL;body.add_theme_constant_override("separation",12);root.add_child(body)
 	var view:=preload("res://scripts/wardrobe_preview.gd").new()
 	view.size_flags_stretch_ratio=1.1
@@ -78,6 +82,7 @@ func build_ui() -> void:
 		slot="kuub" if designs[sex].pieces.has("kuub") else "alus"
 		refresh_person()
 		rebuild_side())
+	outfits.flat=false
 	presets.add_child(outfits)
 	var quality_picker:=OptionButton.new()
 	quality_picker.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -234,7 +239,7 @@ func changed(rebuild: bool) -> void:
 	if rebuild:rebuild_fabric()
 
 func add_heading(text: String) -> void:
-	var l:=Label.new();l.text=label_for(text);l.add_theme_font_size_override("font_size",18);fabric_box.add_child(l)
+	fabric_box.add_child(Ui.heading(label_for(text),18))
 
 func add_label(text: String) -> void:
 	var l:=Label.new();l.text=label_for(text);l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;fabric_box.add_child(l)

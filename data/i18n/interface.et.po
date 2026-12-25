@@ -746,3 +746,390 @@ msgstr "Sees"
 
 msgid "Off"
 msgstr "Väljas"
+
+msgid "Continue"
+msgstr "Jätka"
+
+msgid "New game"
+msgstr "Uus mäng"
+
+msgid "Save game"
+msgstr "Salvesta mäng"
+
+msgid "Saves"
+msgstr "Salvestused"
+
+msgid "Settings"
+msgstr "Seaded"
+
+msgid "Main menu"
+msgstr "Peamenüü"
+
+msgid "Quit game"
+msgstr "Välju mängust"
+
+msgid "Game paused"
+msgstr "Mäng on pausil"
+
+msgid "Do you want to close the game?"
+msgstr "Kas soovid mängu sulgeda?"
+
+msgid "Exit"
+msgstr "Välju"
+
+msgid "World type"
+msgstr "Maailma tüüp"
+
+msgid "Map size"
+msgstr "Kaardi suurus"
+
+msgid "World seed"
+msgstr "Maailma seeme"
+
+msgid "Random"
+msgstr "Juhuslik"
+
+msgid "Computer opponents"
+msgstr "Arvutivastased"
+
+msgid "Difficulty"
+msgstr "Raskusaste"
+
+msgid "Game pace"
+msgstr "Mängu tempo"
+
+msgid "Small · 132 × 99"
+msgstr "Väike · 132 × 99"
+
+msgid "Medium · 176 × 132"
+msgstr "Keskmine · 176 × 132"
+
+msgid "Large · 220 × 165"
+msgstr "Suur · 220 × 165"
+
+msgid "Basic"
+msgstr "Lihtne"
+
+msgid "Normal"
+msgstr "Tavaline"
+
+msgid "Hard"
+msgstr "Raske"
+
+msgid "Fast"
+msgstr "Kiire"
+
+msgid "Epic"
+msgstr "Eepiline"
+
+msgid "Realistic world: plates and climate"
+msgstr "Tõepärane maailm: laamad ja kliima"
+
+msgid "Random 2–4 continents"
+msgstr "Juhuslikud 2–4 mandrit"
+
+msgid "Large continent with coasts"
+msgstr "Suur rannikuga manner"
+
+msgid "You"
+msgstr "Sina"
+
+msgid "Opponent %d"
+msgstr "Vastane %d"
+
+msgid "Estonia"
+msgstr "Eesti"
+
+msgid "Finland"
+msgstr "Soome"
+
+msgid "Sweden"
+msgstr "Rootsi"
+
+msgid "Norway"
+msgstr "Norra"
+
+msgid "Denmark"
+msgstr "Taani"
+
+msgid "Latvia"
+msgstr "Läti"
+
+msgid "Turquoise"
+msgstr "Türkiissinine"
+
+msgid "Red"
+msgstr "Punane"
+
+msgid "Purple"
+msgstr "Lilla"
+
+msgid "Blue"
+msgstr "Sinine"
+
+msgid "Green"
+msgstr "Roheline"
+
+msgid "Pink"
+msgstr "Roosa"
+
+msgid "Ivory"
+msgstr "Elevandiluu"
+
+msgid "You start with a settler and three workers. If possible, the previous save is backed up."
+msgstr "Alustad asuniku ja kolme töölisega. Võimaluse korral varundatakse eelmine salvestus."
+
+msgid "Create world"
+msgstr "Loo maailm"
+
+msgid "Preparing the map preview…"
+msgstr "Kaardi eelvaade valmib…"
+
+msgid "The preview was not available. Trying again."
+msgstr "Eelvaadet ei saanud. Proovin uuesti."
+
+msgid "Interface"
+msgstr "Liides"
+
+msgid "Picture"
+msgstr "Pilt"
+
+msgid "Light"
+msgstr "Valgus"
+
+msgid "Advanced"
+msgstr "Täpsemad"
+
+msgid "Help"
+msgstr "Abi"
+
+msgid "Interface size"
+msgstr "Liidese suurus"
+
+msgid "Compact picture menu"
+msgstr "Väike pildimenüü"
+
+msgid "A smaller picture dock leaves more room for the map. Turning it off restores the large menu cards."
+msgstr "Väiksem pildimenüü jätab kaardile rohkem ruumi. Väljalülitamisel tulevad suured kaardid tagasi."
+
+msgid "Soldier names"
+msgstr "Sõdurite nimed"
+
+msgid "Volume"
+msgstr "Helitugevus"
+
+msgid "Muted"
+msgstr "Vaikne"
+
+msgid "Display mode"
+msgstr "Kuvaviis"
+
+msgid "Window"
+msgstr "Aken"
+
+msgid "Fullscreen"
+msgstr "Täisekraan"
+
+msgid "Borderless fullscreen"
+msgstr "Ääriseta täisekraan"
+
+msgid "Rendering mode"
+msgstr "Joonistusviis"
+
+msgid "Now in use: %s"
+msgstr "Praegu kasutusel: %s"
+
+msgid "Apply and restart"
+msgstr "Rakenda ja taaskäivita"
+
+msgid "Resolution scale"
+msgstr "Eraldusvõime"
+
+msgid "Anti-aliasing"
+msgstr "Servasilumine"
+
+msgid "FPS limit"
+msgstr "Kaadrisageduse piir"
+
+msgid "Unlimited"
+msgstr "Piiramata"
+
+msgid "Performance overlay"
+msgstr "Jõudluse näidik"
+
+msgid "Shadows"
+msgstr "Varjud"
+
+msgid "Time of day"
+msgstr "Kellaaeg"
+
+msgid "24 h cycle"
+msgstr "Ööpäev"
+
+msgid "Noon"
+msgstr "Keskpäev"
+
+msgid "Evening"
+msgstr "Õhtu"
+
+msgid "Night"
+msgstr "Öö"
+
+msgid "Ambient light brightness"
+msgstr "Üldvalguse heledus"
+
+msgid "Darker"
+msgstr "Tumedam"
+
+msgid "Brighter"
+msgstr "Heledam"
+
+msgid "Medium skips shadows of small objects and distant people and uses two shadow cascades. High draws every shadow."
+msgstr "Keskmine jätab väikeste esemete ja kaugete inimeste varjud ära. Kõrge joonistab kõik varjud."
+
+msgid "Terrain rendering"
+msgstr "Maastiku joonistamine"
+
+msgid "Terrain3D (experimental)"
+msgstr "Terrain3D (katseline)"
+
+msgid "Pause or continue"
+msgstr "Paus või jätka"
+
+msgid "World map or town"
+msgstr "Maailmakaart või linn"
+
+msgid "Show the chosen one"
+msgstr "Näita valitut"
+
+msgid "Open the chosen tile"
+msgstr "Ava valitud ruut"
+
+msgid "Move over the map"
+msgstr "Liigu kaardil"
+
+msgid "Mouse wheel"
+msgstr "Hiireratas"
+
+msgid "Zoom"
+msgstr "Suurendus"
+
+msgid "Right click"
+msgstr "Paremklõps"
+
+msgid "Send the chosen army, settler or ship"
+msgstr "Saada valitud vägi, asunik või laev teele"
+
+msgid "Stop the chosen army, settler or ship"
+msgstr "Peata valitud vägi, asunik või laev"
+
+msgid "Ctrl + wheel"
+msgstr "Ctrl + ratas"
+
+msgid "Turn a building before placing it"
+msgstr "Pööra hoonet enne paigutamist"
+
+msgid "Cancel the command"
+msgstr "Tühista käsk"
+
+msgid "Close the window or open this menu"
+msgstr "Sulge aken või ava see menüü"
+
+msgid "Space"
+msgstr "Tühik"
+
+msgid "Check for updates"
+msgstr "Kontrolli uuendusi"
+
+msgid "Updates have not been checked."
+msgstr "Uuendusi pole veel kontrollitud."
+
+msgid "Game control panel"
+msgstr "Mängu juhtpaneel"
+
+msgid "Load autosave"
+msgstr "Laadi automaatsalvestus"
+
+msgid "Export save"
+msgstr "Ekspordi salvestus"
+
+msgid "Import save"
+msgstr "Impordi salvestus"
+
+msgid "Save"
+msgstr "Salvesta"
+
+msgid "Load"
+msgstr "Laadi"
+
+msgid "Slot %d"
+msgstr "Pesa %d"
+
+msgid "Previous game"
+msgstr "Eelmine mäng"
+
+msgid "Uduoru Pass"
+msgstr "Uduoru kuru"
+
+msgid "Game saved."
+msgstr "Mäng on salvestatud."
+
+msgid "Saving failed."
+msgstr "Salvestamine ebaõnnestus."
+
+msgid "Version %s"
+msgstr "Versioon %s"
+
+msgid "Property"
+msgstr "Omand"
+
+msgid "Culture"
+msgstr "Kultuur"
+
+msgid "Details"
+msgstr "Üksikasjad"
+
+msgid "Trust"
+msgstr "Usaldus"
+
+msgid "Tension"
+msgstr "Pinge"
+
+msgid "%d residents · %d towns"
+msgstr "%d elanikku · %d linna"
+
+msgid "Recent wars and battles"
+msgstr "Viimased sõjad ja lahingud"
+
+msgid "Atlas of the wild world"
+msgstr "Metsiku maailma atlas"
+
+msgid "Encounters, nests and their guardians"
+msgstr "Kohtumised, pesad ja nende valvurid"
+
+msgid "Top view"
+msgstr "Pealtvaade"
+
+msgid "Ruler's rental space"
+msgstr "Valitseja üüripind"
+
+msgid "Family property"
+msgstr "Pere omand"
+
+msgid "Build it yourself"
+msgstr "Ehita ise"
+
+msgid "Automatic"
+msgstr "Automaatne"
+
+msgid "Small timber rampart"
+msgstr "Väike palkvall"
+
+msgid "Small wooden watchtower"
+msgstr "Väike puust vahitorn"
+
+msgid "Show what else would do"
+msgstr "Näita, mis veel sobiks"
+
+msgid "%d residents · 1 town"
+msgstr "%d elanikku · 1 linn"

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://r5i82jliprjc"
-path="res://.godot/imported/research_buildings.png-75f31dda1abee3ef139f2f42513a6d1b.ctex"
+uid="uid://digtdj58mjswe"
+path="res://.godot/imported/round_layers.webp-02dbd358cecca8c0830f0b8f4ed6a0ee.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/research_buildings.png"
-dest_files=["res://.godot/imported/research_buildings.png-75f31dda1abee3ef139f2f42513a6d1b.ctex"]
+source_file="res://assets/ui/kit/round_layers.webp"
+dest_files=["res://.godot/imported/round_layers.webp-02dbd358cecca8c0830f0b8f4ed6a0ee.ctex"]
 
 [params]
 

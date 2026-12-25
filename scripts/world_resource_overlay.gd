@@ -18,7 +18,6 @@ var stamp: String=""
 var clock:=0.0
 var suggestion_stamp: String=""
 var suggestions: Array=[]
-var city_banner: StyleBoxFlat
 var banners:=preload("res://scripts/world_banners.gd").new()
 var cursor:=preload("res://scripts/world_cursor.gd").new()
 var route_stamp: String=""
@@ -37,8 +36,6 @@ func _ready() -> void:
 			for x in art.get_width():
 				var pixel:=art.get_pixel(x,y);var corrected:=pixel.linear_to_srgb();corrected.a=pixel.a;art.set_pixel(x,y,corrected)
 		icons[key]=ImageTexture.create_from_image(art)
-	city_banner=StyleBoxFlat.new();city_banner.bg_color=Color(0.047,0.102,0.110,0.86)
-	city_banner.border_color=Color(0.90,0.78,0.49,0.75);city_banner.set_border_width_all(1);city_banner.set_corner_radius_all(12)
 
 func toggle_manual() -> void:
 	manual=not manual;stamp=""
@@ -163,20 +160,15 @@ func draw_detail_city_banner() -> void:
 	var point:=Vector3(float(hall.x),host.detail_root.display_height(hall.x,hall.z)+lift,float(hall.z)-setback)
 	if host.camera.is_position_behind(point):return
 	var anchor: Vector2=host.camera.unproject_position(point)
-	var scale:=clampf(get_viewport_rect().size.y/720.0,0.5,2.0);var width:=186.0*scale;var height:=29.0*scale
-	var rect:=Rect2(anchor.x-width/2,anchor.y-height,width,height)
+	var u:=clampf(get_viewport_rect().size.y/1000.0,.72,1.7);var realm:Dictionary=city.economy.realms[int(city.team)]
+	var name:=str(city.get("name","Town"));var full:=banners.measure(name,u*1.15,0.0)
+	var rect:=Rect2(Vector2(anchor.x-full.x*.5,anchor.y-full.y),full)
 	var header: Control=host.game_hud.elements.get("header")
 	var top:=maxf(0.0,header.get_rect().end.y) if header!=null else 0.0
-	if rect.position.y<top or not Rect2(Vector2.ZERO,size).intersects(rect):return
-	draw_style_box(city_banner,rect)
-	var x:=rect.position.x;var y:=rect.position.y
-	var shield:=PackedVector2Array([Vector2(x+9*scale,y+6*scale),Vector2(x+22*scale,y+6*scale),Vector2(x+22*scale,y+16*scale),Vector2(x+15.5*scale,y+23*scale),Vector2(x+9*scale,y+16*scale)])
-	draw_colored_polygon(shield,preload("res://scripts/match_setup.gd").tint(int(city.team)));draw_polyline(shield+PackedVector2Array([shield[0]]),Color("f4dfaa"),scale)
-	var font: Font=host.game_hud.ui_bold if host.game_hud.ui_bold!=null else get_theme_default_font()
-	var font_size:=maxi(9,roundi(14*scale));var name:=str(city.get("name","Town"));var population:=str(floori(float(city.economy.realms[city.team].pop)))
-	draw_string(font,Vector2(x+28*scale,y+19*scale),name,HORIZONTAL_ALIGNMENT_LEFT,110*scale,font_size,Color("f4ead2"))
-	var pop_text:="♟ "+population;var pop_size:=maxi(8,roundi(11*scale));var pop_width:=font.get_string_size(pop_text,HORIZONTAL_ALIGNMENT_LEFT,-1,pop_size).x
-	draw_string(font,Vector2(x+width-pop_width-5*scale,y+19*scale),pop_text,HORIZONTAL_ALIGNMENT_LEFT,-1,pop_size,Color("e6c77e"))
+	if rect.position.y<top+6.0*u or not Rect2(Vector2.ZERO,size).intersects(rect):return
+	var own:=int(city.team)==0
+	banners.paint(self,rect,name,str(floori(float(realm.pop))),preload("res://scripts/match_setup.gd").tint(int(city.team)),u*1.15,"normal",
+		clampf(float(realm.get("growthProgress",0))/maxf(.01,float(realm.get("growthNeed",1))),0,1) if own else -1.0,not realm.get("foodShortage",false) and not realm.get("housingShortage",false))
 
 # Only label the inspected village. A field of permanent labels would
 # conceal the town and roads when zoomed out. Respect tile visibility.
@@ -198,7 +190,7 @@ func draw_selected_village(tile:Vector2i)->void:
 		var width:=minf(size.x-12.,font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,pt).x+24.)
 		var rect:=Rect2(anchor.x-width*.5,anchor.y-28.,width,27.)
 		if rect.position.y<host.game_hud.elements.header.get_rect().end.y:return
-		draw_style_box(city_banner,rect)
+		draw_style_box(banners.plate("normal"),rect)
 		draw_string(font,rect.position+Vector2(12.,18.),text,HORIZONTAL_ALIGNMENT_LEFT,width-24.,pt,Color("f4dfaa"))
 		return
 

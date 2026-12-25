@@ -1,6 +1,7 @@
 extends PanelContainer
 
 const ActionArt=preload("res://scripts/ui_action_art.gd")
+const Ui=preload("res://scripts/ui_theme.gd")
 
 const Uduoru=preload("res://scripts/uduoru_opening.gd")
 const Projects = preload("res://scripts/neighbourhood_projects.gd")
@@ -22,7 +23,7 @@ var explanation: Label
 var stocks: Label
 var primary: Button
 var secondary: Button
-var dismiss: Button
+var dismiss: BaseButton
 var actions: BoxContainer
 var heading_icon: TextureRect
 var project_focus: Button
@@ -40,7 +41,7 @@ var secondary_action: Callable
 func _ready() -> void:
 	hide()
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	var frame := preload("res://scripts/ui_theme.gd").gilt()
+	var frame := Ui.sheet(13)
 	add_theme_stylebox_override("panel", frame)
 	rows = VBoxContainer.new()
 	rows.add_theme_constant_override("separation", 6)
@@ -50,7 +51,7 @@ func _ready() -> void:
 	heading_icon=ActionArt.picture("medallions/map",Vector2(35,35))
 	heading.add_child(heading_icon)
 	title = make_label(Color("f6dfac"))
-	title.add_theme_font_override("font", hud.ui_bold)
+	title.add_theme_font_override("font", Ui.title_font())
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heading.add_child(title)
 	project_focus=Button.new()
@@ -60,24 +61,18 @@ func _ready() -> void:
 	project_focus.pressed.connect(focus_project)
 	project_focus.hide()
 	heading.add_child(project_focus)
-	dismiss = Button.new()
-	dismiss.flat=true
+	dismiss = Ui.close_button(dismiss_panel)
 	dismiss.custom_minimum_size=Vector2(34,34)
-	ActionArt.decorate(dismiss,"medallions/close",28)
 	dismiss.tooltip_text = "Hide the opening guide for this game"
 	dismiss.accessibility_name=dismiss.tooltip_text
-	dismiss.pressed.connect(dismiss_panel)
 	heading.add_child(dismiss)
 	explanation = make_label(Color("eceee6"))
 	rows.add_child(explanation)
 	project_bar=ProgressBar.new()
-	project_bar.custom_minimum_size.y=6
+	project_bar.custom_minimum_size.y=11
 	project_bar.show_percentage=false
 	project_bar.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	var fill:=StyleBoxFlat.new()
-	fill.bg_color=Color("82a982")
-	fill.set_corner_radius_all(3)
-	project_bar.add_theme_stylebox_override("fill",fill)
+	project_bar.theme=Ui.shared()
 	project_bar.hide()
 	rows.add_child(project_bar)
 	stocks = make_label(Color("f5d992"))
@@ -103,7 +98,7 @@ func make_button() -> Button:
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.custom_minimum_size.y = 31.0
 	button.add_theme_color_override("font_color", Color("f6dfac"))
-	button.theme=hud.legacy_panel.theme
+	button.theme=Ui.shared()
 	return button
 
 func relayout(viewport: Vector2, scale: float) -> void:

@@ -35,7 +35,9 @@ static func picture(group:String,value:String) -> Texture2D:
 		if index<0 or not ResourceLoader.exists(ATLAS):return null
 		var art := AtlasTexture.new()
 		art.atlas = load(ATLAS)
-		art.region = cell(index)
+		# The HD build doubles the sheet, so the cells follow its real width.
+		var k:float=art.atlas.get_width()/float(COLUMNS*SIDE);var at:=cell(index)
+		art.region = Rect2(Vector2(at.position)*k,Vector2(at.size)*k)
 		art.filter_clip = true
 		cache[id] = art
 	return cache[id]

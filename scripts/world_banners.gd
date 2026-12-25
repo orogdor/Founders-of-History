@@ -9,7 +9,6 @@ const Raids=preload("res://scripts/world_raids.gd")
 const Discoveries=preload("res://scripts/world_discoveries.gd")
 const Rural=preload("res://scripts/ai_rural.gd")
 const UiTheme=preload("res://scripts/ui_theme.gd")
-const PLATE:=Color(0.055,0.105,0.150,0.93)
 const FOOD:=preload("res://assets/ui/ui-art-v263_res_food.webp")
 
 var overlay: Control
@@ -47,6 +46,41 @@ func screen(at: Vector3) -> Variant:
 	var p:Vector2=host.camera.unproject_position(at)
 	return p if Rect2(Vector2(-130,-60),overlay.size+Vector2(260,130)).has_point(p) else null
 
+## One look for every town on both maps: the residents in a carved ring over the colour of the
+## realm, the name in gilt capitals on an enamel plate. `state` is normal, lit or warn.
+static var plates:={}
+static func plate(state: String) -> StyleBox:
+	if not plates.has(state):plates[state]=UiTheme.card(state,0,0)
+	return plates[state]
+
+static func measure(name: String,u: float,tail: float) -> Vector2:
+	return Vector2(UiTheme.title_font().get_string_size(name,HORIZONTAL_ALIGNMENT_LEFT,-1,roundi(16*u)).x+34.0*u+22.0*u+tail,28.0*u)
+
+static func paint(view: CanvasItem,rect: Rect2,name: String,count: String,tint: Color,u: float,state:="normal",progress:=-1.0,growing:=true) -> Vector2:
+	var radius:=17.0*u;var hub:=Vector2(rect.position.x+radius,rect.get_center().y)
+	var body:=Rect2(hub.x,rect.position.y,rect.end.x-hub.x,rect.size.y)
+	view.draw_rect(body.grow(1.5*u).grow_individual(0,-2*u,0,3*u),Color(0,0,0,.30))
+	view.draw_style_box(plate(state),body)
+	view.draw_rect(Rect2(hub.x,rect.position.y+3.2*u,body.size.x-3.4*u,2.4*u),Color(tint,.92))
+	var letters:=UiTheme.title_font();var size:=roundi(16*u);var at:=Vector2(rect.position.x+radius*2+8*u,rect.get_center().y+size*.40+1.0*u)
+	view.draw_string(letters,at+Vector2(0,1.2*u),name,HORIZONTAL_ALIGNMENT_LEFT,-1,size,Color(0,0,0,.65))
+	view.draw_string(letters,at,name,HORIZONTAL_ALIGNMENT_LEFT,-1,size,UiTheme.TEXT_TITLE)
+	view.draw_circle(hub+Vector2(0,2.5*u),radius+3.0*u,Color(0,0,0,.34),true,-1.0,true)
+	view.draw_circle(hub,radius,Color("0b1826"),true,-1.0,true)
+	view.draw_circle(hub,radius-(2.6*u if progress>=0.0 else 0.0),tint.darkened(.20),true,-1.0,true)
+	view.draw_circle(hub-Vector2(0,radius*.22),radius*.62,Color(tint.lightened(.22),.34),true,-1.0,true)
+	# The rim of an own town fills up to the next resident.
+	if progress>=0.0:
+		view.draw_arc(hub,radius-1.3*u,-PI/2,TAU-PI/2,40,Color(1,1,1,.14),2.6*u,true)
+		if progress>.01:view.draw_arc(hub,radius-1.3*u,-PI/2,-PI/2+TAU*progress,40,Color("ffe08a") if growing else Color("e08a68"),2.6*u,true)
+	var ring:=radius/.76
+	view.draw_texture_rect(UiTheme.Gilt.kit("ring_lit" if state=="lit" else "ring"),Rect2(hub-Vector2.ONE*ring,Vector2.ONE*ring*2.0),false)
+	var bold:=UiTheme.bold();var digits:=roundi((15 if count.length()<3 else 12)*u)
+	var wide:=bold.get_string_size(count,HORIZONTAL_ALIGNMENT_LEFT,-1,digits).x
+	view.draw_string_outline(bold,hub+Vector2(-wide*.5,digits*.36),count,HORIZONTAL_ALIGNMENT_LEFT,-1,digits,roundi(3*u),Color(0,0,0,.65))
+	view.draw_string(bold,hub+Vector2(-wide*.5,digits*.36),count,HORIZONTAL_ALIGNMENT_LEFT,-1,digits,Color.WHITE)
+	return hub
+
 func alarm(city: Dictionary) -> String:
 	if city.get("besieged",false):return "siege"
 	for raid in host.game.get("raidsV276",[]):
@@ -55,7 +89,7 @@ func alarm(city: Dictionary) -> String:
 	return ""
 
 func draw_towns() -> void:
-	var u:=unit_scale();var font:Font=host.game_hud.ui_bold
+	var u:=unit_scale()
 	var pulse:=.5+.5*sin(Time.get_ticks_msec()*.006)
 	var shown: Array=[]
 	for city:Dictionary in host.game.get("cities",[]):
@@ -74,45 +108,24 @@ func draw_towns() -> void:
 		var p:Vector2=entry[0];var city:Dictionary=entry[1];var team:=int(city.team);var own:=team==0
 		var realm:Dictionary=city.economy.realms[team];var tint:=Setup.tint(team)
 		var active:bool=own and int(host.active_city_index)<host.game.cities.size() and host.game.cities[int(host.active_city_index)]==city
-		var size:=roundi(16*u);var name:=str(city.get("name","Town"))
-		var width:=font.get_string_size(name,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x
+		var name:=str(city.get("name","Town"))
 		var trouble:=alarm(city) if own else ""
 		var relation:=str(Rules.relation(host.game,0,team)) if not own else ""
 		var tail:=(26.0*u if not trouble.is_empty() else 0.0)+(22.0*u if relation=="war" else 0.0)
-		var radius:=17.0*u;var tall:=26.0*u
-		var rect:=Rect2(p.x-(width+radius*2+20*u+tail)*.5,p.y-tall-13*u,width+radius*2+20*u+tail,tall)
+		var full:=measure(name,u,tail);var tall:=full.y;var radius:=17.0*u
+		var rect:=Rect2(Vector2(p.x-full.x*.5,p.y-tall-13*u),full)
 		for other in taken:
 			if other.intersects(rect):rect.position.y=other.position.y-tall-10*u
 		taken.append(rect)
-		var plate:=PackedVector2Array([rect.position+Vector2(radius,0),Vector2(rect.end.x-9*u,rect.position.y),Vector2(rect.end.x,rect.get_center().y),Vector2(rect.end.x-9*u,rect.end.y),Vector2(rect.position.x+radius,rect.end.y)])
 		var edge:=UiTheme.GOLD_BRIGHT if active else Color("e06a50") if relation=="war" else Color("8fd0a0") if relation=="friendly" else UiTheme.GOLD if own else tint.lightened(.25)
 		# Pointer to the town itself.
 		if entry[2]!=null:
 			var foot:=Vector2(rect.get_center().x,rect.end.y)
-			overlay.draw_line(foot,Vector2(p.x,p.y-2*u),Color(edge,.75),1.5*u,true)
-			overlay.draw_circle(Vector2(p.x,p.y-1*u),2.4*u,edge)
-		var shade:=PackedVector2Array()
-		for corner in plate:shade.append(corner+Vector2(0,3*u))
-		overlay.draw_colored_polygon(shade,Color(0,0,0,.34))
-		overlay.draw_colored_polygon(plate,PLATE)
-		overlay.draw_rect(Rect2(rect.position+Vector2(radius,0),Vector2(rect.size.x-radius-9*u,3.2*u)),tint)
-		plate.append(plate[0]);overlay.draw_polyline(plate,edge,(2.0 if active else 1.3)*u,true)
-		overlay.draw_string(font,Vector2(rect.position.x+radius*2+5*u,rect.get_center().y+size*.37),name,HORIZONTAL_ALIGNMENT_LEFT,-1,size,UiTheme.TEXT)
-		# The roundel holds the residents; its rim fills up to the next one.
-		var hub:=Vector2(rect.position.x+radius,rect.get_center().y)
-		overlay.draw_circle(hub+Vector2(0,2.5*u),radius+1.5*u,Color(0,0,0,.36))
-		overlay.draw_circle(hub,radius+1.0*u,PLATE.darkened(.35))
-		overlay.draw_circle(hub,radius-3.2*u,tint.darkened(.12))
-		if own:
-			var progress:=clampf(float(realm.get("growthProgress",0))/maxf(.01,float(realm.get("growthNeed",1))),0,1)
-			overlay.draw_arc(hub,radius-1.4*u,-PI/2,TAU-PI/2,40,Color(1,1,1,.16),2.8*u,true)
-			var growing:bool=not realm.get("foodShortage",false) and not realm.get("housingShortage",false)
-			if progress>.01:overlay.draw_arc(hub,radius-1.4*u,-PI/2,-PI/2+TAU*progress,40,Color("f1cf7a") if growing else Color("d98a6a"),2.8*u,true)
-		overlay.draw_arc(hub,radius+.6*u,0,TAU,40,edge,1.4*u,true)
-		var count:=str(floori(float(realm.pop)));var digits:=roundi((15 if count.length()<3 else 12)*u)
-		var count_width:=font.get_string_size(count,HORIZONTAL_ALIGNMENT_LEFT,-1,digits).x
-		overlay.draw_string_outline(font,hub+Vector2(-count_width*.5,digits*.36),count,HORIZONTAL_ALIGNMENT_LEFT,-1,digits,roundi(3*u),Color(0,0,0,.65))
-		overlay.draw_string(font,hub+Vector2(-count_width*.5,digits*.36),count,HORIZONTAL_ALIGNMENT_LEFT,-1,digits,Color.WHITE)
+			overlay.draw_line(foot,Vector2(p.x,p.y-2*u),Color(0,0,0,.4),3.4*u,true)
+			overlay.draw_line(foot,Vector2(p.x,p.y-2*u),Color(edge,.9),1.6*u,true)
+			overlay.draw_circle(Vector2(p.x,p.y-1*u),3.4*u,Color(0,0,0,.5));overlay.draw_circle(Vector2(p.x,p.y-1*u),2.4*u,edge)
+		var progress:=clampf(float(realm.get("growthProgress",0))/maxf(.01,float(realm.get("growthNeed",1))),0,1) if own else -1.0
+		var hub:=paint(overlay,rect,name,str(floori(float(realm.pop))),tint,u,"lit" if active else "warn" if relation=="war" else "normal",progress,not realm.get("foodShortage",false) and not realm.get("housingShortage",false))
 		var mark:=Vector2(rect.end.x-18*u,rect.get_center().y)
 		if trouble=="food":overlay.draw_texture_rect(FOOD,Rect2(mark-Vector2.ONE*10*u,Vector2.ONE*20*u),false,Color(1,.62+.3*pulse,.55))
 		elif not trouble.is_empty() or relation=="war":swords(mark,8.0*u,Color("ff8a66").lerp(Color("ffd2b0"),pulse if not trouble.is_empty() else 0.0))
@@ -156,21 +169,13 @@ func draw_places() -> void:
 			if p!=null:tag(p,str(parent.name)+" · "+tr(kind),Setup.tint(int(parent.team)),font,u,{"kind":"landmark","tile":host.selected,"own":false})
 
 func tag(p: Vector2,text: String,color: Color,font: Font,u: float,region: Dictionary) -> void:
-	var size:=roundi(12*u);var width:=font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x
-	var rect:=Rect2(p.x-(width+22*u)*.5,p.y-20*u,width+22*u,19*u)
+	var size:=roundi(12.5*u);var width:=font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x
+	var rect:=Rect2(p.x-(width+27*u)*.5,p.y-23*u,width+27*u,22*u)
 	taken.append(rect)
-	overlay.draw_style_box(plain(u),rect)
-	overlay.draw_circle(Vector2(rect.position.x+10*u,rect.get_center().y),3.6*u,color)
-	overlay.draw_string(font,Vector2(rect.position.x+17*u,rect.get_center().y+size*.36),text,HORIZONTAL_ALIGNMENT_LEFT,-1,size,Color("e9dcc0"))
+	overlay.draw_style_box(plate("normal"),rect)
+	overlay.draw_circle(Vector2(rect.position.x+11*u,rect.get_center().y),4.6*u,Color("2b1504"));overlay.draw_circle(Vector2(rect.position.x+11*u,rect.get_center().y),3.5*u,color)
+	overlay.draw_string(font,Vector2(rect.position.x+19*u,rect.get_center().y+size*.36),text,HORIZONTAL_ALIGNMENT_LEFT,-1,size,Color("e9dcc0"))
 	region.rect=rect;regions.append(region)
-
-var plate_box: StyleBoxFlat
-func plain(u: float) -> StyleBoxFlat:
-	if plate_box==null:
-		plate_box=StyleBoxFlat.new();plate_box.bg_color=Color(PLATE,.80);plate_box.border_color=Color(UiTheme.GOLD_DIM,.75)
-		plate_box.set_border_width_all(1)
-	plate_box.set_corner_radius_all(roundi(5*u))
-	return plate_box
 
 ## Shields over armies, raiders and ships. The number counts the standing soldiers.
 func draw_forces() -> void:
@@ -198,7 +203,9 @@ func shield(at: Vector3,tint: Color,text: String,u: float,chosen: bool,hostile: 
 	overlay.draw_colored_polygon(outline,tint.darkened(.18))
 	overlay.draw_colored_polygon(PackedVector2Array([outline[0],outline[1],outline[2],c+Vector2(-w,h*.15)]),tint)
 	outline.append(outline[0])
-	overlay.draw_polyline(outline,Color("fff0c4") if chosen else Color("ffc7a8") if hostile else UiTheme.GOLD,(2.4 if chosen else 1.4)*u,true)
+	overlay.draw_polyline(outline,Color("2b1504"),(4.6 if chosen else 3.8)*u,true)
+	overlay.draw_polyline(outline,Color("fff0c4") if chosen else Color("ff9a78") if hostile else Color("dda23c"),(2.6 if chosen else 2.0)*u,true)
+	overlay.draw_polyline(outline,Color(1,.95,.78,.85),.7*u,true)
 	if text.is_empty():
 		swords(c-Vector2(0,2*u),6.0*u,Color(1,.96,.86));return
 	var font:Font=host.game_hud.ui_bold;var size:=roundi((13 if text.length()<3 else 10)*u)

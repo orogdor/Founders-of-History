@@ -37,13 +37,14 @@ var back: Button
 var tall_back: Button
 var tall_surface: Panel
 var tall_title: Label
-var tabs: HBoxContainer
 ## Room for the page itself. The scroller can be pinned wider for a moment by the page it is replacing.
 var room:=Vector2.ZERO
-var close: Button
+var close: TextureButton
 ## The pages of the dock, always in the same order, and the page each sub-page belongs to.
 const PAGES:=[["cities","Towns","cmd_city"],["build","Build","cmd_build"],["armies","Armies","cmd_army"],["trade","Trade","res_gold"],["diplomacy","Diplomacy","medallions/deed"],["journal","Notices","medallions/book"]]
 const PARENTS:={"city":"cities","labor":"cities","market":"trade","village_trade":"trade","ruins":""}
+## Size of the round cards while they are the tabs of a page: web_hud.gd place_cards().
+const TAB_RING:=78.0
 var scroller: ScrollContainer
 var row: HBoxContainer
 var search: LineEdit
@@ -63,8 +64,8 @@ var base_position:=Vector2.ZERO
 var base_dimensions:=Vector2.ZERO
 var diplomacy_feedback: String=""
 var diplomacy_feedback_team: int=-1
-var page_previous: Button
-var page_next: Button
+var page_previous: TextureButton
+var page_next: TextureButton
 var page_tween: Tween
 var market_panel:Control
 var embedded_overview: AcceptDialog
@@ -93,15 +94,7 @@ func _ready() -> void:
 	tall_title.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	tall_title.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 	tall_title.add_theme_font_override("font",UiTheme.title_font());tall_title.add_theme_color_override("font_color",Color("f3d997"));add_child(tall_title)
-	tabs=HBoxContainer.new();tabs.add_theme_constant_override("separation",6);tabs.hide();add_child(tabs)
-	for page:Array in PAGES:
-		var tab:=Button.new();tab.size_flags_horizontal=Control.SIZE_EXPAND_FILL;tab.clip_text=true;tab.focus_mode=Control.FOCUS_NONE
-		var art:=str(page[2]);tab.icon=load(UI+(art if "/" in art else "ui-art-v263_"+art)+".webp");tab.expand_icon=true
-		tab.pressed.connect(func():
-			if page[0]=="journal":hud.open_card("journal")
-			else:open_menu(page[0]))
-		tabs.add_child(tab)
-	close=Button.new();close.text="×";close.pressed.connect(close_menu);close.hide();add_child(close)
+	close=UiTheme.close_button(close_menu);close.hide();add_child(close)
 	scroller=ScrollContainer.new()
 	scroller.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	scroller.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_AUTO
@@ -109,23 +102,11 @@ func _ready() -> void:
 	add_child(scroller)
 	row=HBoxContainer.new();row.add_theme_constant_override("separation",6)
 	scroller.add_child(row)
-	page_previous=make_page_button("‹","Previous choices",-1);add_child(page_previous)
-	page_next=make_page_button("›","Next choices",1);add_child(page_next)
+	page_previous=UiTheme.round_button("back","Previous choices",page_cards.bind(-1),46);page_previous.hide();add_child(page_previous)
+	page_next=UiTheme.round_button("next","Next choices",page_cards.bind(1),46);page_next.hide();add_child(page_next)
 	var bar:=scroller.get_h_scroll_bar()
 	bar.changed.connect(update_paging);bar.value_changed.connect(func(_value):update_paging())
 	scroller.resized.connect(update_paging)
-
-func make_page_button(label: String,tooltip: String,direction: int) -> Button:
-	var button:=Button.new();button.text=label;button.tooltip_text=tooltip;button.focus_mode=Control.FOCUS_ALL
-	button.visible=false;button.pressed.connect(page_cards.bind(direction))
-	var normal:=StyleBoxFlat.new();normal.bg_color=Color("183043");normal.border_color=Color("be9854");normal.set_border_width_all(2);normal.set_corner_radius_all(8)
-	normal.set_content_margin_all(0)
-	var hover:=normal.duplicate();hover.bg_color=Color("365267");hover.border_color=Color("f3d997")
-	var disabled:=normal.duplicate();disabled.bg_color=Color(0.09,0.15,0.2,0.32);disabled.border_color=Color(0.75,0.60,0.33,0.30)
-	button.add_theme_stylebox_override("normal",normal);button.add_theme_stylebox_override("hover",hover);button.add_theme_stylebox_override("pressed",hover);button.add_theme_stylebox_override("disabled",disabled)
-	button.add_theme_color_override("font_color",Color("f3d997"));button.add_theme_color_override("font_disabled_color",Color(0.95,0.85,0.59,0.30))
-	if hud!=null and hud.ui_bold!=null:button.add_theme_font_override("font",hud.ui_bold)
-	return button
 
 func update_paging() -> void:
 	if page_previous==null or page_next==null:return
@@ -136,6 +117,7 @@ func update_paging() -> void:
 	if not show:return
 	page_previous.disabled=bar.value<=2.0
 	page_next.disabled=bar.value+bar.page>=bar.max_value-2.0
+	for button:TextureButton in [page_previous,page_next]:button.modulate=Color(.6,.6,.65,.55) if button.disabled else Color.WHITE
 
 func page_cards(direction: int) -> void:
 	var bar:=scroller.get_h_scroll_bar()
@@ -153,34 +135,24 @@ func set_geometry(pos: Vector2,dimensions: Vector2,card: Vector2) -> void:
 	var narrow:=dimensions.x<600.0
 	var tall:=visible
 	var root_page:=kind not in PARENTS
-	# Tabs on top, then the filters or the name of the sub-page, then the content.
-	var top:=54.0 if root_page and kind!="build" else 118.0 if kind=="build" and not narrow else 140.0 if kind=="build" else 94.0
-	var body:=214.0 if kind in ["cities","armies"] else 235.0 if kind in ["build","ruins"] else 400.0 if kind in ["city","market","labor"] else 272.0 if kind in ["diplomacy","trade"] else 330.0
-	var height:=minf(maxf(card.y,top+body+16.0),maxf(card.y,pos.y+card.y-82.0))
+	# The round tabs ride on the upper edge; below them the filters or the name of the
+	# sub-page, then the content.
+	var top:=58.0 if root_page and kind!="build" else 124.0 if kind=="build" and not narrow else 146.0 if kind=="build" else 100.0
+	var body:=218.0 if kind in ["cities","armies"] else 238.0 if kind in ["build","ruins"] else 400.0 if kind in ["city","market","labor"] else 272.0 if kind in ["diplomacy","trade"] else 330.0
+	var height:=minf(maxf(card.y,top+body+22.0),maxf(card.y,pos.y+card.y-124.0))
 	position=pos-Vector2(0,height-card.y);size=Vector2(dimensions.x,height)
 	tall_surface.visible=tall;tall_surface.size=size
-	tabs.visible=tall;close.visible=tall
-	tabs.position=Vector2(12,10);tabs.size=Vector2(size.x-62,36)
-	close.position=Vector2(size.x-46,10);close.size=Vector2(36,36);close.add_theme_font_size_override("font_size",22)
-	close.tooltip_text=tr("Close (Esc)");close.accessibility_name=close.tooltip_text
-	for style:String in ["normal","hover","pressed"]:close.add_theme_stylebox_override(style,UiTheme.button_plate(style,4,0))
-	var here:String=PARENTS.get(kind,kind)
-	for i in PAGES.size():
-		var tab:Button=tabs.get_child(i);var chosen:bool=PAGES[i][0]==here
-		tab.text="" if size.x<560 else tr(PAGES[i][1],"menu");tab.tooltip_text=tr(PAGES[i][1],"menu");tab.accessibility_name=tab.tooltip_text
-		tab.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER if tab.text.is_empty() else HORIZONTAL_ALIGNMENT_LEFT
-		tab.add_theme_constant_override("icon_max_width",24);tab.add_theme_font_size_override("font_size",15)
-		tab.add_theme_font_override("font",UiTheme.bold())
-		tab.add_theme_stylebox_override("normal",UiTheme.button_plate("pressed" if chosen else "normal",8,4))
-		tab.add_theme_color_override("font_color",Color("fff0c4") if chosen else Color("d6cdb6"))
+	close.visible=tall
+	close.position=Vector2(size.x-58,14);close.size=Vector2(40,40)
 	tall_back.visible=tall and not root_page
-	tall_back.text="‹ "+tr("Back");tall_back.position=Vector2(18,54);tall_back.size=Vector2(84,32);tall_back.add_theme_font_size_override("font_size",15)
+	tall_back.text="‹ "+tr("Back");tall_back.position=Vector2(24,60);tall_back.size=Vector2(96,34);tall_back.add_theme_font_size_override("font_size",15)
 	tall_title.visible=tall and not root_page
 	tall_title.text={"market":tr("City market"),"city":tr("Town overview"),"labor":tr("Labour"),"ruins":tr("Ruins"),"village_trade":tr("Village trade")}.get(kind,"")
-	tall_title.position=Vector2(116,54);tall_title.size=Vector2(maxf(0,size.x-140),32)
-	tall_title.add_theme_font_size_override("font_size",19)
-	scroller.position=Vector2(18,top)
-	var gutter:=16.0
+	tall_title.position=Vector2(136,60);tall_title.size=Vector2(maxf(0,size.x-210),34)
+	tall_title.add_theme_font_size_override("font_size",21)
+	if tall and hud!=null and hud.dock_menu==self:hud.place_cards(true)
+	scroller.position=Vector2(24,top)
+	var gutter:=22.0
 	# Keep content minimum heights from forcing the dock beyond the viewport.
 	scroller.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_AUTO
 	# The outgoing row of trade cards can be wider than a phone. Disabling
@@ -192,9 +164,9 @@ func set_geometry(pos: Vector2,dimensions: Vector2,card: Vector2) -> void:
 	room=Vector2(maxf(0,size.x-scroller.position.x-gutter),maxf(0,size.y-scroller.position.y-gutter))
 	scroller.size=room
 	row.add_theme_constant_override("separation",12)
-	var paging_size:=Vector2(30,64);var middle:=scroller.position.y+(scroller.size.y-paging_size.y)*.5
-	page_previous.position=Vector2(4,middle);page_next.position=Vector2(size.x-paging_size.x-4,middle)
-	for button:Button in [page_previous,page_next]:button.size=paging_size;button.add_theme_font_size_override("font_size",24)
+	var paging_size:=Vector2(46,46);var middle:=scroller.position.y+(scroller.size.y-paging_size.y)*.5
+	page_previous.position=Vector2(-10,middle);page_next.position=Vector2(size.x-paging_size.x+10,middle)
+	for button:TextureButton in [page_previous,page_next]:button.size=paging_size
 	update_paging()
 	if visible:rebuild()
 
@@ -215,6 +187,7 @@ func open_menu(mode: String) -> void:
 	hud.set_main_cards_visible(false)
 	hud.legacy_panel.visible=false
 	set_geometry(base_position,base_dimensions,card_size)
+	hud.place_cards(true)
 
 ## One step up: a sub-page returns to the page it was opened from.
 func leave_page() -> void:
@@ -227,6 +200,7 @@ func close_menu() -> void:
 	visible=false;kind="";host.cancel_build_placement()
 	update_paging()
 	hud.set_main_cards_visible(true)
+	hud.place_cards(true)
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if visible and not host.build_placement_mode and event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
@@ -370,10 +344,11 @@ func rebuild_categories(available: Array) -> void:
 		var button:=ActionArt.medal(pictures[id],"" if hide_title else text,select_build_category.bind(id),build_category==id)
 		if id=="commons":
 			button.name="TownLife"
-			button.icon=load(CivicTool.icon("square",int(host.game.ages[0])))
+			button.icon=ActionArt.coin(ActionArt.texture("tech/village_council"))
 		button.tooltip_text=text+(" · "+str(count) if count else "")
 		button.accessibility_name=button.tooltip_text
 		button.add_theme_font_size_override("font_size",12 if size.x<760 else 14)
+		button.custom_minimum_size.x=58
 		category_bar.add_child(button)
 
 func select_build_category(id: String) -> void:
@@ -398,7 +373,7 @@ func make_card(title: String,art_name: String,subtitle: String,action: Callable,
 	image.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	image.anchor_left=0.065;image.anchor_right=0.935;image.anchor_top=0.05;image.anchor_bottom=0.69
 	image.mouse_filter=Control.MOUSE_FILTER_IGNORE;button.add_child(image)
-	var frame:=TextureRect.new();frame.texture=load(UI+"ui-art-v310_card_frame.webp")
+	var frame:=TextureRect.new();frame.name="Frame";frame.texture=UiTheme.Gilt.kit("deed")
 	frame.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;frame.stretch_mode=TextureRect.STRETCH_SCALE
 	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);frame.mouse_filter=Control.MOUSE_FILTER_IGNORE;button.add_child(frame)
 	var label:=Label.new();label.text=title
@@ -424,29 +399,26 @@ func make_card(title: String,art_name: String,subtitle: String,action: Callable,
 	if catalogue:
 		button.accessibility_name=title
 		button.add_theme_stylebox_override("normal",StyleBoxEmpty.new())
-		button.mouse_entered.connect(func():button.modulate=Color(1.13,1.12,1.08) if not button.disabled else Color.WHITE)
-		button.mouse_exited.connect(func():button.modulate=Color.WHITE)
+		button.mouse_entered.connect(func():
+			if not button.disabled:frame.texture=UiTheme.Gilt.kit("deed_lit");image.self_modulate=Color(1.12,1.10,1.05))
+		button.mouse_exited.connect(func():frame.texture=UiTheme.Gilt.kit("deed");image.self_modulate=Color.WHITE)
 	return button
 
 func add_card(title: String,art_name: String,subtitle: String,action: Callable,enabled:=true) -> void:
 	row.add_child(make_card(title,art_name,subtitle,action,enabled))
 
 ## A town, a settler, an army or a ship: portrait, name, facts and its own orders.
-const TILE:=Vector2(300,196)
+const TILE:=Vector2(318,204)
 func tile(title: String,picture: String,facts: String,action: Callable,orders:=[],chosen:=false,enabled:=true) -> Button:
 	var card:=Button.new();card.custom_minimum_size=TILE;card.focus_mode=Control.FOCUS_NONE
 	card.tooltip_text=title;card.accessibility_name=title+". "+facts;card.disabled=not enabled
 	if enabled:card.pressed.connect(action)
-	card.add_theme_stylebox_override("normal",UiTheme.plate(Color("1f3a4a"),Color("132834"),UiTheme.GOLD if chosen else Color("6f6040"),8,0,0,.08))
-	card.add_theme_stylebox_override("hover",UiTheme.plate(Color("2b4b5e"),Color("1a3443"),Color("e6c07a"),8,0,0,.14))
-	card.add_theme_stylebox_override("disabled",UiTheme.plate(Color("1a2c37"),Color("13222b"),Color("4c4433"),8,0,0,.04))
+	UiTheme.card_button(card,chosen)
 	var column:=VBoxContainer.new();column.mouse_filter=Control.MOUSE_FILTER_IGNORE;column.add_theme_constant_override("separation",8)
-	column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT,Control.PRESET_MODE_MINSIZE,12);card.add_child(column)
+	column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT,Control.PRESET_MODE_MINSIZE,14);card.add_child(column)
 	var upper:=HBoxContainer.new();upper.mouse_filter=Control.MOUSE_FILTER_IGNORE;upper.add_theme_constant_override("separation",12);upper.size_flags_vertical=Control.SIZE_EXPAND_FILL;column.add_child(upper)
-	var frame:=PanelContainer.new();frame.mouse_filter=Control.MOUSE_FILTER_IGNORE;frame.size_flags_vertical=Control.SIZE_SHRINK_BEGIN
-	frame.add_theme_stylebox_override("panel",UiTheme.box(Color("0d1a22"),Color("a5844a"),1,6,2,2));upper.add_child(frame)
-	var face:=TextureRect.new();face.texture=load(picture) if ResourceLoader.exists(picture) else ActionArt.texture("city");face.custom_minimum_size=Vector2(82,96)
-	face.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;face.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED;face.mouse_filter=Control.MOUSE_FILTER_IGNORE;frame.add_child(face)
+	var face:=UiTheme.portrait(load(picture) if ResourceLoader.exists(picture) else ActionArt.texture("city"),108,chosen)
+	face.size_flags_vertical=Control.SIZE_SHRINK_BEGIN;upper.add_child(face)
 	if not enabled:face.modulate=Color(.6,.6,.6)
 	var words:=VBoxContainer.new();words.mouse_filter=Control.MOUSE_FILTER_IGNORE;words.size_flags_horizontal=Control.SIZE_EXPAND_FILL;words.add_theme_constant_override("separation",3);upper.add_child(words)
 	var name_label:=Label.new();name_label.text=title;name_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;name_label.max_lines_visible=2;name_label.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -532,7 +504,7 @@ func populate_diplomacy() -> void:
 		var style:=UiTheme.card_box();panel.add_theme_stylebox_override("panel",style)
 		var column:=VBoxContainer.new();column.add_theme_constant_override("separation",8);panel.add_child(column);row.add_child(panel)
 		var header:=HBoxContainer.new();column.add_child(header)
-		var banner:=TextureRect.new();banner.texture=preload("res://scripts/mythic_ui.gd").icon("shield");banner.modulate=preload("res://scripts/match_setup.gd").tint(team);banner.custom_minimum_size=Vector2(38,38);banner.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;header.add_child(banner)
+		header.add_child(preload("res://scripts/realm_shield.gd").of(team,Vector2(46,54)))
 		var name:=Label.new();name.text=names[team];name.add_theme_font_override("font",UiTheme.title_font());name.add_theme_color_override("font_color",Color("f3d997"));name.add_theme_font_size_override("font_size",19);header.add_child(name)
 		var divider:=HSeparator.new();column.add_child(divider)
 		var counters:=HBoxContainer.new();counters.add_theme_constant_override("separation",10);column.add_child(counters)
@@ -673,7 +645,8 @@ func populate_notice_items(feed:VBoxContainer)->void:
 	for entry:Dictionary in entries:
 		var frame:=PanelContainer.new()
 		frame.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-		var art:=UiTheme.plate(Color("1b303d") if entry.read else Color("26424f"),Color("142530") if entry.read else Color("1a303c"),Color("5f5439") if entry.read else Color("d5a856"),7,12,9,.06)
+		var art:=UiTheme.card("normal" if entry.read else "lit",16,11)
+		if not entry.read:art.ground_tint=Color(1.35,1.32,1.28)
 		frame.add_theme_stylebox_override("panel",art);feed.add_child(frame)
 		var column:=VBoxContainer.new();column.add_theme_constant_override("separation",5);frame.add_child(column)
 		var heading:=Label.new()
@@ -724,7 +697,7 @@ func populate_journal() -> void:
 	var tabs:=HFlowContainer.new();tabs.add_theme_constant_override("h_separation",6);feed.add_child(tabs)
 	var board_tab:=notice_button(tr("Notice board")+" (%d)"%TownNotices.unread(host.game),show_journal_page.bind(true))
 	var log_tab:=notice_button(tr("Journal"),show_journal_page.bind(false))
-	for state:String in ["normal","hover"]:(board_tab if journal_board else log_tab).add_theme_stylebox_override(state,UiTheme.button_plate("pressed"))
+	UiTheme.choose(board_tab if journal_board else log_tab,true)
 	tabs.add_child(board_tab);tabs.add_child(log_tab)
 	if host.city_created:
 		var heroes_tab:=notice_button(tr("Heroes"),func():close_menu();host.open_hero_ledger())
@@ -760,9 +733,7 @@ func populate_journal() -> void:
 		var event: Dictionary=shown[i]
 		var category:=journal_kind(event)
 		var item:=Button.new();item.custom_minimum_size.y=68;item.alignment=HORIZONTAL_ALIGNMENT_LEFT;feed.add_child(item)
-		var box:=StyleBoxFlat.new();box.bg_color=Color("192e3e");box.border_color=Color("5f563f");box.set_border_width_all(1);box.set_corner_radius_all(5)
-		var hover:=box.duplicate();hover.bg_color=Color("294355");hover.border_color=Color("b89a5c")
-		item.add_theme_stylebox_override("normal",box);item.add_theme_stylebox_override("hover",hover);item.add_theme_stylebox_override("pressed",hover);item.add_theme_stylebox_override("focus",StyleBoxEmpty.new())
+		UiTheme.card_button(item);item.add_theme_stylebox_override("focus",StyleBoxEmpty.new())
 		var content:=HBoxContainer.new();content.mouse_filter=Control.MOUSE_FILTER_IGNORE;content.add_theme_constant_override("separation",12)
 		content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);content.offset_left=10;content.offset_right=-12;content.offset_top=6;content.offset_bottom=-6;item.add_child(content)
 		var picture:=TextureRect.new();picture.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;picture.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;picture.custom_minimum_size=Vector2(48,52);picture.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -1088,9 +1059,10 @@ func populate_villages() -> void:
 	if host.city_created:
 		var city:Dictionary=host.game.cities[host.active_city_index]
 		var market:=make_trade_group(str(city.name),tr("Market, orders and taxes"),"cmd_city")
+		var links:=GridContainer.new();links.columns=2;links.add_theme_constant_override("h_separation",8);links.add_theme_constant_override("v_separation",8);market.add_child(links)
 		for pair in [["needs","grain","Households"],["orders","parcel","Supplies"],["routes","map","Routes"],["tax","coins","Taxes"]]:
-			var link:=Button.new();link.text=tr(pair[2]);link.alignment=HORIZONTAL_ALIGNMENT_LEFT;link.pressed.connect(open_market.bind(pair[0]));ActionArt.decorate(link,"medallions/"+pair[1],24)
-			market.add_child(link)
+			var link:=Button.new();link.text=tr(pair[2]);link.alignment=HORIZONTAL_ALIGNMENT_LEFT;link.size_flags_horizontal=Control.SIZE_EXPAND_FILL;link.custom_minimum_size.y=40;link.pressed.connect(open_market.bind(pair[0]));ActionArt.decorate(link,"medallions/"+pair[1],24)
+			links.add_child(link)
 	var research: Dictionary=host.game.research[0]
 	var topic: String=Research.translated(Research.DATA.data.techs[research.active].name) if research.active!=null else tr("Choose a topic")
 	var treasury:=make_trade_group("Kingdom treasury",topic,"cmd_research")
@@ -1142,12 +1114,14 @@ func trade_shortfall(stock: Dictionary,cost: Dictionary) -> Dictionary:
 	return missing
 
 func make_trade_group(title: String,subtitle: String,icon_name: String) -> VBoxContainer:
-	var panel:=PanelContainer.new();panel.custom_minimum_size=Vector2(clampf(card_size.x*2.12,180,280),maxf(0,scroller.size.y-10.0))
+	var panel:=PanelContainer.new();panel.custom_minimum_size=Vector2(clampf(card_size.x*2.4,200,336),maxf(0,scroller.size.y-10.0))
 	var style:=UiTheme.card_box();panel.add_theme_stylebox_override("panel",style)
 	var scroll:=ScrollContainer.new();scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;panel.add_child(scroll)
 	var column:=VBoxContainer.new();column.size_flags_horizontal=Control.SIZE_EXPAND_FILL;column.add_theme_constant_override("separation",8);scroll.add_child(column);row.add_child(panel)
 	var heading:=HBoxContainer.new();column.add_child(heading)
-	var illustration:=TextureRect.new();illustration.texture=load(UI+"ui-art-v263_"+icon_name+".webp");illustration.custom_minimum_size=Vector2(42,42);illustration.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;illustration.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;heading.add_child(illustration)
+	heading.add_theme_constant_override("separation",10)
+	var painting:String={"cmd_city":"tech/city_trade","cmd_research":"tech/guild_accounts","cmd_explore":"tech/trade_roads","res_gold":"tech/commerce"}.get(icon_name,"tech/city_trade")
+	heading.add_child(UiTheme.portrait(ActionArt.texture(painting),66))
 	var label:=Label.new();label.text=title;label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;label.size_flags_horizontal=Control.SIZE_EXPAND_FILL;label.add_theme_font_override("font",UiTheme.title_font());label.add_theme_font_size_override("font_size",18);label.add_theme_color_override("font_color",UiTheme.TEXT_TITLE);heading.add_child(label)
 	var description:=Label.new();description.text=subtitle;description.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;column.add_child(description)
 	return column

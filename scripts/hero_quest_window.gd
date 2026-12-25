@@ -12,12 +12,9 @@ const Medals = preload("res://scripts/ui_action_art.gd")
 # the notice feed still have their original entry points and actions.
 var board_town := ""
 
-const NIGHT := Color("#121f28")
-const PANEL := Color("#192b35")
-const CARD := Color("#203642")
 const PARCHMENT := Color("#f6e8cd")
-const TEXT := Color("#e2e8e4")
-const MUTED := Color("#a5bcbc")
+const TEXT := UI.TEXT
+const MUTED := UI.TEXT_DIM
 const GOLD := Color("#edc27a")
 const GREEN := Color("#a1d1b3")
 const RED := Color("#e8a395")
@@ -44,10 +41,11 @@ var _counts: Label
 func _ready() -> void:
 	title = tr("Hero stories") if board_town.is_empty() else tr("Hero notice board")
 	min_size = Vector2i(320, 340)
-	size = Vector2i(620, 670)
+	size = Vector2i(720, 720)
 	exclusive = false
 	close_requested.connect(_dismiss)
 	window_input.connect(_window_input)
+	UI.style_window(self)
 	_build()
 
 func open(quests: Array, city_id: int = -1) -> void:
@@ -95,7 +93,7 @@ func _is_finished(row: Dictionary) -> bool:
 func _build() -> void:
 	var pale := PanelContainer.new()
 	pale.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	pale.add_theme_stylebox_override("panel", UI.gilt(16., 21., 19.))
+	pale.add_theme_stylebox_override("panel", UI.floor_box(30, 24))
 	add_child(pale)
 
 	_root = VBoxContainer.new()
@@ -104,13 +102,15 @@ func _build() -> void:
 	var heading := HBoxContainer.new()
 	heading.add_theme_constant_override("separation", 13)
 	_root.add_child(heading)
-	heading.add_child(Medals.picture("journal", Vector2(63, 63)))
+	heading.add_child(UI.portrait(Medals.texture("tech/writing"), 78))
 	var copy := VBoxContainer.new()
 	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heading.add_child(copy)
 	var headline := _label(title if board_town.is_empty() else board_town, 23, GOLD)
-	headline.add_theme_font_override("font", UI.bold())
+	headline.add_theme_font_override("font", UI.title_font())
+	headline.visible = not board_town.is_empty()
 	copy.add_child(headline)
+	copy.alignment = BoxContainer.ALIGNMENT_CENTER
 	copy.add_child(_label(tr("Residents give heroes tasks. Heroes choose which ones to take."), 14, TEXT))
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 8)
@@ -171,7 +171,7 @@ func _render() -> void:
 	if shown.is_empty():
 		var empty := "No finished stories yet." if _show_finished else "There are no known calls for help or unfinished stories at the moment."
 		var entry := PanelContainer.new()
-		entry.add_theme_stylebox_override("panel", _box(PANEL, CARD, 1, 13))
+		entry.add_theme_stylebox_override("panel", UI.card("normal",15,12))
 		_rows.add_child(entry)
 		entry.add_child(_label(tr(empty), 15, MUTED))
 	else:
@@ -190,12 +190,13 @@ func _build_card(row: Dictionary) -> void:
 	var needs_help := bool(row.get("needsHelp", false)) and not _is_finished(row)
 	var card := PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.add_theme_stylebox_override("panel", _box(CARD, GOLD if needs_help else Color("#385463"), 1, 12))
+	card.add_theme_stylebox_override("panel", UI.card("lit" if needs_help else "normal",15,12))
 	_rows.add_child(card)
 	var info := VBoxContainer.new()
 	info.add_theme_constant_override("separation", 5)
 	card.add_child(info)
-	var heading := _label(tr(str(row.get("name", "Untitled story"))), 19, PARCHMENT)
+	var heading := _label(tr(str(row.get("name", "Untitled story"))), 19, UI.TEXT_TITLE)
+	heading.add_theme_font_override("font", UI.title_font())
 	info.add_child(heading)
 
 	var identity := PackedStringArray()
@@ -237,8 +238,8 @@ func _build_card(row: Dictionary) -> void:
 		bar.value = reached
 		bar.custom_minimum_size = Vector2(0, 7)
 		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		bar.add_theme_stylebox_override("background", _box(NIGHT, NIGHT, 0, 0, 3))
-		bar.add_theme_stylebox_override("fill", _box(GREEN if status == "done" else GOLD, NIGHT, 0, 0, 3))
+		bar.add_theme_stylebox_override("background", UI.gauge())
+		bar.add_theme_stylebox_override("fill", UI.gauge("green" if status == "done" else "gold"))
 		info.add_child(bar)
 	var reward := float(row.get("reward", 0))
 	if status == "done" and row.has("paid"):
@@ -281,22 +282,7 @@ func _button(words: String) -> Button:
 	button.text = words
 	button.custom_minimum_size = Vector2(0, 36)
 	button.add_theme_font_size_override("font_size", 14)
-	button.add_theme_color_override("font_color", TEXT)
-	button.add_theme_color_override("font_pressed_color", PARCHMENT)
-	button.add_theme_stylebox_override("normal", _box(Color("#28434e"), Color("#3d626d"), 1, 8))
-	button.add_theme_stylebox_override("hover", _box(Color("#345565"), MUTED, 1, 8))
-	button.add_theme_stylebox_override("pressed", _box(Color("#39505a"), GOLD, 1, 8))
-	button.add_theme_stylebox_override("focus", _box(Color(0, 0, 0, 0), PARCHMENT, 2, 0))
 	return button
-
-func _box(fill: Color, edge: Color, line: int, pad: int, rounding: int = 7) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = fill
-	style.border_color = edge
-	style.set_border_width_all(line)
-	style.set_corner_radius_all(rounding)
-	style.set_content_margin_all(float(pad))
-	return style
 
 func _map(c: int, r: int) -> void:
 	jump_to.emit(c, r)

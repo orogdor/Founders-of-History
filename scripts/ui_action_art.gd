@@ -2,7 +2,7 @@ extends RefCounted
 
 const ROOT:="res://assets/ui/"
 const ART:={
-	"back":"ui-art-v303_action_move", "map":"ui-art-v263_cmd_map",
+	"back":"medallions/return", "map":"ui-art-v263_cmd_map",
 	"layers":"ui-art-v303_map_layers", "focus":"ui-art-v303_action_focus",
 	"zoom_in":"ui-art-v303_map_zoom_in", "zoom_out":"ui-art-v303_map_zoom_out",
 	"walk":"ui-art-v263_unit_scout", "settler":"ui-art-v263_unit_settler",
@@ -13,8 +13,8 @@ const ART:={
 	"wood_wall":"tech/fortifications", "tower":"ui-art-v263_bld_watchtower",
 	"food":"ui-art-v263_res_food", "wood":"ui-art-v263_res_wood",
 	"stone":"ui-art-v263_res_stone", "gold":"ui-art-v263_res_gold",
-	"pasture":"ui-art-v263_bld_pasture", "trade":"ui-art-v306_card_trade",
-	"relations":"ui-art-v306_card_diplomacy", "journal":"tech/writing",
+	"pasture":"ui-art-v263_bld_pasture", "trade":"tech/city_trade",
+	"relations":"tech/civics", "journal":"tech/writing",
 	"research":"ui-art-v263_cmd_research", "services":"tech/road_construction",
 	"save":"tech/writing", "load":"tech/storage", "reroll":"ui-art-v263_cmd_explore",
 	"pause":"ui-art-v306_pause", "play":"ui-art-v306_play",
@@ -42,8 +42,41 @@ static func texture(key: String) -> Texture2D:
 		textures[id]=load(path) if ResourceLoader.exists(path) else load(ROOT+ART.trade+".webp")
 	return textures[id]
 
+## A square painting as a round coin in a carved ring. Pictures that are cut out already
+## (goods, tools, medallions) stay as they are.
+static var coins:={}
+static var coin_mask:Image
+static var coin_ring:Image
+static func coin(source: Texture2D) -> Texture2D:
+	if source==null or coins.has(source):return coins.get(source)
+	coins[source]=source
+	var image:=source.get_image()
+	if image==null or image.is_empty():return source
+	if image.is_compressed():image.decompress()
+	image.clear_mipmaps()
+	if image.detect_alpha()!=Image.ALPHA_NONE:return source
+	const SIDE:=112
+	const INNER:=92
+	if coin_mask==null:
+		coin_mask=Image.create_empty(INNER,INNER,false,Image.FORMAT_RGBA8)
+		for y in INNER:
+			for x in INNER:
+				if Vector2(x+.5-INNER*.5,y+.5-INNER*.5).length()<=INNER*.5:coin_mask.set_pixel(x,y,Color.WHITE)
+		coin_ring=preload("res://assets/ui/kit/ring.webp").get_image()
+		if coin_ring.is_compressed():coin_ring.decompress()
+		coin_ring.clear_mipmaps();coin_ring.convert(Image.FORMAT_RGBA8);coin_ring.resize(SIDE,SIDE,Image.INTERPOLATE_LANCZOS)
+	var side:=mini(image.get_width(),image.get_height())
+	var cut:=image.get_region(Rect2i((image.get_width()-side)/2,int((image.get_height()-side)*.3),side,side))
+	cut.convert(Image.FORMAT_RGBA8);cut.resize(INNER,INNER,Image.INTERPOLATE_LANCZOS)
+	var made:=Image.create_empty(SIDE,SIDE,false,Image.FORMAT_RGBA8)
+	made.blit_rect_mask(cut,coin_mask,Rect2i(0,0,INNER,INNER),Vector2i.ONE*((SIDE-INNER)/2))
+	made.blend_rect(coin_ring,Rect2i(0,0,SIDE,SIDE),Vector2i.ZERO)
+	made.generate_mipmaps()
+	coins[source]=ImageTexture.create_from_image(made)
+	return coins[source]
+
 static func decorate(button: Button,key: String,width:=23) -> void:
-	var icon:=texture(key)
+	var icon:=coin(texture(key))
 	if button.icon!=icon:button.icon=icon
 	button.expand_icon=true
 	button.add_theme_constant_override("icon_max_width",width)
@@ -89,27 +122,19 @@ static func medal(id: String, caption: String, action: Callable, selected := fal
 	button.add_theme_color_override("font_color", Color("ffe198") if selected else Color("eddebd"))
 	button.add_theme_color_override("icon_normal_color", Color.WHITE if selected else Color("e6e2d9"))
 	button.add_theme_color_override("icon_hover_color", Color(1.2, 1.15, 1.05))
-	# Transparent corners let the gilded surround show through.
-	for state in ["normal", "hover", "pressed", "focus", "disabled"]:
-		var style := StyleBoxFlat.new()
-		style.bg_color = Color(0,0,0,0)
-		style.set_corner_radius_all(5)
-		style.set_content_margin_all(3)
-		if selected or state in ["hover","pressed"]:
-			style.bg_color = Color("7a541b80") if selected else Color("6894b334")
-			style.border_color = Color("ffcb69") if selected else Color("a58752")
-			style.border_width_bottom = 2
-		if state == "focus":
-			style.bg_color = Color.TRANSPARENT
-			style.border_color = Color("ffe198")
-			style.set_border_width_all(1)
-		button.add_theme_stylebox_override(state,style)
+	# The chosen one lies on a lit card, the others only show theirs under the pointer.
+	const Ui:=preload("res://scripts/ui_theme.gd")
+	var rest:=StyleBoxEmpty.new();rest.set_content_margin_all(5)
+	button.add_theme_stylebox_override("normal",Ui.card("lit",5,5) if selected else rest)
+	button.add_theme_stylebox_override("hover",Ui.card("lit" if selected else "normal",5,5))
+	button.add_theme_stylebox_override("pressed",Ui.card("lit",5,5))
+	button.add_theme_stylebox_override("disabled",rest)
 	button.pressed.connect(action)
 	return button
 
 static func picture(id: String, dimensions: Vector2) -> TextureRect:
 	var rect := TextureRect.new()
-	rect.texture = texture(id)
+	rect.texture = coin(texture(id)) if dimensions.x<=64. else texture(id)
 	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	rect.custom_minimum_size = dimensions

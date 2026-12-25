@@ -4,30 +4,36 @@ var body: VBoxContainer
 var feedback: Label
 var scroll: ScrollContainer
 const Art=preload("res://scripts/ui_action_art.gd")
+const Ui=preload("res://scripts/ui_theme.gd")
+const Shield=preload("res://scripts/realm_shield.gd")
+## Everything about one realm lies on its own card.
+var target: VBoxContainer
 const Rules=preload("res://scripts/diplomacy_rules.gd")
 const Merchants=preload("res://scripts/world_merchants.gd")
 const Policy=preload("res://scripts/city_policy.gd")
 const Campaign=preload("res://scripts/campaign_state.gd")
 const Economy=preload("res://scripts/economy_rules.gd")
 func _ready() -> void:
- title=tr("Diplomacy");size=Vector2i(560,560);get_ok_button().text=tr("Close")
+ title=tr("Diplomacy");size=Vector2i(780,760);get_ok_button().text=tr("Close")
  preload("res://scripts/ui_theme.gd").style_dialog(self)
  scroll=ScrollContainer.new();add_child(scroll)
- body=VBoxContainer.new();body.size_flags_horizontal=Control.SIZE_EXPAND_FILL;body.add_theme_constant_override("separation",8);scroll.add_child(body)
+ body=VBoxContainer.new();body.size_flags_horizontal=Control.SIZE_EXPAND_FILL;body.add_theme_constant_override("separation",12);scroll.add_child(body)
 var focus_team:=-1
 func open_screen(team:=-1) -> void:
  focus_team=team
  scroll.scroll_vertical=0
- var viewport_size:=get_viewport().get_visible_rect().size
- scroll.custom_minimum_size=Vector2(maxf(180,minf(500,viewport_size.x-90)),maxf(150,minf(480,viewport_size.y-120)))
- rebuild();popup_centered();host.fit_game_dialog(self,Vector2i(560,560))
+ var viewport_size:Vector2=host.get_viewport().get_visible_rect().size
+ scroll.custom_minimum_size=Vector2(maxf(180,minf(700,viewport_size.x-90)),maxf(150,minf(620,viewport_size.y-240)))
+ rebuild();popup_centered();host.fit_game_dialog(self,Vector2i(780,780))
 func rebuild(message: String="") -> void:
  for child in body.get_children():body.remove_child(child);child.queue_free()
  var header:=HBoxContainer.new()
  body.add_child(header)
- header.add_child(Art.picture("relations",Vector2(42,54)))
+ header.add_theme_constant_override("separation",12)
+ header.add_child(Ui.portrait(Art.texture("tech/civics"),76))
  feedback=Label.new()
  feedback.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ feedback.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;feedback.size_flags_vertical=Control.SIZE_FILL
  feedback.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  feedback.text=message if not message.is_empty() else tr("Friendship opens trade. Allies join defensive wars.")
  header.add_child(feedback)
@@ -43,43 +49,54 @@ func rebuild(message: String="") -> void:
   var name: String=names[team]
   var current:=Rules.relation(host.game,0,team)
   var terms:=Rules.terms(host.game,0,team)
-  var label:=Label.new();label.text=tr("%s · %d residents · %d towns · %s") % [tr(name),population,cities,{"friendly":tr("Friendship"),"neutral":tr("Neutral"),"war":tr("War")}.get(current,current)]
-  label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-  var separator:=HSeparator.new()
-  separator.modulate=Color("f7ce80")
-  body.add_child(separator)
-  var banner:=HBoxContainer.new()
-  body.add_child(banner)
+  var card:=PanelContainer.new();card.add_theme_stylebox_override("panel",Ui.card("lit" if team==focus_team else "warn" if current=="war" else "normal",18,14));body.add_child(card)
+  target=VBoxContainer.new();target.add_theme_constant_override("separation",10);card.add_child(target)
+  var banner:=HBoxContainer.new();banner.add_theme_constant_override("separation",16)
+  target.add_child(banner)
   var outlook:=Rules.outlook(host.game,team)
-  var icon:=Art.picture({"Merchant":"gold","Conqueror":"army","Builder":"build","Scholar":"research","Defender":"guard"}[outlook],Vector2(42,42))
-  banner.add_child(icon)
-  var summary:=VBoxContainer.new()
+  var arms:=Shield.of(team,Vector2(66,78));arms.size_flags_vertical=Control.SIZE_SHRINK_CENTER;banner.add_child(arms)
+  var summary:=VBoxContainer.new();summary.add_theme_constant_override("separation",3)
   summary.size_flags_horizontal=Control.SIZE_EXPAND_FILL
   banner.add_child(summary)
-  label.add_theme_color_override("font_color",Color("f7ce80"))
-  summary.add_child(label)
-  var info:=Label.new()
-  info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-  info.text=tr("%s   ·   Tension %d   ·   Trust %d")%[tr(outlook),int(terms.get("tension",0)),int(terms.get("trust",0))]
-  info.tooltip_text=tr("Trust grows when goods arrive. An embargo damages trust and ends a defensive alliance.")
-  if terms.get("allied",false):info.text+=" · "+tr("Defensive alliance")
-  if terms.get("embargo",false):info.text+=" · "+tr("Trade embargo")
-  if terms.has("objective"):info.text+=" · "+tr("War aim · %s")%tr(terms.objective)+" · "+str(terms.get("claimName",""))
-  if float(terms.get("truceUntil",0))>float(host.game.time):info.text+=" · "+tr("Truce · %d min")%ceili((terms.truceUntil-host.game.time)/60.)
-  summary.add_child(info)
+  var title_row:=HBoxContainer.new();title_row.add_theme_constant_override("separation",12);summary.add_child(title_row)
+  title_row.add_child(Ui.heading(tr(name),22))
+  var state:=Label.new();state.text={"friendly":tr("Friendship"),"neutral":tr("Neutral"),"war":tr("War")}.get(current,current)
+  state.add_theme_font_override("font",Ui.bold());state.add_theme_color_override("font_color",{"friendly":Ui.GOOD,"war":Ui.BAD}.get(current,Ui.TEXT_DIM));state.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+  title_row.add_child(state)
+  var label:=Label.new();label.text=(tr("%d residents · 1 town")%population if cities==1 else tr("%d residents · %d towns")%[population,cities])+" · "+tr(outlook)
+  label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;summary.add_child(label)
+  var notes:=PackedStringArray()
+  if terms.get("allied",false):notes.append(tr("Defensive alliance"))
+  if terms.get("embargo",false):notes.append(tr("Trade embargo"))
+  if terms.has("objective"):notes.append(tr("War aim · %s")%tr(terms.objective)+" · "+str(terms.get("claimName","")))
+  if float(terms.get("truceUntil",0))>float(host.game.time):notes.append(tr("Truce · %d min")%ceili((terms.truceUntil-host.game.time)/60.))
+  if not notes.is_empty():
+   var info:=Label.new();info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;info.text=" · ".join(notes);info.add_theme_color_override("font_color",Ui.GOLD_BRIGHT);summary.add_child(info)
+  var scales:=VBoxContainer.new();scales.custom_minimum_size.x=190;scales.add_theme_constant_override("separation",4);scales.alignment=BoxContainer.ALIGNMENT_CENTER;banner.add_child(scales)
+  for part:Array in [["Trust",int(terms.get("trust",0)),"green"],["Tension",int(terms.get("tension",0)),"red"]]:
+   var line:=HBoxContainer.new();scales.add_child(line)
+   var word:=Label.new();word.text=part[0];word.size_flags_horizontal=Control.SIZE_EXPAND_FILL;word.add_theme_font_size_override("font_size",14);word.add_theme_color_override("font_color",Ui.TEXT_DIM);line.add_child(word)
+   var number:=Label.new();number.text=str(part[1]);number.add_theme_font_size_override("font_size",15);number.add_theme_font_override("font",Ui.bold());line.add_child(number)
+   var bar:=ProgressBar.new();bar.max_value=100;bar.value=clampf(part[1],0,100);bar.show_percentage=false;bar.custom_minimum_size.y=11;bar.add_theme_stylebox_override("fill",Ui.gauge(part[2]));scales.add_child(bar)
+   bar.tooltip_text=tr("Trust grows when goods arrive. An embargo damages trust and ends a defensive alliance.")
   var proposal:=Rules.proposal(host.game,0,team)
   if not proposal.is_empty() and cities>0 and not Rules.capital(host.game,0).is_empty():
    add_proposal(team,proposal,float(terms.proposal.until))
   add_neighbor_goal(team)
-  var row:=BoxContainer.new();row.vertical=get_viewport().get_visible_rect().size.x<390;row.add_theme_constant_override("separation",6);body.add_child(row)
+  var row:=BoxContainer.new();row.vertical=get_viewport().get_visible_rect().size.x<390;row.add_theme_constant_override("separation",8);target.add_child(row)
   for entry in [["friendly","Friendship"],["neutral","Neutral"],["war","War"]]:
    if proposal=="friendly" and entry[0]=="friendly":continue
    var button:=Button.new();button.text=tr("Peace") if current=="war" and entry[0]=="neutral" else tr(entry[1]);button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-   button.disabled=current==entry[0] or (current=="war" and entry[0]=="friendly") or (entry[0]=="war" and not Rules.can_declare(host.game,0,team));button.pressed.connect(change_relation.bind(team,entry[0]));row.add_child(button)
+   button.disabled=current==entry[0] or (current=="war" and entry[0]=="friendly") or (entry[0]=="war" and not Rules.can_declare(host.game,0,team));button.pressed.connect(change_relation.bind(team,entry[0]))
+   if current==entry[0]:
+    # Where things stand now is gilt, not merely switched off.
+    button.add_theme_stylebox_override("disabled",Ui.button_plate("pressed"));button.add_theme_color_override("font_disabled_color",Color("2a1805"))
+   row.add_child(button)
   if cities==0 or Rules.capital(host.game,0).is_empty():continue
   var actions:=BoxContainer.new()
   actions.vertical=get_viewport().get_visible_rect().size.x<490
-  body.add_child(actions)
+  actions.add_theme_constant_override("separation",8)
+  target.add_child(actions)
   var choices:={"tribute":tr("Pay %d gold · %d min truce")%[Rules.TRIBUTE,roundi(Rules.TRUCE/30.)]} if current=="war" else {"embargo":tr("Lift embargo") if terms.get("embargo",false) else tr("Trade embargo")}
   if current=="friendly" and proposal!="alliance" and not terms.get("allied",false) and not terms.get("embargo",false):choices.alliance=tr("Defensive alliance")
   for action:String in choices:
@@ -95,6 +112,7 @@ func rebuild(message: String="") -> void:
    actions.add_child(offer)
  var nations:Array=preload("res://scripts/match_setup.gd").NATIONS
  var recent:=0
+ target=VBoxContainer.new();target.add_theme_constant_override("separation",5)
  for event:Dictionary in host.game.get("conflictHistory",[]):
   if 0 not in event.teams:continue
   var sides:=PackedStringArray()
@@ -109,23 +127,26 @@ func rebuild(message: String="") -> void:
   if event.has("winner"):
    var outcome:=tr("No winner") if event.winner==null else tr("Winner · %s")%nations[int(event.winner)]
    line.text+=" · (%d, %d) · %s"%[event.c,event.r,outcome]
-  body.add_child(line)
+  target.add_child(line)
   recent+=1
   if recent>=8:break
+ if recent>0:
+  body.add_child(Ui.divider(12));body.add_child(Ui.heading(tr("Recent wars and battles"),18));body.add_child(target)
+ else:target.free()
 func add_proposal(team:int,action:String,until:float)->void:
  var row:=BoxContainer.new()
  row.vertical=get_viewport().get_visible_rect().size.x<490
- row.add_theme_constant_override("separation",6)
- body.add_child(row)
+ row.add_theme_constant_override("separation",8)
+ target.add_child(row)
  var label:=Label.new()
- label.add_theme_color_override("font_color",Color("f7ce80"))
+ label.add_theme_color_override("font_color",Ui.GOLD_BRIGHT)
  label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  var minutes:=ceili((until-float(host.game.time))/60.)
  label.text=tr("Offers a defensive alliance · %d min")%minutes if action=="alliance" else tr("Offers open trade · %d min")%minutes
  row.add_child(label)
  var accept:=Button.new()
- accept.text=tr("Accept")
+ accept.text=tr("Accept");Ui.make_primary(accept)
  accept.tooltip_text=tr("Join a defensive war if your ally is attacked.") if action=="alliance" else tr("Open trade with this realm.")
  accept.pressed.connect(treaty.bind(team,"accept"))
  row.add_child(accept)
@@ -185,14 +206,15 @@ func add_neighbor_goal(team: int) -> void:
  var notice:=Label.new()
  notice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  notice.text=" · ".join(goal)
- body.add_child(notice)
+ notice.add_theme_color_override("font_color",Ui.TEXT_DIM)
+ target.add_child(notice)
  if Rules.at_war(host.game,0,team) and not Rules.terms(host.game,0,team).has("claim") and host.game.explored[0].has("%d:%d"%[nearest.c,nearest.r]):
   var claim:=Button.new()
   claim.text=tr("Claim %s · end the war on capture")%nearest.name
   claim.pressed.connect(func():
    Rules.claim(host.game,0,nearest)
    rebuild())
-  body.add_child(claim)
+  target.add_child(claim)
  if own.is_empty() or signals.offers.is_empty() or nearest.get("tradeDisabled",false):return
  if not Rules.merchant_access(host.game,0,nearest):return
  var offer: Dictionary=signals.offers[0]
@@ -200,7 +222,8 @@ func add_neighbor_goal(team: int) -> void:
  button.text=tr("Order %s from %s") % [good(offer.key),nearest.name]
  button.tooltip_text=tr("Current price %.2f gold per unit. The price is fixed when the shipment is sent.") % Merchants.import_quote(host.game,own,nearest,str(offer.key))
  button.pressed.connect(order_goods.bind(own,nearest,str(offer.key)))
- body.add_child(button)
+ Art.decorate(button,"trade",27)
+ target.add_child(button)
 
 func good(key: String) -> String:
  return str(Economy.DATA.data.resource_names.get(key,key)).to_lower()

@@ -10,7 +10,16 @@ func render()->void:
 	var ids:=Buildings.keys()
 	var result:=Image.create_empty(Buildings.COLUMNS*Buildings.SIDE,ceili(float(ids.size())/Buildings.COLUMNS)*Buildings.SIDE,false,Image.FORMAT_RGBA8)
 	setup()
+	stage.size=Vector2i.ONE*Buildings.SIDE*2
 	stage.msaa_3d=Viewport.MSAA_4X
+	# Low evening sun from the left, as on the painted pictures beside these.
+	for light:Node in stage.get_children():
+		if light is WorldEnvironment:
+			light.environment.ambient_light_color=Color("c9d3e4");light.environment.ambient_light_energy=.42
+			light.environment.tonemap_mode=Environment.TONE_MAPPER_FILMIC;light.environment.tonemap_exposure=1.18
+		elif light is DirectionalLight3D and light.shadow_enabled:
+			light.light_color=Color("ffe3b4");light.light_energy=1.28;light.rotation_degrees=Vector3(-38,-52,0)
+	var ground:=backdrop()
 	var view:=View.new()
 	var failed:=false
 	for i in ids.size():
@@ -44,16 +53,35 @@ func render()->void:
 			square.blit_rect(image,extent,(square.get_size()-extent.size)/2)
 			square.resize(Buildings.SIDE,Buildings.SIDE,Image.INTERPOLATE_LANCZOS)
 			square.fix_alpha_edges()
-			result.blit_rect(square,Rect2i(Vector2i.ZERO,square.get_size()),Buildings.cell(i).position)
+			var cell:Image=ground.duplicate()
+			cell.blend_rect(square,Rect2i(Vector2i.ZERO,square.get_size()),Vector2i.ZERO)
+			result.blit_rect(cell,Rect2i(Vector2i.ZERO,cell.get_size()),Buildings.cell(i).position)
 		else:
 			push_error("Empty portrait for "+kind)
 			failed=true
 		node.free()
 		print("PORTRAIT ",i," ",kind," ",extent)
-	var status:=result.save_png(output)
+	result.convert(Image.FORMAT_RGB8)
+	var status:=result.save_png(output) if output.ends_with(".png") else result.save_webp(output,true,.93)
+	if status==OK and args.is_empty():
+		var list:=FileAccess.open("res://data/research_building_sheet.json",FileAccess.WRITE)
+		list.store_string(JSON.stringify(ids,"",false))
 	view.free()
 	Model.clear_cache()
 	View.clear_baked_buildings()
 	stage.free()
 	await process_frame
 	quit(1 if failed or status!=OK else 0)
+
+## A hall of blue air behind the building, brightest where the building stands.
+func backdrop()->Image:
+	var side:=Buildings.SIDE
+	var out:=Image.create_empty(side,side,false,Image.FORMAT_RGBA8)
+	for y in side:
+		for x in side:
+			var at:=Vector2(x+.5,y+.5)/side-Vector2(.5,.52)
+			var air:=clampf(1.-at.length()*1.75,0.,1.)
+			var floor_:=smoothstep(.02,.34,at.y)
+			var colour:=Color("0c1d2e").lerp(Color("47708f"),pow(air,1.15))
+			out.set_pixel(x,y,colour.lerp(Color("2b2a24").lerp(Color("6e5f45"),air),floor_*.55))
+	return out
