@@ -10,12 +10,17 @@ uniform vec3 sun_direction;
 uniform float daylight;
 uniform float cloud_floor;
 uniform float drift;
+// Light that reaches the shade, linear. Set by scene_light.gd; only the Forward+ renderer
+// takes its ambient light from here.
+uniform vec3 shade_above = vec3(0.45, 0.60, 0.77);
+uniform vec3 shade_below = vec3(0.40, 0.36, 0.28);
+uniform vec3 shade_side = vec3(0.0);
 
 void sky() {
 	float elevation = max(0.0, EYEDIR.y);
 	vec3 backdrop = mix(horizon_sky.rgb, upper_sky.rgb, pow(elevation, 0.47));
 	if (AT_CUBEMAP_PASS) {
-		COLOR = backdrop;
+		COLOR = mix(shade_below, shade_above, smoothstep(-0.25, 0.35, EYEDIR.y)) * (1.0 + dot(EYEDIR, shade_side));
 	} else {
 		vec2 cloud_uv = EYEDIR.xz / (0.33 + elevation) * vec2(0.23, 0.31);
 		cloud_uv += vec2(drift, drift * 0.24);

@@ -224,7 +224,16 @@ func _ready() -> void:
 	add_graphics_option("names","Soldier names",[["On",true],["Off",false]])
 	add_graphics_option("daylight","Time of day",[["24 h cycle","dynamic"],["Noon","day"],["Evening","evening"],["Night","night"]])
 	add_graphics_option("ambient","Ambient light brightness",[["Darker","low"],["Normal","normal"],["Brighter","bright"]])
-	if RendererSettings.active() == RendererSettings.VULKAN:
+	if host.SceneLight.rich():
+		add_graphics_option("bounce",tr("Bounced light"),[[tr("High"),2],[tr("Medium"),1],[tr("Off"),0]])
+		graphics_controls.bounce.tooltip_text=tr("Sunlit ground lights the shade from below. On High, walls and roofs also colour what is near them.")
+		add_graphics_option("corners",tr("Corner shading"),[[tr("On"),true],[tr("Off"),false]])
+		graphics_controls.corners.tooltip_text=tr("Corners, eaves and the ground under objects are darker.")
+		add_graphics_option("shafts",tr("Light shafts"),[[tr("On"),true],[tr("Off"),false]])
+		graphics_controls.shafts.tooltip_text=tr("Mist and damp forest air show the light that passes through them.")
+		add_graphics_option("lamp_shadows",tr("Fire and lamp shadows"),[[tr("High"),2],[tr("Medium"),1],[tr("Off"),0]])
+		graphics_controls.lamp_shadows.tooltip_text=tr("The nearest torches, lamps and fires cast shadows: eight on High, four on Medium.")
+	if RendererSettings.on_vulkan():
 		add_graphics_option("resident_routes",tr("Resident movement"),[[tr("Automatic"),"auto"],["Vulkan","vulkan"],["CPU","cpu"]])
 		add_graphics_option("economy_compute",tr("Economy calculations"),[["Vulkan",true],["CPU",false]])
 		graphics_controls.economy_compute.tooltip_text = tr("Calculate work shifts, harvest rates, household needs, forest regrowth, housing sites and trade links in batches.")
@@ -588,16 +597,15 @@ func change_ui_scale(index: int) -> void:
 
 func add_renderer_options() -> void:
 	var active := RendererSettings.active()
-	var driver_names := {RendererSettings.VULKAN:"Vulkan", RendererSettings.OPENGL:"OpenGL", "d3d12":"Direct3D 12"}
+	var driver_names := {RendererSettings.VULKAN:tr("Vulkan, advanced lighting"), RendererSettings.VULKAN_BASIC:tr("Vulkan, basic lighting"), RendererSettings.OPENGL:"OpenGL", "d3d12":"Direct3D 12"}
 	add_label(options_body,"Rendering mode · currently " + str(driver_names.get(active,active)),13,Color("d9e4d8"))
 	renderer_select=OptionButton.new()
 	renderer_select.tooltip_text=RenderingServer.get_video_adapter_name()
 	renderer_select.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	renderer_select.add_item("OpenGL")
-	renderer_select.set_item_metadata(0,RendererSettings.OPENGL)
-	renderer_select.add_item("Vulkan")
-	renderer_select.set_item_metadata(1,RendererSettings.VULKAN)
-	renderer_select.select(1 if active == RendererSettings.VULKAN else 0)
+	for mode: String in [RendererSettings.VULKAN,RendererSettings.VULKAN_BASIC,RendererSettings.OPENGL]:
+		renderer_select.add_item(driver_names[mode])
+		renderer_select.set_item_metadata(renderer_select.item_count-1,mode)
+		if active == mode:renderer_select.select(renderer_select.item_count-1)
 	options_body.add_child(renderer_select)
 	renderer_apply=add_button(options_body,"Apply and restart",apply_renderer)
 	renderer_apply.visible=renderer_select.get_selected_metadata()!=active
@@ -626,7 +634,7 @@ func add_graphics_option(key: String,label_text: String,choices: Array) -> void:
 
 func load_graphics_settings() -> void:
 	var config:=ConfigFile.new();config.load(SETTINGS_PATH)
-	var defaults={"display":"windowed","resolution":100,"antialias":0,"fps":60,"shadows":1,"names":true,"daylight":"dynamic","ambient":"normal","performance":false,"resident_routes":ResidentMovement.DEFAULT_PREFERENCE,"economy_compute":true,"volume":100,"terrain3d":false}
+	var defaults={"display":"windowed","resolution":100,"antialias":0,"fps":60,"shadows":1,"names":true,"daylight":"dynamic","ambient":"normal","performance":false,"resident_routes":ResidentMovement.DEFAULT_PREFERENCE,"economy_compute":true,"volume":100,"terrain3d":false,"bounce":2,"corners":true,"shafts":true,"lamp_shadows":2}
 	for key in defaults:
 		if not graphics_controls.has(key):
 			continue
@@ -652,6 +660,9 @@ func apply_graphics_settings(save: bool) -> void:
 	if selected.display=="fullscreen":mode=DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN
 	elif selected.display=="borderless":mode=DisplayServer.WINDOW_MODE_FULLSCREEN
 	if DisplayServer.window_get_mode()!=mode:DisplayServer.window_set_mode(mode)
+	if host.SceneLight.rich():
+		host.SceneLight.bounce=int(selected.get("bounce",2));host.SceneLight.corners=bool(selected.get("corners",true))
+		host.SceneLight.shafts=bool(selected.get("shafts",true));host.SceneLight.lamp_level=int(selected.get("lamp_shadows",2))
 	host.graphics_daylight=str(selected.daylight);host.graphics_ambient=str(selected.ambient);host.update_daylight()
 	host.economy_compute.enabled = selected.get("economy_compute", false)
 	host.resident_simulation.movement.preference = selected.get("resident_routes", "cpu")

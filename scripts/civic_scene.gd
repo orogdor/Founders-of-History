@@ -6,6 +6,7 @@ const Art=preload("res://scripts/civic_art.gd")
 const Sounds=preload("res://scripts/civic_sounds.gd")
 const Games=preload("res://scripts/civic_games.gd")
 const Ground=preload("res://scripts/civic_ground.gd")
+const SceneLight=preload("res://scripts/scene_light.gd")
 const MAX_LIGHTS:=4
 var city:Dictionary
 var host:Node
@@ -77,6 +78,7 @@ func finish_batches()->void:
 		for i in list.size():mesh.set_instance_transform(i,list[i])
 		draw.multimesh=mesh
 		draw.material_override=Art.pigment()
+		if key=="lamp":SceneLight.post(draw)
 		work_root.add_child(draw)
 	batches.clear()
 

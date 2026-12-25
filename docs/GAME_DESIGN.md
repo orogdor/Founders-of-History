@@ -283,4 +283,10 @@ Eeskujuks on Civilization ja Humankind, aga maailmakaart ja detailkaart on sama 
 - Uus nähtav tekst on inglise keeles ja `tr()` kaudu tõlgitav; liidese eesti tõlge on failis `data/i18n/interface.et.po`.
 - Valgus: soe päike ja sinakas vari, kuldne hommik ja õhtu, sinine kuuvalge öö, milles tuled annavad valguse. Linn peab ka öösel loetav olema.
 - Maailmakaart elab sama päeva: metsad ja linnad heidavad lähemal varje ning linnad helendavad öösel.
+- Detailkaardil ja kõndides (25.12.2026):
+  - Tõrvikud, laternad, kolded ja lõkked tekitavad varje. Varjud on korraga lähimatel tuledel ja liiguvad mängijaga sujuvalt kaasa.
+  - Valgus põrkab maapinnalt ja seintelt edasi, nii et vari ei ole igal pool ühesugune.
+  - Nurgad, räästaalused ja esemete alused on tumedamad.
+  - Udus ja metsas on näha valguskiiri: kõige rohkem hommikul, selgel keskpäeval peaaegu mitte. Udu ei tohi linna strateegiavaates varjata.
+  - Iga osa saab seadetes eraldi välja lülitada. Nõrgemal graafikakaardil töötab mäng ilma nendeta edasi.
 - Oma linna saab alati avada, ka siis, kui uus asunik on valitud, linnas või teel.

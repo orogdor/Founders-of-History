@@ -148,7 +148,7 @@ static func flame(fire:Node3D,now:float,phase:=0.)->void:
 
 static func lamp(parent:Node3D,at:Vector3,radius:float)->OmniLight3D:
 	var light:=OmniLight3D.new()
-	light.shadow_enabled=false
+	preload("res://scripts/scene_light.gd").flame(light)
 	light.light_color=Color("ffb36b")
 	light.position=at
 	light.omni_range=radius

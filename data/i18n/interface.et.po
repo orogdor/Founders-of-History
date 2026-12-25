@@ -701,3 +701,48 @@ msgstr "Tuletorn vajab kuiva maad või lainemurdja otsa."
 
 msgid "The ground is too steep for the building."
 msgstr "Maapind on hoone jaoks liiga järsk."
+
+msgid "Bounced light"
+msgstr "Põrkuv valgus"
+
+msgid "Sunlit ground lights the shade from below. On High, walls and roofs also colour what is near them."
+msgstr "Päikeseline maapind valgustab varju altpoolt. Kõrge puhul annavad ka seinad ja katused oma värvi lähedal olevale edasi."
+
+msgid "Corner shading"
+msgstr "Nurkade tumenemine"
+
+msgid "Corners, eaves and the ground under objects are darker."
+msgstr "Nurgad, räästaalused ja esemete alune maa on tumedamad."
+
+msgid "Light shafts"
+msgstr "Valguskiired"
+
+msgid "Mist and damp forest air show the light that passes through them."
+msgstr "Udus ja niiskes metsaõhus on näha seda läbiv valgus."
+
+msgid "Fire and lamp shadows"
+msgstr "Tule ja lampide varjud"
+
+msgid "The nearest torches, lamps and fires cast shadows: eight on High, four on Medium."
+msgstr "Lähimad tõrvikud, lambid ja lõkked tekitavad varje: kõrge puhul kaheksa, keskmise puhul neli."
+
+msgid "Vulkan, advanced lighting"
+msgstr "Vulkan, täiustatud valgus"
+
+msgid "Vulkan, basic lighting"
+msgstr "Vulkan, lihtne valgus"
+
+msgid "Vulkan with advanced lighting did not start. The game uses basic Vulkan."
+msgstr "Vulkan koos täiustatud valgusega ei käivitunud. Mäng kasutab lihtsat Vulkani."
+
+msgid "High"
+msgstr "Kõrge"
+
+msgid "Medium"
+msgstr "Keskmine"
+
+msgid "On"
+msgstr "Sees"
+
+msgid "Off"
+msgstr "Väljas"

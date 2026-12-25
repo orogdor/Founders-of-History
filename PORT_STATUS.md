@@ -440,7 +440,7 @@ Mõõdetud raua aja salvestusega (T≈218 min, 7 linna) 2-tuumalises pilvemasina
 - **Pikad perioodilised tööd võtavad järjekorda**: AI krundiuuring, kinnistute ja maapakkumiste ülevaatus ning rivaalide 12 s plaan (üks riik kaadris). Krundiuuringu tänavaplaanid jäävad vahemällu. Uurimise edenemist arvutatakse 4 korda sekundis.
 - **Automaatne salvestus kirjutab taustalõimes**: põhilõim teeb ainult koopia.
 - **Varjud: High / Medium / Off.** Medium (vaikimisi) kasutab kahte kaskaadi ning väikesed esemed ja üle 45 m kaugusel olevad inimesed varju ei heida. Ekraanilt väljas olevate inimeste animatsiooni uuendatakse iga 8. kaadri järel.
-- **Vulkan on vaikimisi renderdaja.** Ebaõnnestunud käivituse korral jääb mäng püsivalt OpenGL-i peale (olemasolev turvamehhanism). Jõudlusnäidik näitab ka kaadri halvimat aega.
+- **Vulkan on vaikimisi renderdaja**, alates 25.12.2026 režiimis Forward+ (vt `docs/INTERFACE_AND_LIGHT.md`). Ebaõnnestunud käivituse korral proovib mäng lihtsamat Vulkani režiimi ja jääb siis püsivalt OpenGL-i peale. Jõudlusnäidik näitab ka kaadri halvimat aega.
 
 | Mõõdik | Enne | Pärast |
 |---|---|---|

@@ -13,6 +13,7 @@ const Campaign=preload("res://scripts/campaign_state.gd")
 const Landscape=preload("res://scripts/detail_landscape.gd")
 const Residents=preload("res://scripts/settlement_residents.gd")
 const Culture = preload("res://scripts/city_culture.gd")
+const SceneLight = preload("res://scripts/scene_light.gd")
 const NIGHT_TINTS:=["ffab50","ffba75","ffce8c","ef9e5c","ffd099","f6d6ac","d1e6f7"]
 const DOORS:={"house":[3.5,[1.25]],"hall":[4.5,[-2.05,2.05]],"market":[3.4,[-1.9,1.9]],"theater":[4.1,[-1.8,1.8]],"tavern":[3.1,[-1.55,1.55]],"barracks":[3.8,[-1.8,1.8]],"warehouse":[3.2,[-1.7,1.7]],"farm":[3.4,[1.45]],"lumber":[3.2,[1.45]],"quarry":[3.4,[1.45]],"mason":[3.1,[1.35]],"pottery_kiln":[3.0,[1.25]],"workshop":[3.2,[1.5]],"watchtower":[3.0,[1.35]],"stonetower":[3.1,[1.5]],"woodgate":[1.4,[-2.35,2.35]],"gatehouse":[1.5,[-2.55,2.55]],"harbor":[3.1,[1.3]],"port":[3.1,[1.4]],"library":[3.2,[-1.5,1.5]],"school":[3.1,[1.4]],"study":[3.0,[1.3]],"blacksmith":[3.0,[1.4]],"baker":[3.0,[1.3]],"mill":[3.0,[1.4]]}
 var host: Node
@@ -209,14 +210,17 @@ func _process(delta: float) -> void:
 		if pool.visible:
 			var mat: StandardMaterial3D=pool.material_override
 			var color:=mat.albedo_color
-			color.a=power_at_door*float(fixture.strength)
+			# The painted glow has no shadows in it. Where the real flame draws them, it only
+			# softens the edge of the light.
+			var painted:=.60 if SceneLight.rich() and fixture.light!=null else 1.
+			color.a=power_at_door*float(fixture.strength)*painted
 			mat.albedo_color=color
 		var light: OmniLight3D=fixture.light
 		if light!=null:
 			light.visible=flame.visible
 			var fire:bool=fixture.fire
 			var wave:=.045*sin(flicker_time*6.2+float(fixture.phase))+.026*sin(flicker_time*10.47-float(fixture.phase)*.7) if fire else 0.
-			light.light_energy=power_at_door*(float(fixture.key_energy)+wave)
+			light.light_energy=power_at_door*(float(fixture.key_energy)+wave)*SceneLight.flame_gain()
 	if window_material!=null:window_material.emission_energy_multiplier=power*1.48
 	for window in windows:
 		var node: Node3D=window.node
@@ -335,7 +339,7 @@ func interior_lamp(index:int)->OmniLight3D:
 	lamp.name="StoneAgeInteriorHearth"
 	lamp.omni_attenuation=1.48
 	lamp.light_specular=.18
-	lamp.shadow_enabled=false
+	SceneLight.flame(lamp)
 	lamp.visible=false
 	add_child(lamp,true)
 	interior_pool.append(lamp)
@@ -375,7 +379,7 @@ func update_interiors(delta:float,night:float,time:float)->void:
 			lamp.global_position=hearth.at
 			lamp.omni_range=float(hearth.range)
 			lamp.light_color=hearth.tint
-			lamp.shadow_enabled=i==0 and float(nearest[i].distance)<100. and absf(view.y-Vector3(hearth.at).y)<4.0
+			if not SceneLight.rich():lamp.shadow_enabled=i==0 and float(nearest[i].distance)<100. and absf(view.y-Vector3(hearth.at).y)<4.0
 			lamp.set_meta("hearth",hearth)
 			lamp.visible=true
 	for lamp in interior_pool:
@@ -446,7 +450,7 @@ func rebuild(buildings: Array,age: int) -> void:
 	add_windows(buildings,lamp_tint)
 	for i in sites.size():
 		var site: Dictionary=sites[i];var root:=Node3D.new();root.position=Vector3(site.x,Terrain.visual_rendered_height(heights,visual_heights,site.x,site.z)+0.035,site.z);root.rotation.y=float(site.angle);add_child(root)
-		root.add_child(scene.instantiate())
+		var stand:=scene.instantiate();root.add_child(stand);SceneLight.post(stand)
 		var pos: Vector3={"stone_torch":Vector3(0.04,1.36,0),"torch":Vector3(0,2,0),"lantern":Vector3(0.46,2.2,0),"gas":Vector3(0,3.45,0),"electric":Vector3(1.45,6.05,0)}[kind]
 		var flame:=Node3D.new();flame.position=pos;root.add_child(flame)
 		var halo:=Sprite3D.new();halo.texture=glow();halo.pixel_size=(0.8 if kind=="stone_torch" else 1.5)/64.0
@@ -478,14 +482,16 @@ func rebuild(buildings: Array,age: int) -> void:
 		var venue_key:=Vector2(float(site.doorX),float(site.doorZ))
 		# A pair of lanterns shares one actual light; reserve the other
 		# real lights for another public venue and the rest of the city.
-		if (important or i<MAX_LAMPS-2) and lights.size()<MAX_LAMPS and (not at_venue or not lit_venues.has(venue_key)):
+		# Forward+ sorts lights by screen region, so there every fixture is a real light.
+		var many:=SceneLight.rich()
+		if (many or important or i<MAX_LAMPS-2) and (many or lights.size()<MAX_LAMPS) and (not at_venue or not lit_venues.has(venue_key)):
 			if at_venue:lit_venues[venue_key]=true
 			light=OmniLight3D.new()
 			light.position=pos
 			light.light_color=lamp_tint
 			light.omni_range=12.0 if kind=="stone_torch" else 17.0 if kind in ["electric","gas"] else 14.5
 			light.omni_attenuation=1.45
-			light.shadow_enabled=false
+			SceneLight.flame(light)
 			root.add_child(light)
 			lights.append(light)
 		fixtures.append({"building":site.building,"flame":flame,"pool":pool,"light":light,"phase":i,"strength":0.62 if important else 0.46,

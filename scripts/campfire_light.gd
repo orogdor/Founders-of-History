@@ -9,7 +9,7 @@ func _ready() -> void:
 	light_color=Color("ffad5c")
 	omni_range=RANGE*maxf(.6,get_parent().scale.x if get_parent() is Node3D else 1.0)
 	omni_attenuation=1.6
-	shadow_enabled=false
+	preload("res://scripts/scene_light.gd").flame(self)
 	phase=randf()*10.0
 
 func _process(_delta: float) -> void:

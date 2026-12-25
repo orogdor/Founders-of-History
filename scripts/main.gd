@@ -29,6 +29,7 @@ const DetailGroundMaterial = preload("res://scripts/detail_ground_material.gd")
 const DetailOcean = preload("res://scripts/detail_ocean.gd")
 const DetailPeriodSky = preload("res://scripts/detail_period_sky.gd")
 const LightLook = preload("res://scripts/landscape_lighting.gd")
+const SceneLight:=preload("res://scripts/scene_light.gd")
 const RiverNavigation = preload("res://scripts/river_navigation.gd")
 const BattleEncounter = preload("res://scripts/battle_encounter.gd")
 const BattleNavigation = preload("res://scripts/battle_navigation.gd")
@@ -126,6 +127,10 @@ var selected := Vector2i(-1, -1)
 var camera: Camera3D
 var graphics_soldier_names:=true
 var graphics_daylight: String="dynamic"
+var walk_wood:=0.0
+var light_tile:=Vector2i(-9,-9)
+var light_ground:=Color("6b7a4c")
+var walk_wood_at:=Vector3.INF
 var graphics_shadows: bool=true
 ## 0 off, 1 medium (two cascades, no shadows from small objects or distant people), 2 high.
 var graphics_shadow_quality:=1
@@ -783,6 +788,23 @@ func update_weather_haze(strategy_detail:bool)->float:
 	env.fog_depth_begin=lerpf(maxf(42.,focus*1.21),maxf(8.,focus*.58),wet)
 	env.fog_depth_end=lerpf(maxf(210.,focus*1.94),maxf(103.,focus*2.15),wet)
 	return focus
+
+## Bounced light, corners, light shafts and flame shadows of the Forward+ renderer. Runs every
+## frame: mist, daylight and fading shadows go on while the camera stands still.
+func update_scene_light(delta:float)->void:
+	if not SceneLight.rich() or world_environment==null or camera==null:return
+	var walking:bool=is_instance_valid(fpv_walker) and fpv_walker.active
+	var focus:=zoom/(2.*tan(deg_to_rad(camera.fov*.5))) if detail_mode and battle_view==null else 70.
+	var view:=SceneLight.WALK if walking else SceneLight.TOWN if detail_mode or battle_view!=null else SceneLight.MAP
+	var hour:=daylight_hour();var elevation:=sin((hour-6.0)*PI/12.0)
+	if walking and detail_mode and is_instance_valid(detail_root) and walk_wood_at.distance_squared_to(camera.global_position)>9.:
+		walk_wood_at=camera.global_position
+		walk_wood=SceneLight.woodland(detail_root.tree_transforms,detail_root.to_local(walk_wood_at))
+	var wet:=float(precipitation.amount) if is_instance_valid(precipitation) else 0.0
+	var tile:Vector2i=detail_root.tree_cell if detail_mode and is_instance_valid(detail_root) else player
+	if tile!=light_tile:light_tile=tile;light_ground=terrain_color(clampi(tile.y*Grid.COLS+tile.x,0,grid.size()-1)) if not grid.is_empty() else Color("6b7a4c")
+	SceneLight.apply(world_environment.environment,sunlight,view,focus,{"hour":hour,"daylight":LightLook.daylight(elevation),"elevation":elevation,"cloud":float(current_weather.get("cloud",0.)),"wet":wet,"wood":walk_wood if walking else 0.,"ground":light_ground,"snow":float(current_weather.get("cover",0.))})
+	SceneLight.share_shadows(get_tree(),camera.global_position if walking else camera_target,view,delta)
 
 func update_camera() -> void:
 	var walking: bool = is_instance_valid(fpv_walker) and fpv_walker.active
@@ -4102,6 +4124,7 @@ func process_game(delta: float) -> void:
 		elapsed+=delta
 		game.time=elapsed
 	update_daylight(false)
+	update_scene_light(delta)
 	update_ambient_life(0. if stopped else delta)
 	if stopped:return
 	if not aside.live():advance_historic_wall_surveys(delta)

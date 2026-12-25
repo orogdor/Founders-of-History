@@ -72,6 +72,7 @@ jobs:
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/river_mouths.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/resource_places.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/waterfront_and_mines.gd
+          Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/scene_light.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/harbor_channel.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/harbor_growth.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/harbor_access.gd
