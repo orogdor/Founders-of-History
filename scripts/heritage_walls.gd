@@ -53,7 +53,7 @@ const PROUD:=.045
 const SECTIONS:={
 	"coat":[[-.22,.045],[-.06,.048],[.03,.037],[.12,.015],[.25,0.]],
 	"fine":[[-.16,.045],[-.03,.047],[.02,.036],[.08,.013],[.18,0.]],
-	"bed":[[-.10,.045],[-.014,.048],[.020,.034],[.055,-.004]],
+	"bed":[[-.10,.045],[-.014,.048],[.020,.032],[.055,.008],[.105,-.040]],
 	"sill":[[-.10,.045],[-.014,.048],[.006,.060]],
 	"haunch":[[-.10,.085],[-.014,.088],[.020,.066],[.060,.014],[.11,-.045]],
 	"skirt":[[-.34,-.02],[-.09,-.018],[.02,.002],[.10,.004],[.26,0.]],
@@ -181,7 +181,8 @@ func masonry(w:Wall,base:String,line:float,half:float,kind:String,upper:String,t
 	# Mortar under a sill belongs to the footing; plaster comes with the wall.
 	m.group="walls" if kind in ["coat","fine"] else "footing"
 	var seam:="bed" if kind=="sill" else kind
-	strip(w,line,rows,half,Materials.seam(base,upper,seam),stone,tint,base,upper)
+	# Mortar is smeared up over the first course; where a sill lies on it nobody sees that.
+	strip(w,line,rows,half,Materials.seam(base,upper,seam),stone,tint,base,upper,false,2.8 if kind in ["bed","haunch"] else 1.)
 	if not w.plain:
 		m.group="stones"
 		var along:=w.at(1.,0.)-w.at(0.,0.)
@@ -200,8 +201,9 @@ func bedding(base:String)->Color:
 	return Color(.70,.64,.53)*stone.lerp(Color.WHITE,.5)
 
 ## A band of wall in which the upper covering runs out over the lower one. The border itself is
-## drawn by the shader; the strip bends from the face of one to the face of the other.
-func strip(w:Wall,line:float,rows:Array,half:float,mat:String,low:Color,high:Color,lower:String,upper:String,inside:=false)->void:
+## drawn by the shader; the strip bends from the face of one to the face of the other. A strip
+## that wanders dips behind the wall at its upper end, higher here and lower there.
+func strip(w:Wall,line:float,rows:Array,half:float,mat:String,low:Color,high:Color,lower:String,upper:String,inside:=false,wander:=1.)->void:
 	m.line=Vector2(line,Mesh_.packed(high))
 	var u:=w.a.x*.7+w.a.y*.9
 	var hand:=-1. if inside else 1.
@@ -214,7 +216,7 @@ func strip(w:Wall,line:float,rows:Array,half:float,mat:String,low:Color,high:Col
 	for run:Array in runs(w,y0+.004,y1-.004,0.,not inside):
 		var first:bool=run[0]<-e0+.002
 		var last:bool=run[1]>w.length()+e1-.002
-		var n:=maxi(1,ceili((run[1]-run[0])/.62))
+		var n:=maxi(1,ceili((run[1]-run[0])/(.62 if wander<=1. else .17)))
 		var grid:=[]
 		for r in rows.size():
 			var d:float=rows[r][1]
@@ -225,8 +227,11 @@ func strip(w:Wall,line:float,rows:Array,half:float,mat:String,low:Color,high:Col
 			var row:=[]
 			for i in n+1:
 				var s:=lerpf(s0,s1,float(i)/n)
-				var wave:=sin(s*4.1+w_key*3.)+.6*sin(s*9.7+r*1.9+w_key) if i>0 and i<n and r>0 and r<rows.size()-1 else 0.
-				var y:float=line+rows[r][0]+wave*.006
+				var wave:=0.
+				if i>0 and i<n and r>0:
+					if wander>1.:wave=sin(s*4.1+w_key*3.)+.6*sin(s*9.7+w_key)+.5*sin(s*21.+w_key*2.)
+					elif r<rows.size()-1:wave=sin(s*4.1+w_key*3.)+.6*sin(s*9.7+r*1.9+w_key)
+				var y:float=line+rows[r][0]+wave*.006*(wander if r>1 else 1.)
 				row.append([w.at(s,y,(half+d+wave*.003)*hand),normal,Vector2(u+s,-y)])
 			grid.append(row)
 		for r in rows.size()-1:

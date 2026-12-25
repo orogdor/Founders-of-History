@@ -65,7 +65,7 @@ Two materials never meet on a ruled line. Three things work together.
 | --- | --- |
 | coat | plaster or mudbrick over fieldstone and rubble |
 | fine | plaster over dressed stone, plaster of garden walls |
-| bed | mortar or clay under a sill beam or the first course of bricks |
+| bed | mortar or clay under a sill beam or the first course of bricks, smeared up over it here and there |
 | skirt | daub over wattle |
 | foot | daub over the stones that level the ground on a slope |
 | patch | plaster that has come away in the middle of a wall |
