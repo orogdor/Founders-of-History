@@ -54,10 +54,38 @@ Every covering has three 2048 px maps for one repeat, which is 2 m for most of t
 
 New maps need `compress/mode=2` and mipmaps in their `.import` file, and normal maps `compress/normal_map=1`.
 
+## Where one material ends and the next begins
+
+Two materials never meet on a ruled line. Three things work together.
+
+- **Stones with a body.** `tools/heritage/trace_stones.py` reads the height maps of fieldstone, rubble and ashlar back and writes the outline and crown of every stone to `assets/heritage/stones.json`. `heritage_stones.gd` lays the same stones as relief in front of the wall that shows them on its map: whole stones up to 58 mm proud, trimmed at corners, jambs and under beams. They are drawn within 44 m. Run the tool again after changing one of these maps.
+- **Seams.** A strip of wall bends from the face of one covering to the face of the next (`heritage_walls.gd`, `SECTIONS` and `strip`). Its material is named `seam:lower:upper:kind`. It is `heritage_surface.gdshader` with `SEAM` defined: the upper coat runs into the joints first, leaves the crowns of the stones bare, wanders, frays, throws a little shade and washes clay over the stones below. `heritage_materials.gd`, `SEAMS`, holds the reach of every kind; the first and last row of a section must match it.
+
+| Kind | Where |
+| --- | --- |
+| coat | plaster or mudbrick over fieldstone and rubble |
+| fine | plaster over dressed stone, plaster of garden walls |
+| bed | mortar or clay under a sill beam or the first course of bricks |
+| skirt | daub over wattle |
+| foot | daub over the stones that level the ground on a slope |
+| patch | plaster that has come away in the middle of a wall |
+| cove | clay floor drawn up against the walls of a room (up to the Bronze Age) |
+| haunch | sloping mortar above the footing of the houses after the Middle Ages |
+
+- **Bedding on a slope.** Each house notes the outer faces of its walls (`wall_feet`). `house_foundation.gd` carries the footing down to the ground in the same stones, flush with the wall. Terraces have retaining walls and steps of the same masonry. A building that brings no feet uses `STONEWORK`.
+- **Later periods.** The houses after the Middle Ages come from the older wall builder (`house_plan_model.gd`). `later_footing.gd` sets the same masonry in front of the foot of their walls, with a sloping bed of mortar above it, in place of the ruled moulding: rubble under boards, dressed blocks under brick and concrete. It takes no more room on the plot.
+
+Dressed plinths, painted dados and timbers were straight and stay so.
+
+UV2 of a seam holds the height of the border and the packed tint of the upper covering. `tests/wall_transitions.gd` checks every wall construction for gaps, stones out of place and missing seams.
+
 ## Where a house meets the ground
 
+- `house_ground_blend.gd`, `bank`: earth lies 3 to 15 cm high against every wall face, higher here and lower there, climbs into the joints and runs out into the grass over about a metre. Doorways and gateways stay clear. The same bank, scaled, stands at garden walls (`fence_feet`), curtain walls, towers, gates and terraces.
+- Each building keeps its own mesh of earth, so a new house does not touch the earth of the others.
 - Vertex alpha of the shell is 0 inside a room or under a roof, .5 at the ground and 1 from .75 m up. The surface shader uses it for splashed earth and algae. A drawn upper storey has 1 everywhere.
-- `house_ground_blend.gd` adds bare earth under the eaves, a trodden patch at each outer door, and rank grass, nettles, ferns, mallows and stones along walls, yard walls and palisades. It works in every age. Doorsteps, roads and footways stay clear, and the biome sets how much grows.
+- Paving (`yard_paving.gdshader`) ends where turf and earth creep into its joints. At a wall that stands on paving only a little dirt gathers in the corner.
+- It also adds bare earth under the eaves, a trodden patch at each outer door, and rank grass, nettles, ferns, mallows and stones along walls, yard walls and palisades. It works in every age. Doorsteps, roads and footways stay clear, and the biome sets how much grows.
 - Plants are drawn in cells of 28 m and sink into the turf before 105 m. They are appearance only: no resources, navigation or saves.
 
 ## Types and evidence

@@ -19,7 +19,8 @@ global uniform float founders_snow;
 
 varying vec2 world_ground;
 void vertex() {
-	world_ground = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz + founders_origin;
+	// UV2 unfolds earth that leans against a wall, so that its grain does not run in streaks.
+	world_ground = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz + founders_origin + UV2;
 }
 
 void fragment() {
@@ -70,6 +71,8 @@ void fragment() {
 	ALBEDO *= (0.945 + 0.11 * clump) * (1.0 - 0.28 * founders_rain);
 	// Trampled earth is darker than plaster; full sun used to bleach it to white.
 	ALBEDO = mix(ALBEDO, ALBEDO.ggg * vec3(1.20, 1.0, 0.76), 0.35) * (bed_layer > 0.5 ? earth_tone + 0.15 * weather_patch(world_ground * 0.37 + 4.0) : turf_tone);
+	// Earth against a wall never dries.
+	ALBEDO *= 1.0 - 0.52 * clamp((COLOR.b - COLOR.r) * 2.0, 0.0, 1.0);
 	// Ways and thresholds are trodden dry.
 	float trodden = clamp(COLOR.g - COLOR.r, 0.0, 0.5);
 	ALBEDO *= mix(vec3(1.0), vec3(1.86, 1.66, 1.33), trodden * 2.0);

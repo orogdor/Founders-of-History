@@ -138,9 +138,37 @@ func check_shallow_yard(hill:Hillside)->void:
 	Foundation.fit(house,design,hill.display_height)
 	check(house.has_node("HouseFoundation"),"Shallow yard does not remove the house's own foundation")
 	check(not house.has_meta("terraced_yard"),"Shallow yard receives no retaining wall or raised cap")
+	footings(hill)
 	hill.conform_designed_yard(house)
 	house.free()
 	hill.slope=Vector2(.05,-.18)
+
+## On a gentle slope every wall goes on in stone, flush with its face, until it is in the ground.
+func footings(hill:Hillside)->void:
+	hill.slope=Vector2(tan(deg_to_rad(6.)),.03)
+	for age in 7:
+		var plan:=preload("res://scripts/building_proportions.gd").fresh("house",age,1)
+		if plan.is_empty():plan=preload("res://data/house_default_designs.json").data.house if age==0 else preload("res://scripts/house_period_styles.gd").get_plan("house@%d"%age)
+		plan=plan.duplicate(true);plan.erase("yard");plan.erase("plot")
+		var model:=hill.create_designed_building("house",age,plan)
+		hill.add_child(model)
+		model.position.y=3.
+		Foundation.fit(model,plan,hill.display_height)
+		var support:=model.get_node_or_null("HouseFoundation")
+		check(support!=null and support.has_node("Heritage_Footing"),"House of age %d hangs over its lower side"%age)
+		if support==null or not support.has_node("Heritage_Footing"):model.free();continue
+		var level:=model.position.y;var reach:=0.;var open:=0
+		var mesh:Mesh=support.get_node("Heritage_Footing").mesh
+		for s in mesh.get_surface_count():
+			if not mesh.surface_get_material(s).resource_name.get_slice("_",1) in Foundation.STONEWORK+["ashlar"]:continue
+			for v:Vector3 in mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]:
+				check(v.y<level+.03,"Footing of age %d rises above the floor"%age)
+				reach=maxf(reach,level-v.y)
+				if v.y<level-.25 and v.y>hill.display_height(v.x,v.z)+.02:open+=1
+		check(reach>.3,"Footing of age %d is too shallow: %.2f"%[age,reach])
+		check(open<120,"Footing of age %d ends in the air (%d corners)"%[age,open])
+		model.free()
+	hill.slope=Vector2(tan(deg_to_rad(8.)),0.)
 
 func check_preview(hill:Hillside)->void:
 	var plan:=preload("res://scripts/building_proportions.gd").fresh("house",2)
@@ -202,7 +230,8 @@ func run()->void:
 				check(model.get_meta("terraced_yard",false) and walk[0][0].size()==plan.yard.size(),"Support follows the yard "+label)
 				var nf:=1
 				if walk.size()>nf:
-					check(support.mesh.surface_get_material(2)==support.mesh.surface_get_material(0),"Even timber houses use stone exterior stairs "+label)
+					var steps:=support.get_node_or_null("Heritage_Footing") as MeshInstance3D
+					check(steps!=null and range(steps.mesh.get_surface_count()).any(func(i):return steps.mesh.surface_get_material(i).resource_name.ends_with("ashlar")),"Even timber houses use stone exterior stairs "+label)
 					check(is_equal_approx(walk[1][1],model.position.y),"Landing must be flush with the yard "+label)
 					var axis:Vector2=walk[1][0][0].direction_to(walk[1][0][3])
 					var flight:Vector2=walk[2][0][0].direction_to(walk[2][0][3])

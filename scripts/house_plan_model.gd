@@ -15,6 +15,7 @@ var wall_craft:Craft
 const HistoricalRoof=preload("res://scripts/historical_roof_mesh.gd")
 const Roofs=preload("res://scripts/envelope_roofs.gd")
 const Masonry=preload("res://scripts/envelope_masonry.gd")
+const Footing=preload("res://scripts/later_footing.gd")
 const PlanCollision=preload("res://scripts/house_plan_collision.gd")
 const Fence=preload("res://scripts/house_fence.gd")
 const Catalog=preload("res://data/house_editor_catalog.json")
@@ -331,6 +332,8 @@ func rebuild(design: Dictionary,variation:=0,for_footprint:=false) -> void:
   wall_craft.install(self)
   wall_craft=null
  if design.has("proportionsV1"):preload("res://scripts/structural_bays.gd").build(self,design,geometry,height)
+ if has_meta("wall_feet"):remove_meta("wall_feet")
+ if not for_footprint and Footing.wanted(design,age):Footing.build(self,design,geometry,age,texture_variant,origin,func(finish):return maxf(.178,Profiles.get_section(finish).foot) if residential else .19)
  if residential:Masonry.build(self,kit,design,wall_spans,age)
  for frame in opening_frames.values():
   add_opening(frame,age,frame.height if stepped or earthen_construction or not iron_family.is_empty() else height,design,kit)
@@ -731,7 +734,7 @@ func add_yard(boundary: Array,design: Dictionary,era: int,floors:Array,routes:Ar
  var mesh:=YardSurface.surface(outline,paved)
  if mesh==null:return
  if paved:
-  mesh.surface_set_material(0,YardSurface.translucent(material_for(paving)))
+  mesh.surface_set_material(0,YardSurface.paving(material_for(paving)))
  elif design.has("lotOrigin"):
   mesh.surface_set_material(0,HomeFinishes.ground(design,texture_variant) if era>0 and name=="house" else DomesticYard.soil_material(false))
  else:
@@ -1083,16 +1086,12 @@ func add_field(plot: Array,field: Dictionary) -> void:
  if size.x<0.1 or size.y<0.1:return
  set_meta("field_bounds",Rect2(low,size))
  var center:=(low+high)/2;var margin:=minf(0.6 if field.get("edge","")=="ditch" else 0.44 if field.get("edge","")=="rail" else 0.4,minf(size.x,size.y)*0.2)
- var soil_material:=StandardMaterial3D.new();soil_material.roughness=1.0
- soil_material.albedo_color=Color(.61,.72,.68)
- soil_material.albedo_texture=PaintedMaterials.texture(PaintedMaterials.SOIL,texture_variant)
- PaintedMaterials.apply_height(soil_material,PaintedMaterials.SOIL,texture_variant)
- var soil:=MeshInstance3D.new();var base:=BoxMesh.new();base.size=Vector3(size.x-2*margin,0.045,size.y-2*margin);soil.mesh=base;soil.material_override=soil_material;soil.position=Vector3(center.x,0,center.y);soil.name="FieldSoil";add_child(soil)
+ var soil:=MeshInstance3D.new();var base:=BoxMesh.new();base.size=Vector3(size.x-2*margin,0.045,size.y-2*margin);soil.mesh=base;soil.material_override=DomesticYard.tilled_soil(0);soil.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;soil.position=Vector3(center.x,0,center.y);soil.name="FieldSoil";add_child(soil)
  var crop:=str(field.get("crop","barley"))
  set_meta("field_crop",crop)
  var inner:=size-Vector2.ONE*margin*2;var broad:=crop=="beans";var lanes:=2 if broad else 3
  var rows:=clampi(roundi(inner.y/(0.44 if broad else 0.53)),1,32);var pitch:=inner.y/rows
- add_field_furrows(center,inner,rows,soil_material)
+ add_field_furrows(center,inner,rows)
  if crop!="fallow":
   var colors={"barley":"c3a15c","wheat":"cbaa59","rye":"b2aa69","beans":"779948"}
   var crop_material:=ShaderMaterial.new();crop_material.shader=preload("res://scripts/wind_crop.gdshader");crop_material.set_shader_parameter("crop_tint",Color(str(colors.get(crop,"b79b55"))))
@@ -1133,7 +1132,7 @@ func add_field(plot: Array,field: Dictionary) -> void:
   if not broad:heads.generate_normals();var ears:=MeshInstance3D.new();ears.name="FieldEars";ears.mesh=heads.commit();add_child(ears)
  var corners:=[Vector3(low.x,0,low.y),Vector3(high.x,0,low.y),Vector3(high.x,0,high.y),Vector3(low.x,0,high.y)]
  var edge:=str(field.get("edge","ridge"))
- add_field_margin(low,high,margin,edge,soil_material)
+ add_field_margin(low,high,margin,edge)
  for i in 4:
   var a:Vector3=corners[i];var b:Vector3=corners[(i+1)%4]
   if edge=="rail":
@@ -1167,21 +1166,20 @@ func add_field_rail(a: Vector3,b: Vector3) -> void:
  var posts:=maxi(1,ceili(a.distance_to(b)/0.8))
  for j in posts+1:add_column(a.lerp(b,float(j)/posts),0.75,0.05,"wood")
 
-func add_field_margin(low: Vector2,high: Vector2,margin: float,edge: String,soil:StandardMaterial3D) -> void:
+func add_field_margin(low: Vector2,high: Vector2,margin: float,edge: String) -> void:
  var surface:=SurfaceTool.new();surface.begin(Mesh.PRIMITIVE_TRIANGLES)
- var material:=soil.duplicate() as StandardMaterial3D
- material.vertex_color_use_as_albedo=true
- material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
- surface.set_material(material)
+ surface.set_material(DomesticYard.tilled_soil(1))
  var ditch:=edge=="ditch";var ridge:=edge=="ridge"
- var sections:=[Vector2(0,-0.049),Vector2(0.30,0.026 if ditch else 0.037 if ridge else -0.018),Vector2(0.52,-0.046 if ditch else 0.066 if ridge else -0.015),Vector2(0.69,-0.038 if ditch else 0.021 if ridge else -0.013),Vector2(0.84,0.035 if ditch else -0.012),Vector2(1,-0.012)]
+ # The turned earth ends in a low bank that runs out into the grass, never in a line.
+ var far:=-.14 if edge=="rail" else -.62          # the bank stays inside a fence
+ var sections:=[Vector2(far,-.052),Vector2(lerpf(far,.24,.55),-.046),Vector2(.24,.020 if ditch else .024 if ridge else -.022),Vector2(.52,-.046 if ditch else .054 if ridge else -.012),Vector2(.76,-.030 if ditch else .036 if ridge else .004),Vector2(1.06,.020)]
  var outer:=[Vector2(low.x,low.y),Vector2(high.x,low.y),Vector2(high.x,high.y),Vector2(low.x,high.y)]
  var inner:=[low+Vector2(margin,margin),Vector2(high.x-margin,low.y+margin),high-Vector2(margin,margin),Vector2(low.x+margin,high.y-margin)]
  for side in 4:
   var a:Vector2=outer[side];var b:Vector2=outer[(side+1)%4];var ia:Vector2=inner[side];var ib:Vector2=inner[(side+1)%4]
   var length:=a.distance_to(b);var steps:=maxi(2,ceili(length/0.15))
   var cross=func(t:float,f:float,h:float) -> Vector3:
-   var wobble:float=(sin(t*length*16+side)*0.075+sin(t*length*8.7)*0.105)*sin(PI*t)*maxf(0,1-f)
+   var wobble:float=(sin(t*length*2.3+side*1.7)*0.30+sin(t*length*5.9+side)*0.16)*sin(PI*t)*clampf(1-f,0,1)
    var p:=a.lerp(b,t).lerp(ia.lerp(ib,t),f+wobble)
    return Vector3(p.x,h+0.010*sin(t*length*6.3+side)*sin(PI*t)*sin(f*PI),p.y)
   for j in steps:
@@ -1193,16 +1191,15 @@ func add_field_margin(low: Vector2,high: Vector2,margin: float,edge: String,soil
     var points:=[cross.call(t0,first.x,first.y),cross.call(t1,first.x,first.y),cross.call(t1,last.x,last.y),cross.call(t0,last.x,last.y)]
     for index in [0,1,2,0,2,3]:
      var p:Vector3=points[index]
-     var blend:=smoothstep(0.,.50,first.x if index<2 else last.x)
-     var paint:=Color(color,blend)
+     var way:float=first.x if index in [0,1] else last.x
+     var damp:=.24*(1.-absf(way-.62)/.34) if ditch and absf(way-.62)<.34 else 0.
+     var paint:=Color(color.r,color.r,color.r+damp,smoothstep(far,.45,way))
      surface.set_color(paint);surface.set_uv(Vector2(p.x,p.z)*0.48);surface.add_vertex(p)
- surface.generate_normals();var border:=MeshInstance3D.new();border.name="FieldBorder";border.mesh=surface.commit();add_child(border)
+ surface.generate_normals();var border:=MeshInstance3D.new();border.name="FieldBorder";border.mesh=surface.commit();border.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;add_child(border)
 
-func add_field_furrows(center: Vector2,size: Vector2,rows: int,soil:StandardMaterial3D) -> void:
+func add_field_furrows(center: Vector2,size: Vector2,rows: int) -> void:
  var surface:=SurfaceTool.new();surface.begin(Mesh.PRIMITIVE_TRIANGLES)
- var material:=soil.duplicate() as StandardMaterial3D
- material.vertex_color_use_as_albedo=true
- surface.set_material(material)
+ surface.set_material(DomesticYard.tilled_soil(2))
  var pitch:=size.y/rows;var cuts:=clampi(ceili(size.x/0.19),5,48)
  var profile:=[Vector2(-0.5,0),Vector2(-0.32,0.025),Vector2(-0.15,0.058),Vector2(0,0.079),Vector2(0.16,0.061),Vector2(0.34,0.027),Vector2(0.5,0)]
  for row in rows:
@@ -1219,7 +1216,7 @@ func add_field_furrows(center: Vector2,size: Vector2,rows: int,soil:StandardMate
     var points:=[point.call(x0,pa.x,pa.y),point.call(x0,pb.x,pb.y),point.call(x1,pb.x,pb.y),point.call(x1,pa.x,pa.y)]
     for index in [0,1,2,0,2,3]:
      var p:Vector3=points[index];surface.set_color(color);surface.set_uv(Vector2(p.x,p.z)*0.48);surface.add_vertex(p)
- surface.generate_normals();var furrows:=MeshInstance3D.new();furrows.name="FieldFurrows";furrows.mesh=surface.commit();add_child(furrows)
+ surface.generate_normals();var furrows:=MeshInstance3D.new();furrows.name="FieldFurrows";furrows.mesh=surface.commit();furrows.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;add_child(furrows)
 
 func add_floor(poly: PackedVector2Array,height:=0.008,gallery:=false,tiles:=false) -> void:
  if poly.size()<3:return

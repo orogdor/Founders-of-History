@@ -10,6 +10,10 @@ class Batch:
 	var t:=PackedFloat32Array()
 	var uv:=PackedVector2Array()
 	var c:=PackedColorArray()
+	## Only where two coverings meet: height of the border and tint of the upper one.
+	var uv2:=PackedVector2Array()
+	## Only for the stones of heritage_stones.gd; every other face stands alone.
+	var i:=PackedInt32Array()
 
 var batches:Dictionary={}
 var group:="walls"
@@ -20,9 +24,18 @@ var pose:=Transform3D.IDENTITY
 var near:Dictionary={}
 ## False for a storey that stands on another building: its foot is not on the ground.
 var grounded:=true
+## Height of the ground in the coordinates of the mesh.
+var foot:=0.
 ## Faces that look into a room; no rain or mud gets there.
 var indoors:=false
 const SPLASH:=.75
+## Goes into UV2 of a seam: see heritage_surface.gdshader.
+var line:=Vector2.ZERO
+## Distance from the rim at every corner of a face, for a hole in a covering.
+var rises:=PackedFloat32Array()
+
+static func packed(tint:Color)->float:
+	return float((clampi(roundi(tint.r*255.),0,255)<<16)|(clampi(roundi(tint.g*255.),0,255)<<8)|clampi(roundi(tint.b*255.),0,255))
 
 ## Vertex alpha carries two things for the shader: 0 under a roof, otherwise .5 at the
 ## ground rising to 1 at SPLASH metres, where thrown-up earth and damp no longer reach.
@@ -54,6 +67,7 @@ func face(points:PackedVector3Array,uvs:PackedVector2Array,mat:String,color:=Col
 	var smooth:=normals.size()>0
 	var shaded:=shades.size()>0
 	var turn:=pose.basis
+	var seam:=mat.begins_with("seam:")
 	for i in range(1,p.size()-1):
 		var e1:=p[i]-p[0]
 		var e2:=p[i+1]-p[0]
@@ -77,8 +91,9 @@ func face(points:PackedVector3Array,uvs:PackedVector2Array,mat:String,color:=Col
 			b.v.append(at)
 			b.n.append(normal)
 			b.uv.append(uvs[k]*scale)
+			if seam:b.uv2.append(line if rises.is_empty() else Vector2(rises[k],line.y))
 			var tone:=shades[k] if shaded else color
-			tone.a=0. if roofed else (.5+.5*clampf(at.y/SPLASH,0.,1.) if grounded else 1.)
+			tone.a=0. if roofed else (.5+.5*clampf((at.y-foot)/SPLASH,0.,1.) if grounded else 1.)
 			b.c.append(tone)
 			b.t.append(tangent.x);b.t.append(tangent.y);b.t.append(tangent.z);b.t.append(hand)
 
@@ -286,11 +301,11 @@ func kerb(a:Vector3,b:Vector3,out:Vector3,high:float,deep:float,mat:String,color
 func triangles()->int:
 	var sum:=0
 	for g in batches:
-		for m in batches[g]:sum+=batches[g][m].v.size()/3
+		for m in batches[g]:sum+=(batches[g][m].i.size() if not batches[g][m].i.is_empty() else batches[g][m].v.size())/3
 	return sum
 
 ## Building stages follow the site: footing, frame, envelope, fittings.
-const STAGE:={"footing":0,"frame":1,"walls":2,"upper":2,"roof":2,"detail":3,"marks":3,"signs":3,"near":3,"ceiling":2}
+const STAGE:={"footing":0,"frame":1,"walls":2,"upper":2,"roof":2,"detail":3,"marks":3,"signs":3,"near":3,"stones":3,"ceiling":2}
 
 func install(parent:Node3D,unit:float)->void:
 	Fittings.install(parent,near,unit)
@@ -303,12 +318,14 @@ func install(parent:Node3D,unit:float)->void:
 			if b.v.is_empty():continue
 			var arrays:=[]
 			arrays.resize(Mesh.ARRAY_MAX)
-			for i in b.v.size():b.v[i]*=unit
+			if unit!=1.:b.v=Transform3D(Basis.from_scale(Vector3.ONE*unit),Vector3.ZERO)*b.v
 			arrays[Mesh.ARRAY_VERTEX]=b.v
 			arrays[Mesh.ARRAY_NORMAL]=b.n
 			arrays[Mesh.ARRAY_TANGENT]=b.t
 			arrays[Mesh.ARRAY_TEX_UV]=b.uv
 			arrays[Mesh.ARRAY_COLOR]=b.c
+			if not b.uv2.is_empty():arrays[Mesh.ARRAY_TEX_UV2]=b.uv2
+			if not b.i.is_empty():arrays[Mesh.ARRAY_INDEX]=b.i
 			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 			mesh.surface_set_material(mesh.get_surface_count()-1,Materials.surface(m))
 		if mesh.get_surface_count()==0:continue
@@ -320,8 +337,13 @@ func install(parent:Node3D,unit:float)->void:
 		if g in ["roof","ceiling","marks"]:node.set_meta("house_roof",true)
 		# Signs, awnings, cloth and open doors hang over the kerb. They do not
 		# widen the plot a house needs.
-		if g in ["signs","detail","near"]:node.set_meta("wall_sculpt",0)
-		if g=="near":
+		if g in ["signs","detail","near","stones"]:node.set_meta("wall_sculpt",0)
+		if g=="stones":
+			# The same stones are painted on the wall behind them.
+			node.visibility_range_end=44.
+			node.visibility_range_end_margin=4.
+			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		elif g=="near":
 			node.visibility_range_end=90.
 			node.visibility_range_end_margin=6.
 			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

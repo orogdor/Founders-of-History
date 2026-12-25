@@ -112,7 +112,7 @@ static func build(target: Node3D, design: Dictionary, geometry: Dictionary, orig
 			var length:=start.distance_to(stop)
 			if length<0.045:
 				continue
-			if span.get("type","")!="door" and not design.get("upperLevel",false):
+			if span.get("type","")!="door" and not design.get("upperLevel",false) and not target.has_meta("wall_feet"):
 				var plinth_height:=0.16 if age<=1 else 0.22 if age<=4 else 0.26
 				var ends := WallJoints.band_ends(span.a, span.b, corners)
 				trim(batches,profile.foot,start,stop,plinth_height/2,plinth_height,0.13,out*0.085,ends)

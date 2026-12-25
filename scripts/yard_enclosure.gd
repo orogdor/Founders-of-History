@@ -6,6 +6,7 @@ const Mesh_=preload("res://scripts/heritage_mesh.gd")
 const Fences=preload("res://scripts/house_fence.gd")
 const Plan=preload("res://scripts/house_plan_geometry.gd")
 const Shell=preload("res://scripts/heritage_shell.gd")
+const Materials=preload("res://scripts/heritage_materials.gd")
 const WOOD:=[Color("d9c8aa"),Color("c4baa8"),Color("dcc6a0"),Color("cfc8b8")]
 const STONE:=[Color("d8d0c0"),Color("c9c4ba"),Color("ddcfb4"),Color("bfb8aa")]
 const LEAF:=[Color("4c6a2c"),Color("5d7a34"),Color("3f5a28"),Color("708540")]
@@ -16,6 +17,9 @@ var metre:=1.
 var wood:=Color.WHITE
 var stone:=Color.WHITE
 var posts:={}
+var feet:=[]
+## Where plaster runs out over the stones of the foot: height from the border, distance out.
+const LAP:=[[-.13,.035],[-.015,.037],[.065,.016],[.17,0.]]
 
 static func kind(spec:Dictionary,age:int)->String:
 	if spec.timber:
@@ -54,6 +58,10 @@ static func build(model:Node3D,design:Dictionary,spans:Array,specs:Array,period:
 				if not gaps.any(func(p):return p.distance_to(Plan.point(spans[i].a))<6.):a-=axis
 				if not gaps.any(func(p):return p.distance_to(Plan.point(spans[i].b))<6.):b+=axis
 			w.run(specs[i],a,b)
+			var half:float={"drystone":.27,"mud":.245,"plaster":.235,"brick":.215}.get(kind(specs[i],period),0.)
+			if half>0.:w.feet.append([Vector2(a.x,a.z)/w.metre,Vector2(b.x,b.z)/w.metre,half/w.metre])
+	# Where masonry stands on the ground: see house_ground_blend.gd.
+	if not w.feet.is_empty():model.set_meta("fence_feet",w.feet)
 	var holder:=Node3D.new()
 	w.m.install(holder,1./w.metre)
 	for node:Node in holder.get_children():
@@ -113,11 +121,29 @@ func body(a:Vector3,b:Vector3,out:Vector3,high:float,foot:float,head:float,mat:S
 				var f0:Vector3=from[0]+out*side*foot;var f1:Vector3=to[0]+out*side*foot
 				var h0:Vector3=from[0]+out*side*head+lift*float(from[1]);var h1:Vector3=to[0]+out*side*head+lift*float(to[1])
 				if plinth>0.:
-					var o:=out*side*.035
-					var s0:=f0.lerp(h0,plinth/high);var s1:=f1.lerp(h1,plinth/high)
-					m.quad(f0+o-lift*.12,f1+o-lift*.12,s1+o,s0+o,base,stone,u)
-					m.quad(s0+o,s1+o,s1,s0,base,stone.lightened(.05),u)
-					m.quad(s0,s1,h1,h0,mat,color,u-Vector2(0,plinth))
+					# Height above the ground of a corner of the face, `d` in front of it.
+					var at_:=func(end:int,y:float,d:float)->Vector3:
+						var p0:=f0 if end==0 else f1;var p1:=h0 if end==0 else h1
+						return p0.lerp(p1,minf(1.,y/(p1.y-p0.y)))+out*side*d
+					var grime:=func(c:Color,y:float)->Color:
+						var g:=lerpf(.70,1.,clampf(y/.7,0.,1.))
+						return Color(c.r*g,c.g*g,c.b*g)
+					var strip:=func(y0:float,d0:float,top_:float,d1:float,covering:String,tint:Color,shaded:bool)->void:
+						var y1:=minf(top_,high)
+						var shades:=PackedColorArray()
+						if shaded:shades=PackedColorArray([grime.call(tint,y0),grime.call(tint,y0),grime.call(tint,y1),grime.call(tint,y1)])
+						var along:=float(to[2])-float(from[2])
+						m.face(PackedVector3Array([at_.call(0,y0,d0),at_.call(1,y0,d0),at_.call(1,top_,d1),at_.call(0,top_,d1)]),
+							PackedVector2Array([Vector2(u.x,-y0),Vector2(u.x+absf(along),-y0),Vector2(u.x+absf(along),-y1),Vector2(u.x,-y1)]),covering,tint,PackedVector3Array(),shades)
+					if mat in ["limewash","mudplaster","mudbrick"] and high>plinth+.3:
+						m.line=Vector2(plinth,Mesh_.packed(color))
+						strip.call(-.12,.035,plinth+LAP[0][0],LAP[0][1],base,stone,true)
+						for j in LAP.size()-1:strip.call(plinth+LAP[j][0],LAP[j][1],plinth+LAP[j+1][0],LAP[j+1][1],Materials.seam(base,mat,"fine"),stone,false)
+						strip.call(plinth+LAP[-1][0],0.,99.,0.,mat,color,true)
+					else:
+						strip.call(-.12,.035,plinth,.035,base,stone,true)
+						strip.call(plinth,.035,plinth+.012,0.,base,stone.lightened(.05),true)
+						strip.call(plinth+.012,0.,99.,0.,mat,color,true)
 				else:m.quad(f0-lift*.12,f1-lift*.12,h1,h0,mat,color,u)
 			var l0:Vector3=last[0]+Vector3.UP*float(last[1]);var l1:Vector3=p+Vector3.UP*top
 			m.quad(l0+out*head,l1+out*head,l1-out*head,l0-out*head,mat,color,Vector2(float(last[2]),.4))
@@ -136,7 +162,7 @@ func cope(a:Vector3,b:Vector3,axis:Vector3,out:Vector3,high:float)->void:
 		var tall:=r.randf_range(.13,.25)
 		var at:=a+axis*(x+wide*.5)+Vector3.UP*(high+tall*.5-.05)+out*r.randf_range(-.025,.025)
 		var lean:=(axis*r.randf_range(-.16,.16)+Vector3.UP).normalized()
-		m.beam(at-out*r.randf_range(.19,.27),at+out*r.randf_range(.19,.27),lean,tall,wide*.94,"fieldstone",stone*r.randf_range(.84,1.06))
+		m.beam(at-out*r.randf_range(.19,.27),at+out*r.randf_range(.19,.27),lean,tall,wide*.94,"solid:ashlar",stone*Color(.80,.79,.77)*r.randf_range(.84,1.06))
 		x+=wide
 
 func slabs(a:Vector3,b:Vector3,axis:Vector3,out:Vector3,high:float)->void:

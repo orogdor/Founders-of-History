@@ -2,6 +2,8 @@ extends RefCounted
 ## Period wall construction with real openings. A wall runs from a to b; `out`
 ## points to the open air. All sizes are metres.
 const Mesh_=preload("res://scripts/heritage_mesh.gd")
+const Materials=preload("res://scripts/heritage_materials.gd")
+const Stones=preload("res://scripts/heritage_stones.gd")
 
 ## outer/inner: facing materials. socle: masonry base. frame: how the
 ## carcass shows on the outside. thick: total wall.
@@ -18,13 +20,13 @@ const KINDS:={
 	"mudplaster":{"outer":"mudplaster","inner":"mudplaster","thick":.44,"frame":"none","socle":.62,"base":"fieldstone"},
 	"aegean":{"outer":"limewash","inner":"limewash","thick":.46,"frame":"lacing","socle":.66,"base":"ashlar"},
 	"aegeanstone":{"outer":"ashlar","inner":"limewash","thick":.56,"frame":"lacing","quoins":"ashlar"},
-	"romanplaster":{"outer":"limewash","inner":"limewash","thick":.44,"frame":"none","socle":.42,"base":"ashlar","dado":true},
-	"romanbrick":{"outer":"romanbrick","inner":"limewash","thick":.50,"frame":"none","socle":.40,"base":"ashlar","quoins":"romanbrick"},
+	"romanplaster":{"outer":"limewash","inner":"limewash","thick":.44,"frame":"none","socle":.34,"base":"ashlar","dado":true},
+	"romanbrick":{"outer":"romanbrick","inner":"limewash","thick":.50,"frame":"none","socle":.34,"base":"ashlar","quoins":"romanbrick"},
 	"romanstone":{"outer":"rubble","inner":"limewash","thick":.54,"frame":"none","quoins":"romanbrick","bands":"romanbrick"},
 	"craticium":{"outer":"limewash","inner":"limewash","thick":.20,"frame":"grid","socle":.55,"base":"rubble","bay":1.15},
 	"ashlar":{"outer":"ashlar","inner":"limewash","thick":.62,"frame":"none","quoins":"ashlar","plinth":true},
 	"rubble":{"outer":"rubble","inner":"limewash","thick":.60,"frame":"none","quoins":"ashlar","plinth":true},
-	"brick":{"outer":"brick","inner":"limewash","thick":.42,"frame":"none","quoins":"ashlar","socle":.36,"base":"ashlar"},
+	"brick":{"outer":"brick","inner":"limewash","thick":.42,"frame":"none","quoins":"ashlar","socle":.34,"base":"ashlar"},
 	"limewash":{"outer":"limewash","inner":"limewash","thick":.50,"frame":"none","quoins":"ashlar","socle":.40,"base":"rubble"},
 	"timberframe":{"outer":"limewash","inner":"limewash","thick":.20,"frame":"boxframe","socle":.42,"base":"rubble","bay":1.25},
 	"closestud":{"outer":"limewash","inner":"limewash","thick":.20,"frame":"closestud","socle":.42,"base":"rubble","bay":.52},
@@ -43,6 +45,20 @@ var joint:=0
 const IRON:=Color("4a4644")
 ## Facings spread by hand: their face is never a true plane.
 const SOFT:=["daub","limewash","mudplaster","claydeck","mudbrick"]
+## How far a footing stands out in front of its wall.
+const PROUD:=.045
+## Sections of the strip in which one covering runs out over another: height above the border
+## and distance in front of the wall. They match the reach of the same seam in
+## heritage_materials.gd; the last row meets the wall or slips under a timber.
+const SECTIONS:={
+	"coat":[[-.22,.045],[-.06,.048],[.03,.037],[.12,.015],[.25,0.]],
+	"fine":[[-.16,.045],[-.03,.047],[.02,.036],[.08,.013],[.18,0.]],
+	"bed":[[-.10,.045],[-.014,.048],[.020,.034],[.055,-.004]],
+	"sill":[[-.10,.045],[-.014,.048],[.006,.060]],
+	"haunch":[[-.10,.085],[-.014,.088],[.020,.066],[.060,.014],[.11,-.045]],
+	"skirt":[[-.34,-.02],[-.09,-.018],[.02,.002],[.10,.004],[.26,0.]],
+	"cove":[[-.05,.045],[.005,.034],[.05,.012],[.13,-.004]],
+}
 
 class Wall:
 	var a:Vector2
@@ -84,35 +100,41 @@ func build(w:Wall)->void:
 		var recess:=.035 if k.frame in ["boxframe","closestud","grid"] else 0.
 		# At floor level in front of a doorway the sole plate is interrupted.
 		var base:=w.low
+		var above:=w.low
+		var tone:=infill if k.outer in ["limewash","daub","mudplaster","brick"] else timber if k.outer=="boards" else stone if k.outer in ["ashlar","rubble","fieldstone"] else Color.WHITE
+		var facing:=paint.lerp(Color.WHITE,.08) if k.get("dado",false) and w.ground else tone
 		if w.ground and k.has("socle"):
-			m.group="footing"
-			var h:=minf(k.socle,w.top-w.low)
-			# The wider footing closes round the corners of the house.
-			var ends:=w.ends.duplicate()
-			for end in 2:
-				if w.corner[end]:w.ends[end*2]+=.045
-			panel(w,w.low,w.low+h,half+.045,str(k.base),stone,true)
-			panel(w,w.low,w.low+h,-half,str(k.inner),infill,false)
-			reveals(w,w.low,w.low+h,half+.045,-half,str(k.base),stone)
-			ledge(w,w.low+h,half+.045,half-recess,stone,str(k.base))
-			w.ends=ends
-			base=w.low+h
+			base=w.low+minf(k.socle,w.top-w.low)
+			above=footing(w,k,half,recess,facing)
 			m.group=name
 		elif w.ground and k.get("plinth",false):
 			ledge_band(w,w.low,w.low+.34,half,half+.07)
-		var tone:=infill if k.outer in ["limewash","daub","mudplaster","brick"] else timber if k.outer=="boards" else stone if k.outer in ["ashlar","rubble","fieldstone"] else Color.WHITE
 		if k.has("skirt") and w.ground:
+			var rows:Array=SECTIONS.skirt
 			var mid:=minf(base+.95,w.top)
-			panel(w,base,mid,half-.02,str(k.skirt),timber.lightened(.12),true)
-			panel(w,mid,w.top,half,str(k.outer),tone,true)
+			if w.top-base>.95:mid=minf(mid,w.top-rows[-1][0]-.06)
+			if w.top-mid>rows[-1][0]+.05:
+				var mat:=Materials.seam(str(k.skirt),str(k.outer),"skirt")
+				panel(w,base,mid+rows[0][0],half-.02,str(k.skirt),timber.lightened(.12),true)
+				strip(w,mid,rows,half,mat,timber.lightened(.12),tone,str(k.skirt),str(k.outer))
+				panel(w,mid+rows[-1][0],w.top,half,str(k.outer),tone,true)
+			else:
+				panel(w,base,mid,half-.02,str(k.skirt),timber.lightened(.12),true)
+				panel(w,mid,w.top,half,str(k.outer),tone,true)
 		elif k.get("dado",false) and w.ground:
 			var mid:=minf(w.low+1.28,w.top)
-			panel(w,base,mid,half,str(k.outer),paint.lerp(Color.WHITE,.08),true)
+			panel(w,above,mid,half,str(k.outer),facing,true)
 			panel(w,mid,w.top,half,str(k.outer),tone,true)
 			trim(w,mid-.03,mid+.03,half,.012,"paint",Color("e8d9b0"))
-		else:panel(w,base,w.top,half-recess,str(k.outer),tone,true)
+		else:panel(w,maxf(base,above),w.top,half-recess,str(k.outer),tone,true)
 		panel(w,base,w.top+w.closer,-half,str(k.inner),infill.lerp(Color.WHITE,.3),false)
 		reveals(w,base,w.top,half-recess,-half,str(k.inner) if k.outer=="boards" else str(k.outer),tone)
+		# A clay floor is drawn up against the walls by hand.
+		if w.ground and age<2 and k.inner in SOFT and w.length()>.5:
+			m.indoors=true
+			var pale:=infill.lerp(Color.WHITE,.3)*.86
+			strip(w,w.low+.045,SECTIONS.cove,half,Materials.seam("claydeck",str(k.inner),"cove"),Color("cdb698"),pale,"claydeck",str(k.inner),true)
+			m.indoors=false
 		if not w.plain:
 			match k.frame:
 				"posts":posts(w,half,k)
@@ -121,13 +143,112 @@ func build(w:Wall)->void:
 				"lacing":lacing(w,half)
 				"boxframe","closestud","grid":framing(w,half-recess,k,base)
 			if k.has("quoins"):quoins(w,half,str(k.quoins))
-			surface_detail(w,half,recess,base,k)
+			surface_detail(w,half,recess,maxf(base,above),k)
 			if k.has("bands") and w.top-w.low>1.6:
 				var y:=w.low+1.
 				while y<w.top-.5:
 					trim(w,y,y+.16,half,.012,str(k.bands),Color.WHITE)
 					y+=1.1
 	for o:Dictionary in w.openings:opening(w,o,half)
+
+## Stones of the footing and what comes down over them. Returns where the wall proper begins.
+func footing(w:Wall,k:Dictionary,half:float,recess:float,tone:Color)->float:
+	var line:=w.low+minf(k.socle,w.top-w.low)
+	var base:=str(k.base)
+	var kind:=seam_kind(k)
+	m.group="footing"
+	panel(w,w.low,line,-half,str(k.inner),infill.lerp(Color.WHITE,.3),false)
+	var upper:=str(k.outer) if kind in ["coat","fine"] else "mudplaster" if k.outer=="boards" or age<2 else "limewash"
+	masonry(w,base,line,half,kind,upper,tone if kind in ["coat","fine"] else bedding(base),-half)
+	return line+(SECTIONS[kind][-1][0] if kind in ["coat","fine"] else 0.)
+
+## The outer face of a footing: its courses, the stones in front of them and the strip that
+## ends them. `back` is the depth to which the jambs of a doorway are faced.
+func masonry(w:Wall,base:String,line:float,half:float,kind:String,upper:String,tint:Color,back:float)->void:
+	w_key=w.a.x*1.7+w.a.y*2.9+w.low
+	var rows:Array=SECTIONS[kind]
+	var face:float=half+float(rows[0][1])
+	m.group="footing"
+	var ends:=w.ends.duplicate()
+	# Every section is mitred at its own depth, so that corners close.
+	for end in 2:w.ends[end*2]*=face/half
+	panel(w,w.low,line+rows[0][0],face,base,stone,true)
+	reveals(w,w.low,line,face,back,base,stone)
+	# Level bed on which the wall is raised; the finished wall hides it.
+	if back<0.:ledge(w,line+rows[0][0],face,back,stone,base)
+	var spans:=runs(w,w.low,line-.12)
+	w.ends=ends
+	# Mortar under a sill belongs to the footing; plaster comes with the wall.
+	m.group="walls" if kind in ["coat","fine"] else "footing"
+	var seam:="bed" if kind=="sill" else kind
+	strip(w,line,rows,half,Materials.seam(base,upper,seam),stone,tint,base,upper)
+	if not w.plain:
+		m.group="stones"
+		var along:=w.at(1.,0.)-w.at(0.,0.)
+		var pose:=m.pose*Transform3D(Basis(along,Vector3.UP,Vector3(w.out.x,0,w.out.y)),w.at(0.,0.,face))
+		var solid:=Materials.seam(base,upper,seam,true)
+		var limit:=func(s:float)->float:return line-(.11 if base=="ashlar" else .045)+(.05 if kind=="coat" else .02)*sin(s*3.3+w_key)*cos(s*1.7-w_key*2.)
+		Stones.lay(m.batch(solid),base,pose,w.a.x*.7+w.a.y*.9,spans,w.low-.10,limit,INF if kind=="coat" else line+.012 if kind=="fine" else line+.004,stone,Vector2(line,Mesh_.packed(tint)))
+
+static func seam_kind(k:Dictionary)->String:
+	if k.outer in SOFT and k.frame=="none":return "coat" if k.base!="ashlar" else "fine"
+	return "sill" if k.frame in ["studs","staves"] else "bed"
+
+## Mortar or clay in which a sill beam or the first course of bricks lies.
+func bedding(base:String)->Color:
+	if age<2 or base=="fieldstone":return Color(.62,.53,.42)*stone.lerp(Color.WHITE,.5)
+	return Color(.70,.64,.53)*stone.lerp(Color.WHITE,.5)
+
+## A band of wall in which the upper covering runs out over the lower one. The border itself is
+## drawn by the shader; the strip bends from the face of one to the face of the other.
+func strip(w:Wall,line:float,rows:Array,half:float,mat:String,low:Color,high:Color,lower:String,upper:String,inside:=false)->void:
+	m.line=Vector2(line,Mesh_.packed(high))
+	var u:=w.a.x*.7+w.a.y*.9
+	var hand:=-1. if inside else 1.
+	var out:=Vector3(w.out.x,0,w.out.y)*hand
+	var e0:float=w.ends[1 if inside else 0]
+	var e1:float=w.ends[3 if inside else 2]
+	var y0:float=line+rows[0][0]
+	var y1:float=line+rows[-1][0]
+	var axis:=(w.b-w.a).normalized()
+	for run:Array in runs(w,y0+.004,y1-.004,0.,not inside):
+		var first:bool=run[0]<-e0+.002
+		var last:bool=run[1]>w.length()+e1-.002
+		var n:=maxi(1,ceili((run[1]-run[0])/.62))
+		var grid:=[]
+		for r in rows.size():
+			var d:float=rows[r][1]
+			var s0:float=-e0*(half+d)/half if first else run[0]
+			var s1:float=w.length()+e1*(half+d)/half if last else run[1]
+			var normal:=out
+			if r>0 and r<rows.size()-1:normal=(out-Vector3.UP*(float(rows[r+1][1])-float(rows[r-1][1]))/(float(rows[r+1][0])-float(rows[r-1][0]))).normalized()
+			var row:=[]
+			for i in n+1:
+				var s:=lerpf(s0,s1,float(i)/n)
+				var wave:=sin(s*4.1+w_key*3.)+.6*sin(s*9.7+r*1.9+w_key) if i>0 and i<n and r>0 and r<rows.size()-1 else 0.
+				var y:float=line+rows[r][0]+wave*.006
+				row.append([w.at(s,y,(half+d+wave*.003)*hand),normal,Vector2(u+s,-y)])
+			grid.append(row)
+		for r in rows.size()-1:
+			for i in n:
+				var c:=[grid[r][i],grid[r][i+1],grid[r+1][i+1],grid[r+1][i]]
+				if (Vector3(c[1][0])-c[0][0]).cross(Vector3(c[2][0])-c[0][0]).dot(out)<0.:c.reverse()
+				m.face(PackedVector3Array([c[0][0],c[1][0],c[2][0],c[3][0]]),PackedVector2Array([c[0][2],c[1][2],c[2][2],c[3][2]]),mat,low,PackedVector3Array([c[0][1],c[1][1],c[2][1],c[3][1]]))
+		# The thickness of the coat shows at a jamb.
+		for end in 2:
+			if [first,last][end] or inside:continue
+			var s:float=run[end]
+			for r in rows.size()-1:
+				var a:Vector3=grid[r][0 if end==0 else n][0]
+				var b:Vector3=grid[r+1][0 if end==0 else n][0]
+				var y:float=line+rows[r][0]
+				var top:float=line+rows[r+1][0]
+				flat([w.at(s,y,half-.03),a,b,w.at(s,top,half-.03)],[Vector2(0,-y),Vector2(.07,-y),Vector2(.07,-top),Vector2(0,-top)],Vector3(axis.x,0,axis.y)*(-1. if end==0 else 1.),lower if y<line else upper,(low if y<line else high).darkened(.12))
+	# Below a window that reaches into the strip the border stays plain.
+	for o:Dictionary in w.openings if not inside else []:
+		if o.sill<=y0+.004 or o.sill>=y1-.004:continue
+		rect(w,o.from,o.to,y0,minf(line,o.sill),half+float(rows[0][1]),lower,low,true)
+		if o.sill>line:rect(w,o.from,o.to,line,o.sill,half,upper,high,true)
 
 func roll(i:int)->float:
 	return fposmod(sin(float(i)*78.233+float(seed_)*12.9898+w_key*3.17)*43758.5453,1.)
@@ -147,7 +268,6 @@ func surface_detail(w:Wall,half:float,recess:float,base:float,k:Dictionary)->voi
 	if outer in ["rubble","fieldstone"]:
 		pebbles(w,base,w.top,half,outer,5.4)
 	if w.ground:
-		if k.get("base","") in ["rubble","fieldstone"]:pebbles(w,w.low,base,half+.045,str(k.base),11.)
 		# Loose stones and earth-fast boulders along the foot.
 		if k.frame!="logs" or age<4:
 			var n:=int(length/.34)
@@ -169,7 +289,9 @@ func surface_detail(w:Wall,half:float,recess:float,base:float,k:Dictionary)->voi
 			if w.top-from<.95:continue
 			var y:=lerpf(from+.35,w.top-.45,pow(roll(i+23),1.6))
 			var size:=lerpf(.16,.44,roll(i+31))
-			if clear_of(w,s,y,size+.08):chip(w,s,y,size,half-recess,under)
+			# A painted dado keeps its ruled border.
+			if k.get("dado",false) and w.ground and absf(y-w.low-1.28)<size*1.5:continue
+			if clear_of(w,s,y,size*1.7+.08):chip(w,s,y,size,half-recess,under,w.low if base-w.low<.02 else base)
 
 func pebbles(w:Wall,y0:float,y1:float,depth:float,mat:String,density:float)->void:
 	var out:=Vector3(w.out.x,0,w.out.y)
@@ -183,46 +305,48 @@ func pebbles(w:Wall,y0:float,y1:float,depth:float,mat:String,density:float)->voi
 		var size:=lerpf(.62,1.12,roll(i*3+202))
 		m.place(names[i%3],Mesh_.seat(w.at(s,y,depth-.012),out,Vector3.UP,Vector3(size,size,size*.8),roll(i+500)*.5-.25),stone*pal[int(roll(i+320)*3.99)])
 
-## Plaster that has come away and shows the wall beneath.
-func chip(w:Wall,s:float,y:float,size:float,depth:float,under:String)->void:
+## Plaster that has come away and shows the wall beneath. The rim is drawn by the shader, as
+## where the coat ends above the footing; the patch follows the face it lies on.
+func chip(w:Wall,s:float,y:float,size:float,depth:float,under:String,from:float)->void:
 	var stage:=m.group
 	m.group="near"
-	var n:=13
-	var inner:=[]
-	var rim:=[]
-	var edge:=[]
-	for i in n:
-		var a:=TAU*i/n
-		var r:=size*(.62+.42*roll(int(s*97.)+i*3+700))
-		var p:=Vector2(s+cos(a)*r*1.15,y+sin(a)*r)
-		var q:=Vector2(s+cos(a)*(r+.016)*1.15,y+sin(a)*(r+.016))
-		var e:=Vector2(s+cos(a)*(r+.075)*1.15,y+sin(a)*(r+.075))
-		inner.append(p)
-		rim.append(q)
-		edge.append(e)
 	var plaster:String=profile(w).outer
-	var pts:=[]
-	var uv:=[]
-	for p:Vector2 in inner:
-		pts.append(w.at(p.x,p.y,depth+.004))
-		uv.append(Vector2(p.x,-p.y))
-	flat_fan(w,pts,uv,under,Color(.88,.84,.80))
-	for i in n:
-		var j:=(i+1)%n
-		for band:Array in [[inner,rim,.004,.024,.62],[rim,edge,.024,.002,1.04]]:
-			var a:Vector2=band[0][i]
-			var b:Vector2=band[0][j]
-			var c:Vector2=band[1][j]
-			var d:Vector2=band[1][i]
-			var tone_:Color=infill*float(band[4])
-			flat([w.at(a.x,a.y,depth+band[2]),w.at(b.x,b.y,depth+band[2]),w.at(c.x,c.y,depth+band[3]),w.at(d.x,d.y,depth+band[3])],[Vector2(a.x,-a.y),Vector2(b.x,-b.y),Vector2(c.x,-c.y),Vector2(d.x,-d.y)],Vector3(w.out.x,0,w.out.y),plaster,tone_)
+	var mat:=Materials.seam(under,plaster,"patch")
+	var u:=w.a.x*.7+w.a.y*.9
+	var out:=Vector3(w.out.x,0,w.out.y)
+	var key:=int(s*97.)
+	var n:=16
+	var rings:=[0.,.42,.74,1.,1.28,1.62]
+	var along:=w.at(1.,0.)-w.at(0.,0.)
+	var soft:=str(profile(w).frame) in ["none","posts","lacing","palisade"]
+	var grid:=[]
+	for ring:float in rings:
+		var row:=[]
+		for i in n:
+			var a:=TAU*i/n
+			var r:=size*(.70+.30*sin(a*2.+key)+.16*sin(a*3.+key*1.7)+.10*sin(a*5.+key*.6))
+			var x:=s+cos(a)*r*ring*1.2;var h:=y+sin(a)*r*ring
+			var back:=0.;var normal:=out
+			if soft:
+				back=swell(w,x,h,from)
+				normal=(out-along*(swell(w,x+.06,h,from)-swell(w,x-.06,h,from))/.12*1.9-Vector3.UP*(swell(w,x,h+.06,from)-swell(w,x,h-.06,from))/.12*1.9).normalized()
+			row.append([w.at(x,h,depth+back+(.006 if ring<1.6 else -.02)),Vector2(u+x,-h),(ring-1.)*r,normal])
+		grid.append(row)
+	# As light as the wall around it: see spread().
+	var coat:=paint.lerp(Color.WHITE,.08) if profile(w).get("dado",false) and w.ground and y<w.low+1.28 else infill
+	var tone_:=coat*lerpf(.70,1.,clampf(y/.7,0.,1.))*(1.+(swell(w,s,y,from)*1.6 if soft else 0.))
+	m.line=Vector2(0.,Mesh_.packed(tone_))
+	for k in rings.size()-1:
+		for i in n:
+			var j:=(i+1)%n
+			var c:=[grid[k][i],grid[k+1][i],grid[k+1][j],grid[k][j]]
+			if (Vector3(c[1][0])-c[0][0]).cross(Vector3(c[2][0])-c[0][0]).dot(out)+(Vector3(c[2][0])-c[0][0]).cross(Vector3(c[3][0])-c[0][0]).dot(out)<0.:c.reverse()
+			var pts:=PackedVector3Array();var uv:=PackedVector2Array();var rise:=PackedFloat32Array();var ways:=PackedVector3Array()
+			for q:Array in c:pts.append(q[0]);uv.append(q[1]);rise.append(q[2]);ways.append(q[3])
+			m.rises=rise
+			m.face(pts,uv,mat,Color(.88,.84,.80),ways)
+	m.rises=PackedFloat32Array()
 	m.group=stage
-
-func flat_fan(w:Wall,pts:Array,uv:Array,mat:String,color:Color)->void:
-	if (Vector3(pts[3])-pts[0]).cross(Vector3(pts[6])-pts[0]).dot(Vector3(w.out.x,0,w.out.y))<0.:
-		pts.reverse()
-		uv.reverse()
-	m.face(PackedVector3Array(pts),PackedVector2Array(uv),mat,color)
 
 ## Old ivy climbing from the foot of a wall.
 func ivy(w:Wall,at:float,reach:float,count:int)->void:
@@ -312,8 +436,8 @@ func rect(w:Wall,s0:float,s1:float,y0:float,y1:float,depth:float,mat:String,colo
 	var u:=w.a.x*.7+w.a.y*.9
 	var uv:=PackedVector2Array([Vector2(u+s0,-y0),Vector2(u+s1,-y0),Vector2(u+s1,-y1),Vector2(u+s0,-y1)])
 	# Splashed earth at the foot and soft shade beneath the eaves.
-	var low:=color*(lerpf(.70,1.,clampf((y0-0.)/.7,0.,1.)) if outside else .88)
-	var high:=color*(lerpf(.70,1.,clampf((y1-0.)/.7,0.,1.)) if outside else .94)
+	var low:=color*(lerpf(.70,1.,clampf((y0-0.)/.7,0.,1.)) if outside else lerpf(.86,.94,clampf((y0-w.low)/1.6,0.,1.)))
+	var high:=color*(lerpf(.70,1.,clampf((y1-0.)/.7,0.,1.)) if outside else lerpf(.86,.94,clampf((y1-w.low)/1.6,0.,1.)))
 	if outside and w.top-y1<.02:high=high*.97
 	low.a=1.
 	high.a=1.
@@ -496,14 +620,15 @@ func palisade(w:Wall,half:float)->void:
 func studs(w:Wall,half:float,k:Dictionary)->void:
 	var stage:=m.group
 	m.group="frame"
+	var foot:float=w.low+(float(k.get("socle",0.)) if w.ground else 0.)
 	var n:=maxi(1,roundi(w.length()/float(k.bay)))
 	for i in n+1:
 		var s:=w.length()*i/n
 		if (i==0 and not w.corner[0]) or (i==n and not w.corner[1]):continue
 		if w.openings.any(func(o):return s>o.from-.12 and s<o.to+.12 and o.sill<w.top-.3):continue
-		if k.frame=="staves":m.pole(w.at(s,w.low,half),w.at(s,w.top,half),.13,.12,"timber",tone(i),8,false)
-		else:bar(w,s,w.low,s,w.top,.17,half,.05,tone(i))
-	for y:float in [w.low+.12,w.top-.09]:
+		if k.frame=="staves":m.pole(w.at(s,foot,half),w.at(s,w.top,half),.13,.12,"timber",tone(i),8,false)
+		else:bar(w,s,foot,s,w.top,.17,half,.05,tone(i))
+	for y:float in [foot+.095,w.top-.09]:
 		for s:Array in runs(w,y-.1,y+.1):bar(w,s[0]-.04,y,s[1]+.04,y,.19,half,.06,tone(int(y*9.)))
 	m.group=stage
 
@@ -511,7 +636,8 @@ func studs(w:Wall,half:float,k:Dictionary)->void:
 func lacing(w:Wall,half:float)->void:
 	var stage:=m.group
 	var red:=paint
-	for y:float in [w.low+(.72 if w.ground else .06),w.top-.62]:
+	# The lowest timber lies on the stones of the footing.
+	for y:float in [w.low+(.665 if w.ground else .06),w.top-.62]:
 		if y<w.low or y>w.top-.2:continue
 		trim(w,y,y+.13,half,.022,"timber",red)
 	m.group="detail" if w.length()>9. else stage

@@ -18,6 +18,13 @@ const PARTS:={
 }
 ## The same shape in another covering.
 const SHAPE:={"block_a":"stone_a","block_b":"stone_b","block_c":"stone_c","cap":"ridge","sedge_a":"tuft_a","sedge_b":"tuft_b"}
+## Middle of one stone on the map and the share of the pattern a modelled one takes: a stone
+## that shows the joints of its covering looks like a broken shard.
+const BARE:={
+	"stone_a":[Vector2(.8855,1.1897),.80],"stone_b":[Vector2(1.6697,.4660),.56],"stone_c":[Vector2(.3125,1.9264),1.],
+	"block_a":[Vector2(1.1528,.8830),.92],"block_b":[Vector2(1.4257,.8868),.70],"block_c":[Vector2(.1691,.2930),1.],
+	"foot":[Vector2(.1509,.6956),.44]
+}
 static var meshes:={}
 static var source:={}
 
@@ -31,6 +38,10 @@ static func mesh(kind:String)->ArrayMesh:
 	var scale:=Materials.density(name)
 	var arrays:Array=source[SHAPE.get(kind,kind)].surface_get_arrays(0)
 	var uv:PackedVector2Array=arrays[Mesh.ARRAY_TEX_UV]
+	if BARE.has(kind):
+		var middle:=Rect2(uv[0],Vector2.ZERO)
+		for q in uv:middle=middle.expand(q)
+		for i in uv.size():uv[i]=(uv[i]-middle.get_center())*float(BARE[kind][1])+Vector2(BARE[kind][0])
 	for i in uv.size():uv[i]*=scale
 	arrays[Mesh.ARRAY_TEX_UV]=uv
 	arrays[Mesh.ARRAY_TANGENT]=null

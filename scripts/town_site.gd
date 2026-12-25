@@ -195,6 +195,9 @@ func boundary(model:Node3D,plan:Dictionary,spans:Array,stair:Dictionary,variant:
 		var hurdle:Dictionary=garden.hurdle(spec,model.design_period)
 		if preload("res://scripts/yard_enclosure.gd").build(model,plan,home,home.map(func(f):return hurdle if f.kind=="rail" and not f.get("domesticWall",false) else spec),model.design_period,variant):
 			spans=spans.filter(func(f):return not home.has(f))
+	# Half the width of the masonry at the ground, for the earth against it.
+	var feet:Array=model.get_meta("fence_feet",[])
+	var stand:=func(a:Vector3,b:Vector3,half:float)->void:feet.append([Vector2(a.x,a.z),Vector2(b.x,b.z),half])
 	for f in spans:
 		var a:Vector3=model.local(Plan.point(f.a))
 		var b:Vector3=model.local(Plan.point(f.b))
@@ -225,9 +228,11 @@ func boundary(model:Node3D,plan:Dictionary,spans:Array,stair:Dictionary,variant:
 			else:
 				var height:float=spec.height/.68
 				run(1,"DryStone",a,b,height,.6)
+				stand.call(a,b,.13)
 				run(2,"DryCap",a,b,height,.69)
 		elif f.kind=="highStone":
 			run(1,"YardCurtain",a,b)
+			stand.call(a,b,.68)
 			var line:=n*.674+Vector3.UP*2.087
 			run(3,"BlueBeam",a+line,b+line,.91,1.)
 			for s in [-1,1]:
@@ -241,6 +246,7 @@ func boundary(model:Node3D,plan:Dictionary,spans:Array,stair:Dictionary,variant:
 		elif f.kind=="stoneLine":
 			run(1,"DryStone",a,b)
 			run(3,"DryCap",a,b)
+			stand.call(a,b,.215)
 		elif f.kind in ["rampart","palisadeLine"]:
 			var under:=Vector3.ZERO
 			if f.kind=="rampart":
@@ -248,6 +254,7 @@ func boundary(model:Node3D,plan:Dictionary,spans:Array,stair:Dictionary,variant:
 				under=Vector3.UP*.895
 			elif f.get("stoneBase",false):
 				run(0,"DryStone",a,b,.43,.91)
+				stand.call(a,b,.195)
 				under=Vector3.UP*.231
 			run(2,"OakFence",a+under,b+under,.91 if f.get("stoneBase",false) else 1.)
 			run(3,"StakeRope",a+under+n*.12+Vector3.UP*.89,b+under+n*.12+Vector3.UP*.89)
@@ -257,6 +264,7 @@ func boundary(model:Node3D,plan:Dictionary,spans:Array,stair:Dictionary,variant:
 		sets[2].append_array(sets[3])
 		sets[1]=[]
 		sets[3]=[]
+	if not feet.is_empty():model.set_meta("fence_feet",feet)
 	apply("TownBoundary")
 
 func parapet(model:Node3D,plan:Dictionary,variant:int,outline:PackedVector2Array,sample:Callable)->void:

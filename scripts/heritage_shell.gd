@@ -61,6 +61,7 @@ func build(model:Node3D,plan:Dictionary,geometry:Dictionary,period:int,variant:i
 	for w:Walls.Wall in ground.outer:walls.build(w)
 	for w:Walls.Wall in ground.inner:walls.build(w)
 	if open:open_posts()
+	if not upper:model.set_meta("wall_feet",feet(ground.outer))
 	var level:=raise_storeys(ground)
 	covers(ground,level)
 	ceilings(level)
@@ -69,6 +70,23 @@ func build(model:Node3D,plan:Dictionary,geometry:Dictionary,period:int,variant:i
 	m.install(model,1./metre)
 	if not footprint:smoke(model,variant)
 	return {"height":height/metre,"spec":spec}
+
+## Where the outer walls stand on the ground, in units of the plan model: for the footing that
+## follows a slope (house_foundation.gd) and the earth against it (house_ground_blend.gd).
+func feet(outer:Array)->Array:
+	var result:=[]
+	if spec.get("marks",[]).any(func(e):return str(e.mark if e is Dictionary else e) in ["piles","plinth"]):return result
+	for w:Walls.Wall in outer:
+		var k:=walls.profile(w)
+		var half:float=k.thick*.5
+		var face:=half+(Walls.PROUD if k.has("socle") else .07 if k.get("plinth",false) else 0.)
+		var gaps:=[]
+		for o:Dictionary in w.openings:
+			if o.type=="door":gaps.append(Vector2(o.from,o.to)/metre)
+		result.append({"a":w.a/metre,"b":w.b/metre,"out":w.out,"face":face/metre,"mitre":Vector2(w.ends[0],w.ends[2])/half,
+			"base":str(k.base) if k.has("socle") else "ashlar" if k.get("plinth",false) else str(k.outer) if Walls.Stones.has(str(k.outer)) else "fieldstone" if age<3 else "rubble",
+			"stone":walls.stone,"shift":w.a.x*.7+w.a.y*.9,"gaps":gaps,"plain":w.plain,"metre":metre,"skin":str(k.get("skirt",k.outer)),"tone":walls.timber.lightened(.12) if k.has("skirt") else walls.infill if k.outer in ["limewash","daub","mudplaster"] else Color.WHITE,"on_ground":not k.has("socle") and not Walls.Stones.has(str(k.outer))})
+	return result
 
 func smoke(model:Node3D,variant:int)->void:
 	if marks.flues.is_empty() or posmod(variant,3)==2:return
@@ -930,7 +948,7 @@ func open_posts()->void:
 	var rough:=age<2
 	for r in rooms:
 		if r.shape=="round":
-			for i in range(0,r.poly.size(),4):m.pole(Vector3(r.poly[i].x,-.05,r.poly[i].y),Vector3(r.poly[i].x,r.plate,r.poly[i].y),.09,.08,"timber",walls.timber,7)
+			for i in range(0,r.poly.size(),4):m.pole(Vector3(r.poly[i].x,-Marks.DIG,r.poly[i].y),Vector3(r.poly[i].x,r.plate,r.poly[i].y),.09,.08,"timber",walls.timber,7)
 			continue
 		var n:int=r.poly.size()
 		for i in n:
@@ -944,11 +962,12 @@ func open_posts()->void:
 					marks.m=m
 					marks.walls=walls
 					marks.column(Vector3(p.x,0,p.y),r.plate-.17,str(spec.columns),.20)
+					m.box(Vector3(p.x,-Marks.DIG*.5,p.y),Vector3(.62,Marks.DIG,.62),"ashlar",walls.stone,turn)
 				elif rough:
-					m.pole(Vector3(p.x,-.05,p.y),Vector3(p.x,r.plate,p.y),.11,.09,"timber",walls.tone(k),11)
+					m.pole(Vector3(p.x,-Marks.DIG,p.y),Vector3(p.x,r.plate,p.y),.11,.09,"timber",walls.tone(k),11)
 					m.place("lash",Mesh_.seat(Vector3(p.x,r.plate-.13,p.y),Vector3((b-a).y,0,-(b-a).x),Vector3.UP,Vector3(1.1,1.2,1.1),k*.3),Color(1.05,.98,.84))
 				else:
-					m.box(Vector3(p.x,.12,p.y),Vector3(.42,.24,.42),"ashlar",walls.stone,turn)
+					m.box(Vector3(p.x,(.24-Marks.DIG)*.5,p.y),Vector3(.42,.24+Marks.DIG,.42),"ashlar",walls.stone,turn)
 					m.box(Vector3(p.x,(.24+r.plate)*.5,p.y),Vector3(.21,r.plate-.24,.21),"timber",walls.tone(k),turn)
 				var away:=Vector3((b-a).y,0,-(b-a).x).normalized()
 				# Packing stones at the foot, pegs through the brace joints.

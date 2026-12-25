@@ -2,12 +2,21 @@ extends RefCounted
 ## A common ground skin for editable, street-fitted and paved plots.
 ## The per-instance terrain pass in DetailView moves these samples vertically.
 
-static func translucent(source:StandardMaterial3D)->StandardMaterial3D:
-	var finish:=source.duplicate() as StandardMaterial3D
-	finish.vertex_color_use_as_albedo=true
-	finish.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-	finish.depth_draw_mode=BaseMaterial3D.DEPTH_DRAW_DISABLED
-	finish.cull_mode=BaseMaterial3D.CULL_DISABLED
+## Paving laid on the ground: the same stones, with grass and earth in their joints at the rim.
+static func paving(source:StandardMaterial3D)->ShaderMaterial:
+	if source.has_meta("yard_paving"):return source.get_meta("yard_paving")
+	var finish:=ShaderMaterial.new()
+	finish.shader=preload("res://scripts/yard_paving.gdshader")
+	finish.set_shader_parameter("albedo_map",source.albedo_texture)
+	finish.set_shader_parameter("normal_map",source.normal_texture)
+	finish.set_shader_parameter("height_map",source.heightmap_texture)
+	finish.set_shader_parameter("tint",source.albedo_color)
+	finish.set_shader_parameter("by_place",source.uv1_triplanar)
+	finish.set_shader_parameter("repeats",Vector2(source.uv1_scale.x,source.uv1_scale.z if source.uv1_triplanar else source.uv1_scale.y))
+	finish.set_shader_parameter("offset",Vector2(source.uv1_offset.x,source.uv1_offset.y))
+	finish.set_shader_parameter("rough",source.roughness)
+	finish.set_shader_parameter("relief",source.normal_scale if source.normal_enabled else 0.)
+	source.set_meta("yard_paving",finish)
 	return finish
 
 static func surface(outline:PackedVector2Array,paved:bool)->ArrayMesh:

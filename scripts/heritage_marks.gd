@@ -31,6 +31,10 @@ var make_roof:Callable
 ## Mouths of the stacks, for smoke.
 var flues:Array=[]
 
+## Whatever stands beside a house on the ground goes on this far below its floor: on a slope
+## the lower side of the plot lies deeper than the floor.
+const DIG:=.9
+
 func run(list:Array)->void:
 	for entry in list:
 		var e:Dictionary=entry if entry is Dictionary else {"mark":entry}
@@ -68,7 +72,7 @@ func chimney(e:Dictionary)->void:
 		var base:=w.at(s,0,.18+depth*.5)
 		var turn:=atan2(w.out.x,w.out.y)
 		var shoulder:=minf(plate*.86,3.4)
-		m.box(base+Vector3.UP*shoulder*.5,Vector3(size*2.1,shoulder,depth),mat,color,turn)
+		m.box(base+Vector3.UP*(shoulder-DIG)*.5,Vector3(size*2.1,shoulder+DIG,depth),mat,color,turn)
 		for sgn:float in [-1.,1.]:
 			var p:=base+dir3(along)*sgn*size*1.05+Vector3.UP*shoulder
 			var q:=base+dir3(along)*sgn*size*.5+Vector3.UP*(shoulder+.62)
@@ -307,7 +311,7 @@ func buttress(e:Dictionary)->void:
 			var s:=clampf(w.length()*i/n,.12,w.length()-.12)
 			if w.openings.any(func(o):return s>o.from-.42 and s<o.to+.42):continue
 			var turn:=atan2(w.out.x,w.out.y)
-			m.box(w.at(s,h*.31,half+.42),Vector3(.56,h*.62,.84),"ashlar",walls.stone,turn)
+			m.box(w.at(s,h*.31-DIG*.5,half+.42),Vector3(.56,h*.62+DIG,.84),"ashlar",walls.stone,turn)
 			m.box(w.at(s,h*.75,half+.26),Vector3(.52,h*.5,.52),"ashlar",walls.stone,turn)
 			for step:Array in [[h*.62,.84,.52,.26],[h,.52,.0,.42]]:
 				var p:=w.at(s,step[0]-.02,half+step[1])
@@ -403,7 +407,7 @@ func pentice(e:Dictionary)->void:
 		var low:=top-reach*tan(deg_to_rad(float(e.get("pitch",28.))))
 		if e.get("posts",false):
 			if front.openings.any(func(o):return o.type=="door" and s>o.from-.1 and s<o.to+.1):continue
-			m.beam(front.at(s,0,half+reach-.08),front.at(s,low,half+reach-.08),dir3(front.out),.14,.14,"timber",walls.timber)
+			m.beam(front.at(s,-DIG,half+reach-.08),front.at(s,low,half+reach-.08),dir3(front.out),.14,.14,"timber",walls.timber)
 		else:m.beam(front.at(s,low-.62,half),front.at(s,low-.02,half+reach-.12),front.at(1,0)-front.at(0,0),.10,.10,"timber",walls.timber)
 
 func hoist(e:Dictionary)->void:
@@ -447,7 +451,7 @@ func oven(e:Dictionary)->void:
 	var radius:float=e.get("r",1.15)
 	var c:=w.at(w.length()*.42,0,half+radius*.62)
 	var mat:String=e.get("mat","mudplaster")
-	m.turned(c,[[radius*1.08,0.],[radius*1.08,.72],[radius,.80]],"rubble" if age>=2 else "fieldstone",walls.stone,14)
+	m.turned(c,[[radius*1.08,-DIG],[radius*1.08,.72],[radius,.80]],"rubble" if age>=2 else "fieldstone",walls.stone,14)
 	m.turned(c+Vector3.UP*.80,[[radius,0.],[radius*.94,.38],[radius*.72,.76],[radius*.38,1.0],[0.,1.08]],mat,Color(1.,.95,.88),14)
 	var stack:=c+dir3(w.out)*-radius*.42+Vector3.UP*1.35
 	m.box(Vector3(stack.x,(1.35+plate+1.1)*.5,stack.z),Vector3(.62,plate+1.1-1.0,.55),mat if age<3 else "brick",Color.WHITE,atan2(w.out.x,w.out.y))
@@ -529,10 +533,10 @@ func portico(e:Dictionary)->void:
 	var high:float=e.get("high",minf(front.top-.45,3.4))
 	var radius:float=e.get("r",.19)
 	var base:=.16
-	var c:=front.at((from+to)*.5,base*.5,half+reach*.5)
+	var c:=front.at((from+to)*.5,(base-DIG)*.5,half+reach*.5)
 	var turn:=atan2(front.out.x,front.out.y)
 	m.group="footing"
-	m.box(c,Vector3(to-from+.5,base,reach+.5),"ashlar",walls.stone,turn)
+	m.box(c,Vector3(to-from+.5,base+DIG,reach+.5),"ashlar",walls.stone,turn)
 	m.group="marks"
 	for i in n:
 		var s:=lerpf(from+radius*1.4,to-radius*1.4,float(i)/(n-1))

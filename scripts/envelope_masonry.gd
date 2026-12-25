@@ -25,7 +25,7 @@ static func build(model:Node3D,kit:Kit,plan:Dictionary,spans:Array,age:int) -> v
 			foot=.089
 			head=foot
 		var joint := section.joint
-		if not span.has("craft_normal") and not upper and age>0 and not model.earthen_construction and model.iron_family.is_empty():
+		if not span.has("craft_normal") and not upper and age>0 and not model.earthen_construction and model.iron_family.is_empty() and not model.has_meta("wall_feet"):
 			var base := "Fieldstone" if age<4 else "Brick" if joint in ["bond","bay","quoin"] else "CaenStone" if age<6 else "Whitewash"
 			f.piece(base,0,.109,foot-.012,length,.218,.088)
 			f.piece("DripSill" if age>3 else "Heartwood",0,.238,foot+.007,length,.049,.097,Kit.FRAME)

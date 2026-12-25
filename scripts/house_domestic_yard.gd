@@ -20,6 +20,18 @@ static func soil_material(worn: bool) -> ShaderMaterial:
 		soils[worn] = finish
 	return soils[worn]
 
+# The earth of a tilled field: the same ground as around it, darker and moister. Its bed, its
+# bank and its furrows lie over each other in this order.
+static func tilled_soil(layer:=0)->ShaderMaterial:
+	var key:="tilled%d"%layer
+	if not soils.has(key):
+		var finish:=soil_material(false).duplicate() as ShaderMaterial
+		finish.set_shader_parameter("soil",Color("94683f"))
+		finish.set_shader_parameter("earth_tone",.36)
+		finish.render_priority=[-1,0,1][layer]
+		soils[key]=finish
+	return soils[key]
+
 # Separate palette for a work yard. Cache these two materials across all
 # trades so the packed surface, path and winter response stay in sync.
 static func work_soil(worn:bool)->ShaderMaterial:
@@ -93,7 +105,7 @@ static func add_path(model: Node3D, design: Dictionary, routes:Array) -> void:
 	for route: Dictionary in routes:
 		var path := add_worn_strip(model, model.local(route.start), model.local(route.end))
 		if design.has("historicalPlanV1"):path.material_override=work_soil(true)
-		if design.has("yardSurface"):path.material_override=Surface.translucent(model.material_for(design.yardSurface))
+		if design.has("yardSurface"):path.material_override=Surface.paving(model.material_for(design.yardSurface))
 		if design.has("luxuryInlay"):
 			var a:Vector3=model.local(route.start)
 			var b:Vector3=model.local(route.end)

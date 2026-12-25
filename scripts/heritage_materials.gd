@@ -11,15 +11,65 @@ const TWO_SIDED:=["cloth","hide","lattice"]
 const COVER:=["thatch","oldreed","turf","bark","claytile","romantile","shingle","slate","stoneslab"]
 const WOOD:=["timber","paletimber","boards","wattle"]
 const LIME:=["limewash","daub","mudplaster","claydeck","mudbrick"]
+## How the upper covering of a wall ends above the lower one: metres below and above the
+## border, then those over which the coat closes, its long wander, its ragged edge, the share
+## of the stones' height it has to climb, and its thickness at the edge. "patch" is a hole in
+## the upper covering, measured from its rim. "foot" and "patch" lie on a finished wall and
+## dip behind its face where the upper covering is whole again.
+const SEAMS:={
+	"coat":[-.22,.25,.20,.50,.20,1.,.012],
+	"fine":[-.16,.18,.17,.22,.30,.9,.007],
+	"bed":[-.10,.06,.10,.30,.40,1.,.006],
+	"haunch":[-.10,.11,.10,.30,.40,1.,.006],
+	"skirt":[-.34,.26,.20,1.15,.62,.8,.016],
+	"foot":[-.18,.17,.16,.42,.22,1.,.012],
+	"cove":[-.05,.13,.07,.36,.34,.6,.005],
+	"patch":[-9.,9.,.11,0.,.62,.75,.014],
+}
+## The covering of a stone that has been modelled: no second, traced relief on its face.
+const SOLID:="solid:"
 static var cache:={}
 static var open_shader:Shader
+static var seam_shaders:={}
 
 static func density(name:String)->float:
-	return 1./float(REPEAT.get(name,2.))
+	return 1. if name.begins_with("seam:") else 1./float(REPEAT.get(name.trim_prefix(SOLID),2.))
+
+## Name of the covering for a strip where `upper` runs out over `lower`. A solid one belongs
+## to modelled stones, which need no traced relief.
+static func seam(lower:String,upper:String,kind:String,solid:=false)->String:
+	return "seam:%s:%s:%s:%d"%[lower,upper,kind,int(solid)]
+
+static func joined(name:String)->ShaderMaterial:
+	var part:=name.split(":")
+	var kind:Array=SEAMS[part[3]]
+	var mat:=covering(part[1])
+	var flag:="#define SEAM\n"+("#define RADIAL\n" if part[3]=="patch" else "")
+	if not seam_shaders.has(flag):
+		var shader:=Shader.new()
+		shader.code=SURFACE.code.replace("shader_type spatial;","shader_type spatial;\n"+flag)
+		seam_shaders[flag]=shader
+	var shown:=covering(part[2])
+	mat.shader=seam_shaders[flag]
+	# A shader without the old name forgets nothing: the parameters stay by name.
+	for pair:Array in [["upper_albedo","albedo_map"],["upper_normal","normal_map"],["upper_surface","surface_map"],["upper_grain","grain"],["upper_normal_depth","normal_depth"]]:
+		mat.set_shader_parameter(pair[0],shown.get_shader_parameter(pair[1]))
+	mat.set_shader_parameter("repeats",Vector2(density(part[1]),density(part[2])))
+	mat.set_shader_parameter("reach",Vector2(kind[0],kind[1]))
+	mat.set_shader_parameter("border",Vector4(kind[2],kind[3],kind[4],kind[5]))
+	mat.set_shader_parameter("lip",kind[6])
+	if part[4]=="1":mat.set_shader_parameter("relief",0.)
+	return mat
 
 static func surface(name:String)->Material:
 	if cache.has(name):return cache[name]
-	var made:Material=plain(name) if name in ["paint","signs","iron","leaf"] else covering(name)
+	if name.begins_with(SOLID):
+		var bare:=covering(name.trim_prefix(SOLID))
+		bare.set_shader_parameter("relief",0.)
+		bare.resource_name="heritage_"+name
+		cache[name]=bare
+		return bare
+	var made:Material=joined(name) if name.begins_with("seam:") else plain(name) if name in ["paint","signs","iron","leaf"] else covering(name)
 	made.resource_name="heritage_"+name
 	cache[name]=made
 	return made
