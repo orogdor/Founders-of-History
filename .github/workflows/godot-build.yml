@@ -70,6 +70,7 @@ jobs:
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/war_machines.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/shader_names.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/playtest_fixes_1223.gd
+          Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/interface_kit.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/world_map_look.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/river_mouths.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/resource_places.gd

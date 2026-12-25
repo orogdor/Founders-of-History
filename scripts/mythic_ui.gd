@@ -115,7 +115,10 @@ func _input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	var walking: bool=is_instance_valid(host.fpv_walker) and host.fpv_walker.active
-	launcher.visible=not host.game_hud.dock_menu.visible and not host.build_placement_mode and not host.menu_open and not host.paused and not walking and host.battle_view==null and not is_instance_valid(host.house_designer_layer) and not host.game_hud.research_screen.visible and not host.game_hud.building_inspector.visible
+	# The book sits in the seventh ring of the map corner and is there whenever the corner is.
+	var corner: Control=host.game_hud.elements.get("resource_layer")
+	var narrow:=get_viewport_rect().size.x<720.0
+	launcher.visible=corner!=null and corner.is_visible_in_tree() and not walking and not host.menu_open and host.battle_view==null and not is_instance_valid(host.house_designer_layer) and not host.game_hud.research_screen.visible and not (narrow and (host.game_hud.dock_menu.visible or host.game_hud.building_inspector.visible))
 	if host.menu_open or walking or host.battle_view!=null:catalog.hide();shade.hide();inspector.hide()
 	if host.game_hud and (host.game_hud.dock_menu.visible or host.game_hud.research_screen.visible or host.game_hud.building_inspector.visible):
 		catalog.hide();shade.hide();inspector.hide()

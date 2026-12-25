@@ -82,12 +82,29 @@ func portraits()->void:
 	var well:=Portraits.get_image("well")
 	check(well!=null and Rect2(Vector2.ZERO,sheet.get_size()).encloses(well.region),"the cell lies on the sheet")
 
+## The market lays all goods side by side, so none may borrow the picture of another.
+func goods()->void:
+	var tokens:=preload("res://scripts/market_art.gd");var spare:=preload("res://scripts/ui_action_art.gd").texture("trade")
+	var seen:={}
+	for key:String in preload("res://scripts/world_merchants.gd").Economy.DATA.data.resource_names:
+		var picture:Texture2D=tokens.texture(key)
+		check(picture!=null and picture!=spare,key+" has no picture of its own")
+		check(not seen.has(picture),"%s and %s share a picture"%[key,seen.get(picture,"")])
+		seen[picture]=key
+
+## The cards of the buildings of an age are drawn from the models of today.
+func cards()->void:
+	var period:=preload("res://scripts/house_period_styles.gd");var missing:PackedStringArray=[]
+	for id:String in period.Defaults.data:
+		if period.age_of(id)>0 and period.portrait_path(id).is_empty():missing.append(id)
+	check(missing.is_empty(),"no card for %s: run tools/envelope/render_portraits.gd"%", ".join(missing))
+
 func menu()->void:
 	var scene:Node=load("res://main.tscn").instantiate();root.add_child(scene);current_scene=scene
 	await frames(3)
 	var menu_:Control=scene.game_hud.game_menu
 	check(menu_.visible and menu_.at_title and menu_.logo.visible,"the title comes first")
-	for size:Vector2i in [Vector2i(1920,1080),Vector2i(1366,768),Vector2i(1280,720)]:
+	for size:Vector2i in [Vector2i(1920,1080),Vector2i(2560,1440),Vector2i(3440,1440),Vector2i(1366,768),Vector2i(1280,720)]:
 		root.size=size;await frames(4)
 		var screen:Rect2=menu_.get_viewport_rect()
 		for page:Array in [[null,"title"],[menu_.world_body,"new game"],[menu_.options_body,"settings"],[menu_.saves_body,"saves"]]:
@@ -108,6 +125,6 @@ func menu()->void:
 	scene.queue_free();await frames(3)
 
 func run()->void:
-	pictures();surfaces();await controls();portraits();await menu()
+	pictures();surfaces();await controls();portraits();goods();cards();await menu()
 	print("INTERFACE_KIT %d checks · %d failures"%[checks,failures])
 	quit(1 if failures else 0)

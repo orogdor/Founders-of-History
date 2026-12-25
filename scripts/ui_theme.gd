@@ -193,9 +193,9 @@ static func round_button(sign_: String,hint: String,action: Callable,size:=40.0)
 	return button
 
 ## A small round place with a picture only: goods of a tile, tools, colours.
-static func seat(button: Button,size:=46.0,on:=false) -> void:
+static func seat(button: Button,size:=46.0,on:=false,inset:=.19) -> void:
 	button.custom_minimum_size=Vector2(size,size);button.expand_icon=true;button.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	var pad:=size*.19
+	var pad:=size*inset
 	for state:Array in [["normal","medal_on" if on else "medal"],["hover","medal_hover"],["pressed","medal_on"],["disabled","medal_off"]]:
 		button.add_theme_stylebox_override(state[0],Gilt.make(state[1],32.0,3.0,pad,pad))
 

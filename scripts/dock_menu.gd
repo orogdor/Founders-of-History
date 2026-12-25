@@ -928,6 +928,15 @@ func populate_buildings(filter: String) -> void:
 	category_bar.size=Vector2(size.x-30 if narrow else left-24.0,scroller.position.y-category_bar.position.y-4.0)
 	build_filters.add_child(category_bar)
 	rebuild_categories(available)
+	# The search field gives way before the round categories would run into it.
+	if not narrow:
+		var taken:=category_bar.position.x+category_bar.get_combined_minimum_size().x+10.0
+		var free:=size.x-54.0-taken-33.0
+		if free<width:
+			width=maxf(free,96.0);left=size.x-width-54.0
+			spyglass.position.x=left;search.position.x=left+33.0;search.size.x=width
+			if width<150.0:search.placeholder_text=tr("Search…")
+			for button in category_bar.get_children():button.custom_minimum_size.x=minf(58.0,floorf((left-category_bar.position.x-8.0)/category_bar.get_child_count())-1.0)
 	var height:=clampf(scroller.size.y-16.0,105,215)
 	var gap:=row.get_theme_constant("separation")
 	var columns:=maxi(1,roundi((scroller.size.x+gap)/(clampf(height*.735,110,162)+gap)))

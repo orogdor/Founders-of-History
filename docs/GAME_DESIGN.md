@@ -288,6 +288,8 @@ Eeskujuks on Civilization ja Humankind, aga maailmakaart ja detailkaart on sama 
 - Üks stiil igal pool (25.12.2026): ülemise rea ja kaardinurga nikerdatud kuld, sinine email, pärgament ja ümmargused medaljonid. Ülemine rida, kaardinurk ning leiutamise vimpel mõlemal kaardil jäävad alles; teised aknad ja menüüd järgivad neid.
 - Valikud on nähtaval korraga: lühikesed loendid on kõrvuti nupud, valitu on kuldne. Rippmenüü jääb pikkadele loenditele.
 - Pika sisuga aken jaguneb vahekaartideks (linna ülevaade: linn, omand, kultuur, kaubandus, üksikasjad; seaded: liides, pilt, valgus, täpsemad, abi).
+- Ehituskaart, hoone aken ja tehnoloogiapuu näitavad hoonet sellisena, nagu see selles ajastus päriselt ehitatakse. Igal kaubal on oma pilt.
+- Kaardinurga ketas on väike päris kaart: maastik ja rannik, uurimata ala pärgamendina, riikide piirid lipuvärvi.
 - Igal riigil on oma vapp: kilbi väli on lipuvärvi, märk on riigi oma.
 - Tekst ja nupud kasvavad koos ekraaniga (alus 1920×1080); 3D-pilt kasutab alati akna kõiki piksleid.
 - Uus nähtav tekst on inglise keeles ja `tr()` kaudu tõlgitav; liidese eesti tõlge on failis `data/i18n/interface.et.po`.

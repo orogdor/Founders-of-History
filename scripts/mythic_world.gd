@@ -359,8 +359,8 @@ func refresh_overview() -> void:
 			# An illustrated crest keeps small lairs identifiable at world scale.
 			var portrait_path:="res://assets/mythic/portraits/%s_%d.png"%[site.kind,int(site.members[0].variant)+1]
 			if ResourceLoader.exists(portrait_path):
-				var crest:=MeshInstance3D.new();crest.name="Crest";var face:=QuadMesh.new();face.size=Vector2(29,29);crest.mesh=face
-				var badge:=ShaderMaterial.new();badge.shader=preload("res://assets/mythic/lair_badge.gdshader");badge.set_shader_parameter("portrait",load(portrait_path));badge.set_shader_parameter("cleared",bool(site.get("cleared",false)))
+				var crest:=MeshInstance3D.new();crest.name="Crest";var face:=QuadMesh.new();face.size=Vector2(33,33);crest.mesh=face
+				var badge:=ShaderMaterial.new();badge.shader=preload("res://assets/mythic/lair_badge.gdshader");badge.set_shader_parameter("portrait",load(portrait_path));badge.set_shader_parameter("ring",preload("res://assets/ui/kit/ring.webp"));badge.set_shader_parameter("cleared",bool(site.get("cleared",false)))
 				crest.material_override=badge;crest.position=Vector3(0,23,0);crest.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				crest.extra_cull_margin=32.0
 				marker.add_child(crest)

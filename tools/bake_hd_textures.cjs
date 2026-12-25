@@ -402,7 +402,8 @@ async function main() {
     // no longer fit into a WebP file.
     // The gilt frames of the interface hold several pixels for every unit already, and
     // scripts/gilt_box.gd cuts them by a fixed number of pixels per unit.
-    const files = all.filter(name => !name.startsWith("assets/sapling-trees/") && !name.startsWith("assets/heritage/") && !name.startsWith("assets/world/ground/") && !name.startsWith("assets/ui/kit/") && name !== "assets/ui/research_buildings.webp");
+    // The building cards are twice as large as the biggest place that shows them.
+    const files = all.filter(name => !name.startsWith("assets/sapling-trees/") && !name.startsWith("assets/heritage/") && !name.startsWith("assets/world/ground/") && !name.startsWith("assets/ui/kit/") && !name.startsWith("assets/house_designer/period_portraits/") && name !== "assets/ui/research_buildings.webp");
     for (const f of files) if (/\.(png|jpe?g|webp)$/i.test(f)) loose.add(f);
     stats.loose = loose.size;
     for (const name of files.filter(name => name.endsWith(".glb"))) await indexModel(name);

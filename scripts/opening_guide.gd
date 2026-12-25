@@ -26,7 +26,7 @@ var secondary: Button
 var dismiss: BaseButton
 var actions: BoxContainer
 var heading_icon: TextureRect
-var project_focus: Button
+var project_focus: BaseButton
 var project_anchor: Dictionary={}
 var project_bar: ProgressBar
 var preview_project_key: Array=[]
@@ -54,11 +54,7 @@ func _ready() -> void:
 	title.add_theme_font_override("font", Ui.title_font())
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heading.add_child(title)
-	project_focus=Button.new()
-	project_focus.custom_minimum_size=Vector2(32,30)
-	project_focus.tooltip_text="Show the district on the detail map"
-	ActionArt.decorate(project_focus,"focus",20)
-	project_focus.pressed.connect(focus_project)
+	project_focus=Ui.round_button("target","Show the district on the detail map",focus_project,34)
 	project_focus.hide()
 	heading.add_child(project_focus)
 	dismiss = Ui.close_button(dismiss_panel)
