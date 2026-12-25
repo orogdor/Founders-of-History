@@ -7,6 +7,7 @@ extends RefCounted
 const Art=preload("res://scripts/mythic_work_art.gd")
 const Motion=preload("res://scripts/mythic_creature_motion.gd")
 const Weight=preload("res://scripts/mythic_activity_poses.gd")
+const Folk=preload("res://scripts/folk.gd")
 const NEAR:=45.
 # Keep the last few work stations ready for repeated trips. Prototypes
 # are shared, but individual pivots and meshes are still live scene nodes.
@@ -37,9 +38,9 @@ class Arm:
 	var miss:=0.
 
 	func _init(s:Skeleton3D,suffix:String,unit:float)->void:
-		upper=s.find_bone("arm_upper_"+suffix)
-		lower=s.find_bone("arm_lower_"+suffix)
-		hand=s.find_bone("hand_"+suffix)
+		upper=Folk.bone(s,"arm_upper_"+suffix)
+		lower=Folk.bone(s,"arm_lower_"+suffix)
+		hand=Folk.bone(s,"hand_"+suffix)
 		parent=s.get_bone_parent(upper)
 		side=1. if suffix=="L" else -1.
 		var shoulder:=s.get_bone_global_rest(upper)
@@ -51,7 +52,9 @@ class Arm:
 		var palm:=Vector3(.080*side,-.020,-.162)
 		if unit<.8:palm=Vector3(.074*side,-.05,-.060)
 		elif unit>1.2:palm=Vector3(-.175*side,.22,.11*side)
-		b=wrist*palm-elbow.origin
+		var own:=Folk.is_figure(s)
+		# On our own bodies the closed fist is known: between the knuckles and the palm.
+		b=(Folk.grip(s,suffix.to_lower()).origin if own else wrist*palm)-elbow.origin
 		length_a=a.length()
 		length_b=b.length()
 		a=a.normalized()
@@ -89,14 +92,16 @@ var head:int
 var body:int
 var fallback:Node3D
 var boulder:Node3D
+var figure:=false
 
 func attach(model:Node3D,kind:String)->bool:
 	skeleton=model.find_child("Skeleton3D",true,false) as Skeleton3D
 	if skeleton==null:return false
 	for bone:String in ["root","head","arm_upper_L","arm_upper_R","arm_lower_L","arm_lower_R","hand_L","hand_R"]:
-		if skeleton.find_bone(bone)<0:return false
-	head=skeleton.find_bone("head")
-	body=skeleton.find_bone("root")
+		if Folk.bone(skeleton,bone)<0:return false
+	head=Folk.bone(skeleton,"head")
+	body=Folk.bone(skeleton,"root")
+	figure=Folk.is_figure(skeleton)
 	unit=1.6 if kind=="troll" else .505 if kind=="goblin" else 1.
 	right=Arm.new(skeleton,"R",unit)
 	left=Arm.new(skeleton,"L",unit)
@@ -300,6 +305,7 @@ func swing(t:float)->void:
 			chip.scale=Vector3.ONE*(1.-smoothstep(.26,.46,time))
 
 func mouth()->Vector3:
+	if figure:return skeleton.get_bone_global_pose(head)*Folk.mouth(skeleton)/unit
 	var h:=skeleton.get_bone_global_pose(head).origin/unit
 	return h+Vector3(-.052,-.014,.365)
 

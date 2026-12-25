@@ -1,4 +1,5 @@
 extends SceneTree
+const Folk=preload("res://scripts/folk.gd")
 ## Orkide, goblinite ja trollide tegevuste klipid ükshaaval (tööriist käes, õiges asendis).
 ## godot --path . --resolution 1600x900 -s tests/mythic_activity_showcase.gd -- <kaust> [liik] [klipp]
 ## Ilma kaustata kontrollib, et iga liigi iga tegevuse klipp on olemas ja istuja/põlvitaja puus laskub.
@@ -61,8 +62,8 @@ func run() -> void:
 			player.seek(length*float(MOMENT.get(clip,.25)),true)
 			player.speed_scale=0.0
 			var skeleton:=model.find_child("Skeleton3D",true,false) as Skeleton3D
-			var hips:=skeleton.get_bone_global_pose(skeleton.find_bone("root")).origin.y
-			var stand:=skeleton.get_bone_global_rest(skeleton.find_bone("root")).origin.y
+			var hips:=skeleton.get_bone_global_pose(Folk.bone(skeleton,"root")).origin.y
+			var stand:=skeleton.get_bone_global_rest(Folk.bone(skeleton,"root")).origin.y
 			var stance: String=Motion.CLIPS.get(clip,["","",""])[2]
 			if stance in ["sit","kneel","crouch"] and hips>stand*.8:problems+=1;print("PUUS EI LASKUNUD ",kind," ",clip," ",snappedf(hips,0.01),"/",snappedf(stand,0.01))
 			if Motion.TOOLS.has(clip):
@@ -76,7 +77,7 @@ func run() -> void:
 				if not model.has_meta("work_pose") or not model.get_meta("work_pose").kit.visible:
 					problems+=1;print("KÄEASEND PUUDUB ",kind," ",clip)
 			if out_dir!="":
-				var head:=skeleton.get_bone_global_rest(skeleton.find_bone("head")).origin.y*1.15
+				var head:=skeleton.get_bone_global_rest(Folk.bone(skeleton,"head")).origin.y*1.15
 				cam.position=model.position+Vector3(head*1.5,head*.75,head*2.1);cam.look_at(model.position+Vector3(0,head*.48,0))
 				label.text=clip
 				await process_frame;await process_frame

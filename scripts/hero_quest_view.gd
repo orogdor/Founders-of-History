@@ -80,6 +80,11 @@ static func piece(key: String,seed:int)->Node3D:
 
 static func thief(seed: int)->Node3D:
 	# Use the game's existing Goblin creature, not a reskinned human.
+	var Folk:=preload("res://scripts/folk.gd")
+	if Folk.has("goblin"):
+		var figure:=Folk.make("goblin","hand",0,seed*7+3)
+		var loot:=piece("family_heirloom",seed);loot.scale=Vector3.ONE*.52;loot.position=Vector3(0,.72,-.30);figure.add_child(loot)
+		(figure.get_meta("player") as AnimationPlayer).play("walk");return figure
 	var path:="res://assets/mythic/models/goblin_%d.glb" % (1+posmod(seed,5))
 	if not path.is_empty() and ResourceLoader.exists(path):
 		var asset: Variant=load(path)

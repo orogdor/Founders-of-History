@@ -7,6 +7,7 @@ const Terrain=preload("res://scripts/detail_terrain.gd")
 const Grid=preload("res://scripts/campaign_grid.gd")
 const UI=preload("res://scripts/mythic_ui.gd")
 const Equipment=preload("res://scripts/mythic_equipment.gd")
+const Folk=preload("res://scripts/folk.gd")
 const Effects=preload("res://scripts/mythic_effects.gd")
 const AnimalMotion=preload("res://scripts/animal_motion.gd")
 const Livestock=preload("res://scripts/mythic_livestock.gd")
@@ -112,7 +113,12 @@ func attach_detail(parent: Node3D,p: Vector2i,heights: Array,visual: PackedVecto
 	var record:={"node":weakref(container),"tile":p,"heights":heights,"visual":visual,"items":{},"surveys":{}}
 	detail_tiles.append(record);refresh_detail(record)
 
-func instantiate_creature(kind: String,variant: int,far:=false) -> Node3D:
+## Orcs, goblins and trolls are dressed figures of scripts/folk.gd; `who` tells rank, age and seed.
+func instantiate_creature(kind: String,variant: int,far:=false,who: Dictionary={}) -> Node3D:
+	if Folk.has(kind):
+		if far:return Folk.miniature(kind,variant)
+		var figure:=Folk.make(kind,str(who.get("rank",["chief","shaman","warrior","hunter","hand"][posmod(variant,5)])),int(who.get("age",0)),int(who.get("seed",variant)),variant)
+		var mover: AnimationPlayer=figure.get_meta("player");mover.play("idle");mover.seek(fposmod(variant*.67,mover.get_animation("idle").length),true);figure.set_meta("clip","idle");return figure
 	var path:="res://assets/mythic/models/%s_%d%s.glb"%[kind,posmod(variant,5)+1,"_far" if far else ""]
 	if not ResourceLoader.exists(path):path="res://assets/mythic/models/%s_%d.glb"%[kind,posmod(variant,5)+1]
 	if not ResourceLoader.exists(path):return null
@@ -529,11 +535,10 @@ func refresh_detail(record: Dictionary) -> void:
 					existing.remove_meta("hidden_survey")
 					existing.show()
 				continue
-			var model:=instantiate_creature(site.kind,int(site.members[i].variant))
+			var ranged:bool=str(site.members[i].get("role",""))=="stone_thrower";var rank: String=Equipment.rank(site.kind,int(site.id),i,ranged);var seed_: int=int(site.id)*5+i
+			var model:=instantiate_creature(site.kind,int(site.members[i].variant),false,{"rank":rank,"age":int(site.age),"seed":seed_})
 			if not model:continue
-			if Equipment.ARMS.has(site.kind):
-				var ranged:bool=str(site.members[i].get("role",""))=="stone_thrower"
-				Equipment.equip(model,int(site.age),ranged,Equipment.rank(site.kind,int(site.id),i,ranged),int(site.id)*5+i)
+			if Equipment.ARMS.has(site.kind):Equipment.equip(model,int(site.age),ranged,rank,seed_)
 			parent.add_child(model);record.items[actor_key]=model
 			model.set_meta("actor",{"site":site,"member":i,"record":record,"raid":false})
 			models.append(weakref(model))
@@ -542,11 +547,10 @@ func refresh_detail(record: Dictionary) -> void:
 		if absi(roundi(at.x)-record.tile.x)>0 or absi(roundi(at.y)-record.tile.y)>0:continue
 		var key:="traveller:"+str(raid.id);keep[key]=true
 		if record.items.has(key):continue
-		var model:=instantiate_creature(raid.kind,int(raid.variant))
+		var home:=Rules.site_by_id(host.game,int(raid.site));var member:=int(raid.get("member",0));var place: String=Equipment.rank(raid.kind,int(raid.site),member);var seed_: int=int(raid.site)*5+member
+		var model:=instantiate_creature(raid.kind,int(raid.variant),false,{"rank":place,"age":int(home.get("age",0)),"seed":seed_})
 		if not model:continue
-		if Equipment.ARMS.has(raid.kind):
-			var home:=Rules.site_by_id(host.game,int(raid.site));var who:=int(raid.get("member",0))
-			Equipment.equip(model,int(home.get("age",0)),false,Equipment.rank(raid.kind,int(raid.site),who),int(raid.site)*5+who)
+		if Equipment.ARMS.has(raid.kind):Equipment.equip(model,int(home.get("age",0)),false,place,seed_)
 		parent.add_child(model);record.items[key]=model;model.set_meta("actor",{"data":raid,"record":record,"raid":true});models.append(weakref(model))
 	for damage: Dictionary in fire_tiles.get(record.tile,[]):
 		var building: Dictionary=damage.building

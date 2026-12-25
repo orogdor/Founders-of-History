@@ -11,6 +11,7 @@ extends RefCounted
 ## positiivne y pöörab vasakule (mudeli +X poole); käe z: vasak +, parem - viib käe kehast eemale.
 
 const Poses=preload("res://scripts/mythic_activity_poses.gd")
+const Folk=preload("res://scripts/folk.gd")
 const FPS:=20.0
 ## klipp -> [põhiklipp, pikkus sekundites, asend]. Asend: stand, sit, kneel, crouch.
 const CLIPS:={
@@ -555,12 +556,15 @@ static func show_tool(model: Node3D,clip: String) -> void:
 		if want.is_empty():return
 		var skeleton:=model.find_child("Skeleton3D",true,false) as Skeleton3D
 		if skeleton==null:return
-		var hand:=skeleton.find_bone("hand_R")
+		var hand:=Folk.bone(skeleton,"hand_R")
 		if hand<0:return
-		var attach:=BoneAttachment3D.new();attach.bone_name="hand_R";skeleton.add_child(attach)
+		var figure:=Folk.is_figure(skeleton)
+		var attach:=BoneAttachment3D.new();attach.bone_name=skeleton.get_bone_name(hand);skeleton.add_child(attach)
 		holder=Node3D.new();holder.name="Tools";attach.add_child(holder)
+		# meie kehadel: vars suletud rusikas, väikesest sõrmest pöidla poole
+		if figure:holder.transform=skeleton.get_bone_global_rest(hand).affine_inverse()*Folk.grip(skeleton,"r");holder.set_meta("fist",true)
 		# luu Y on käe suund; vars risti käega, pea ette (kehast eemale)
-		var hips:=skeleton.get_bone_global_rest(skeleton.find_bone("leg_upper_L")).origin.y if skeleton.find_bone("leg_upper_L")>=0 else 1.0
+		var hips:=skeleton.get_bone_global_rest(Folk.bone(skeleton,"leg_upper_L")).origin.y if Folk.bone(skeleton,"leg_upper_L")>=0 else 1.0
 		holder.set_meta("size",hips)
 		model.set_meta("tool_holder",holder)
 	for child in holder.get_children():child.visible=child.name=="Tool_"+want
@@ -570,7 +574,7 @@ static func show_tool(model: Node3D,clip: String) -> void:
 		# kivirahn õlal: mudeli küljes parema õla kohal (kõnnil kõigub keha temaga koos piisavalt vähe)
 		if shoulder_load==null:
 			var skeleton:=model.find_child("Skeleton3D",true,false) as Skeleton3D
-			var shoulder:=skeleton.get_bone_global_rest(skeleton.find_bone("arm_upper_R")).origin
+			var shoulder:=skeleton.get_bone_global_rest(Folk.bone(skeleton,"arm_upper_R")).origin
 			var load:=tool_mesh("boulder",float(holder.get_meta("size",1.0)));load.name="Tool_boulder"
 			var k:=float(holder.get_meta("size",1.0))
 			load.position=Vector3(shoulder.x*1.45,shoulder.y+k*.29,0.0);model.add_child(load)
@@ -578,5 +582,5 @@ static func show_tool(model: Node3D,clip: String) -> void:
 	if want.is_empty() or holder.has_node("Tool_"+want):return
 	var tool:=tool_mesh(want,float(holder.get_meta("size",1.0)))
 	# käe luu: +Y sõrmede poole; vars läheb läbi rusika luu X-telje suunas
-	tool.rotation=Vector3(0,0,PI*.5);tool.position=Vector3(0,float(holder.get_meta("size",1.0))*.06,0)
+	if not holder.has_meta("fist"):tool.rotation=Vector3(0,0,PI*.5);tool.position=Vector3(0,float(holder.get_meta("size",1.0))*.06,0)
 	holder.add_child(tool)

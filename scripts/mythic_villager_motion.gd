@@ -10,6 +10,7 @@ extends RefCounted
 ##   kõndija heidab pilgu lähedalt möödujale; seisatanu vaatab ringi. Kael ja pea pööratakse pärast
 ##   animatsiooni (animatsiooni edasiliigutamine on käsitsi, et järjekord oleks kindel).
 
+const Folk=preload("res://scripts/folk.gd")
 const PACE_SPREAD:=0.12
 const ACCEL:=2.4              # m/s²
 const PERSONAL:=1.05          # m: nii lähedale teisele kõndija ei lähe
@@ -100,7 +101,7 @@ static func turn_head(model: Node3D,target: Variant,eye: float,dt: float) -> voi
 	if absf(yaw_now)<0.01 and absf(pitch_now)<0.01:return
 	var camera:=model.get_viewport().get_camera_3d() if model.is_inside_tree() else null
 	if camera!=null and camera.global_position.distance_squared_to(model.global_position)>LOOK_DISTANCE*LOOK_DISTANCE:return
-	var head:=skeleton.find_bone("head");var neck:=skeleton.find_bone("neck")
+	var head:=Folk.bone(skeleton,"head");var neck:=Folk.bone(skeleton,"neck")
 	if head<0:return
 	var to_skeleton:=skeleton.global_transform.basis.inverse()*model.global_transform.basis
 	var up:=(to_skeleton*Vector3.UP).normalized();var side:=(to_skeleton*Vector3.RIGHT).normalized()

@@ -80,7 +80,7 @@ func run() -> void:
 	var player: AnimationPlayer=orc.get_meta("player")
 	player.callback_mode_process=AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	var skeleton: Skeleton3D=orc.find_child("Skeleton3D",true,false)
-	var head:=skeleton.find_bone("head")
+	var head:=preload("res://scripts/folk.gd").bone(skeleton,"head")
 	player.advance(0.1)
 	var before:=(skeleton.global_transform.basis*skeleton.get_bone_global_pose(head).basis).orthonormalized()
 	for i in 40:

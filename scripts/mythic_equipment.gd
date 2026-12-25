@@ -6,6 +6,7 @@ extends RefCounted
 ## they found or took from others; trolls pick up trees, boulders and bones.
 const Armoury=preload("res://scripts/heritage_arms.gd")
 const Attire=preload("res://scripts/attire.gd")
+const Folk=preload("res://scripts/folk.gd")
 const DIR:="res://assets/mythic/gear/"
 const RANKS:=["chief","shaman","warrior","hunter","hand"]
 
@@ -94,24 +95,41 @@ static func seat(skeleton: Skeleton3D,bone: String,at: Vector3,way: Vector3,up:=
 static func hold(skeleton: Skeleton3D,bone: String,label: String) -> BoneAttachment3D:
 	var hand:=BoneAttachment3D.new();hand.bone_name=bone;hand.name=label;skeleton.add_child(hand);return hand
 
+## On our own bodies: the weapon lies along the closed fist (point past the thumb, edge past the knuckles),
+## the shield is strapped along the forearm with its face to the outside.
+static func fist(skeleton: Skeleton3D) -> Transform3D:
+	var g:=Folk.grip(skeleton,"r");var hand:=skeleton.get_bone_global_rest(skeleton.find_bone("hand_r"))
+	return hand.affine_inverse()*Transform3D(Basis(-g.basis.z,-g.basis.x,g.basis.y),g.origin)
+static func strapped(skeleton: Skeleton3D,size: float) -> Transform3D:
+	var arm:=skeleton.get_bone_global_rest(skeleton.find_bone("lowerarm_l"));var hand:=skeleton.get_bone_global_rest(skeleton.find_bone("hand_l")).origin
+	# at rest the arm lies along +X, palm down: the back of the forearm looks up
+	var along:=(hand-arm.origin).normalized();var out:=(Vector3.UP-along*Vector3.UP.dot(along)).normalized();var up:=out.cross(along).normalized()
+	return arm.affine_inverse()*Transform3D(Basis(up.cross(out),up,out).orthonormalized(),arm.origin.lerp(hand,.62)+out*size)
+const FAMILY:={"orc_club":"mace","orc_axe_stone":"axe","orc_spear_stone":"spear","orc_maul_stone":"polearm","orc_cleaver":"sword","orc_cleaver_iron":"sword","orc_axe_bronze":"axe","orc_spear_bronze":"spear","orc_axe_iron":"axe","orc_maul_iron":"polearm","orc_glaive":"polearm","orc_great_axe":"polearm","orc_great_axe_stone":"polearm","orc_staff":"polearm","orc_throw_stone":"javelin",
+	"goblin_dagger":"sword","goblin_blade":"sword","goblin_spear":"spear","goblin_hook":"axe","goblin_club":"mace","goblin_staff":"spear","goblin_lantern":"spear","goblin_bow":"bow","troll_trunk":"mace","troll_hammer":"polearm","troll_bone":"mace","troll_axe":"polearm","troll_stone":"mace"}
+
 ## Arms a model. `gear` meta holds everything that is put away for work, meals and sleep.
 static func equip(model: Node3D,age: int,ranged:=false,rank_:="warrior",seed_:=0) -> void:
 	var kind:=str(model.get_meta("kind","orc"))
 	if not ARMS.has(kind) or model.has_meta("orc_gear"):return
 	var skeleton:=model.find_child("Skeleton3D",true,false) as Skeleton3D
-	if skeleton==null or skeleton.find_bone("hand_R")<0:return
+	if skeleton==null or Folk.bone(skeleton,"hand_R")<0:return
+	var figure:=Folk.is_figure(skeleton)
 	var set_:=loadout(kind,age,rank_,seed_,ranged);var gear: Array=[]
 	var place: Array=SEATS[kind]
-	var right:=hold(skeleton,"hand_R","CreatureWeapon");var arm:=piece(set_.weapon,age)
-	if arm!=null:arm.transform=seat(skeleton,"hand_R",place[0],place[1]);right.add_child(arm)
+	var right:=hold(skeleton,"hand_r" if figure else "hand_R","CreatureWeapon");var arm:=piece(set_.weapon,age)
+	if arm!=null:arm.transform=fist(skeleton) if figure else seat(skeleton,"hand_R",place[0],place[1]);right.add_child(arm)
 	gear.append(right)
 	if not str(set_.shield).is_empty():
-		var left:=hold(skeleton,"arm_lower_L","CreatureShield");var board:=piece(set_.shield,age)
-		if board!=null:
+		var left:=hold(skeleton,"lowerarm_l" if figure else "arm_lower_L","CreatureShield");var board:=piece(set_.shield,age)
+		if board!=null and figure:board.transform=strapped(skeleton,.12 if kind=="orc" else .055);left.add_child(board)
+		elif board!=null:
 			var at: Vector3=place[0];at.x=-at.x+(.10 if kind=="orc" else .05);at.y+=.12 if kind=="orc" else .05
 			board.transform=seat(skeleton,"arm_lower_L",at,Vector3(.75,.05,.65));left.add_child(board)
 		gear.append(left)
-	model.set_meta("orc_gear",right);model.set_meta("gear",gear);model.set_meta("loadout",set_)
+	for mesh in skeleton.get_children():
+		if mesh.has_meta("war_piece"):gear.append(mesh)
+	model.set_meta("orc_gear",right);model.set_meta("gear",gear);model.set_meta("loadout",set_);model.set_meta("arms",FAMILY.get(set_.weapon,"axe"))
 
 static func show_gear(model: Node3D,shown: bool) -> void:
 	for node: Node3D in model.get_meta("gear",[]):
