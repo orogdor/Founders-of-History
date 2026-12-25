@@ -888,11 +888,13 @@ const SCENES := {
 func building_art(type: String, city: Dictionary) -> String:
 	var age: int = host.DetailView.Period.campaign_age(host.game,int(city.team))
 	var painted := UI+"buildings/"+type+".webp"
-	if age==0 and type=="house":return "tech/settlement"
 	if (age>=3 or type in ["mine","smelter","smith","forester","quarry","lumber","quay","harborcrane","breakwater","lighthouse"]) and ResourceLoader.exists(painted):
 		return painted
-	if SCENES.has(type):return "tech/"+SCENES[type]
+	# A card shows what will stand in the town. Land and water without a house on it says
+	# more as a painted scene.
 	var portrait := Period.portrait_path(host.house_designer_id(type,city))
+	if not portrait.is_empty() and type not in ["field","pasture","dock","coal","bridge"]:return portrait
+	if SCENES.has(type):return "tech/"+SCENES[type]
 	if not portrait.is_empty():return portrait
 	var icon:="bld_"+type
 	if ResourceLoader.exists(UI+"ui-art-v263_"+icon+".webp"):return icon

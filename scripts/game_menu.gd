@@ -353,10 +353,23 @@ func layout_menu() -> void:
 	menu_pages.add_theme_constant_override("margin_left",int(edge));menu_pages.add_theme_constant_override("margin_right",int(edge))
 	menu_pages.add_theme_constant_override("margin_top",22 if title else 44)
 	menu_pages.add_theme_constant_override("margin_bottom",34 if world_loading else 22)
+	var foot:=0.0
+	if footer.visible:
+		# A wrapping line measures its height by the width it had before, which may be none,
+		# so the foot is measured here by the width that it is about to get.
+		var beside:=0.0
+		for part:Control in footer.get_children():
+			if part==menu_status or not part.visible:continue
+			beside+=part.get_combined_minimum_size().x+12.0;foot=maxf(foot,part.get_combined_minimum_size().y)
+		var room_:=maxf(90.0,width-edge*2.0-beside);var face:=menu_status.get_theme_font("font");var letters:=menu_status.get_theme_font_size("font_size")
+		var long:=face.get_string_size(tr(menu_status.text),HORIZONTAL_ALIGNMENT_LEFT,-1,letters).x>room_
+		menu_status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART if long else TextServer.AUTOWRAP_OFF
+		menu_status.update_minimum_size()
+		foot=maxf(foot,face.get_multiline_string_size(tr(menu_status.text),HORIZONTAL_ALIGNMENT_LEFT,room_,letters).y+4.0 if long else face.get_height(letters))
 	world_columns.columns=2 if width>=980.0 else 1
 	map_panel.custom_minimum_size.y=clampf(viewport.y-90.0-430.0,230.0,436.0)
 	home.columns=1
-	if active_page==null and not world_loading:height=home_margin.get_combined_minimum_size().y+(22.0 if title else 44.0)+22.0+(footer.get_combined_minimum_size().y+12.0 if footer.visible else 0.0)
+	if active_page==null and not world_loading:height=home_margin.get_combined_minimum_size().y+(22.0 if title else 44.0)+22.0+(foot+12.0 if footer.visible else 0.0)
 	elif active_page!=null and height<viewport.y-90.0:
 		# Pages are as tall as they need to be, never taller than the screen.
 		var needs:float=active_page.get_combined_minimum_size().y
@@ -365,7 +378,7 @@ func layout_menu() -> void:
 			needs=0.0
 			for page:Control in settings_pages:needs=maxf(needs,page.get_combined_minimum_size().y)
 			needs+=settings_tabs.get_combined_minimum_size().y+12.0
-		needs+=44.0+22.0+footer.get_combined_minimum_size().y+14.0
+		needs+=44.0+22.0+foot+14.0
 		height=clampf(needs,320.0,viewport.y-90.0)
 	var logo_size:=Vector2.ZERO
 	var x:=(viewport.x-width)*.5

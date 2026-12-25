@@ -96,14 +96,23 @@ func goods()->void:
 func cards()->void:
 	var period:=preload("res://scripts/house_period_styles.gd");var missing:PackedStringArray=[]
 	for id:String in period.Defaults.data:
-		if period.age_of(id)>0 and period.portrait_path(id).is_empty():missing.append(id)
+		if period.portrait_path(id).is_empty():missing.append(id)
 	check(missing.is_empty(),"no card for %s: run tools/envelope/render_portraits.gd"%", ".join(missing))
 
 func menu()->void:
+	root.size=Vector2i(1920,1080)
 	var scene:Node=load("res://main.tscn").instantiate();root.add_child(scene);current_scene=scene
 	await frames(3)
 	var menu_:Control=scene.game_hud.game_menu
 	check(menu_.visible and menu_.at_title and menu_.logo.visible,"the title comes first")
+	# The pause window opens after the title, whose foot was hidden: the line of the turn had no width yet.
+	menu_.close_menu();await frames(2);menu_.menu_status.size.x=0
+	menu_.at_title=false;menu_.show_home();menu_.show_status("Turn 140");menu_.visible=true;await frames(4)
+	var spare:float=menu_.menu_card.size.y-menu_.home_margin.get_combined_minimum_size().y-menu_.footer.get_combined_minimum_size().y
+	check(spare<100.,"%d empty units in the pause window"%spare)
+	menu_.show_status("The graphics card does not offer the richer light, so the game has started with the simpler picture. The choice can be changed under Settings, Light.");await frames(4)
+	check(menu_.menu_card.size.x<600. and menu_.menu_card.size.y>=menu_.home_margin.get_combined_minimum_size().y+menu_.footer.get_combined_minimum_size().y+44.,"a long message fits under the pause menu: "+str(menu_.menu_card.size))
+	menu_.at_title=true;menu_.show_home();scene.menu_open=true;await frames(2)
 	for size:Vector2i in [Vector2i(1920,1080),Vector2i(2560,1440),Vector2i(3440,1440),Vector2i(1366,768),Vector2i(1280,720)]:
 		root.size=size;await frames(4)
 		var screen:Rect2=menu_.get_viewport_rect()

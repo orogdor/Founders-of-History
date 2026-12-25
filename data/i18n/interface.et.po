@@ -1133,3 +1133,27 @@ msgstr "Näita, mis veel sobiks"
 
 msgid "%d residents · 1 town"
 msgstr "%d elanikku · 1 linn"
+
+msgid "Demolish"
+msgstr "Lammuta"
+
+msgid "Demolish the building"
+msgstr "Lammuta hoone"
+
+msgid "Cancel construction"
+msgstr "Katkesta ehitus"
+
+msgid "Stop building"
+msgstr "Katkesta ehitus"
+
+msgid "Resume building"
+msgstr "Jätka ehitust"
+
+msgid "Pause building"
+msgstr "Peata ehitus"
+
+msgid "Resume work"
+msgstr "Jätka tööd"
+
+msgid "Pause work"
+msgstr "Peata töö"

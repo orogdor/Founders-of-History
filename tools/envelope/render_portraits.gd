@@ -14,7 +14,7 @@ func render()->void:
 	var args:=OS.get_cmdline_user_args()
 	var folder:=args[0] if not args.is_empty() else "user://building_cards"
 	DirAccess.make_dir_recursive_absolute(folder)
-	var first:=int(args[1]) if args.size()>1 else 1
+	var first:=int(args[1]) if args.size()>1 else 0
 	var last:=int(args[2]) if args.size()>2 else 6
 	var only:=args[3].split(",",false) if args.size()>3 else PackedStringArray()
 	stage_meadow()

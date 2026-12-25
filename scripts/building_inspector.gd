@@ -488,7 +488,10 @@ func refresh() -> void:
 	title_label.text=Research.translated(definition.get("name",b.type))
 	if host.FortProfile.small_timber(b):title_label.text=tr("Small timber rampart")
 	if host.FortProfile.small_tower(b):title_label.text=tr("Small wooden watchtower")
-	var art:=preload("res://scripts/house_period_styles.gd").portrait_path(host.house_designer_id(str(b.type),city))
+	# The portrait is of the plan that this very building was raised by, if it has one.
+	const Styles:=preload("res://scripts/house_period_styles.gd")
+	var art:=Styles.portrait_path(str(b.get("houseDesignV354",{}).get("id","")))
+	if art.is_empty():art=Styles.portrait_path(host.house_designer_id(str(b.type),city))
 	if art.is_empty():art="res://assets/ui/ui-art-v263_bld_%s.webp"%str(b.type)
 	if b.has("tenure"):
 		kind_line.append(tr("Ruler's rental space") if b.tenure=="rented" else tr("Family property"))
@@ -510,12 +513,14 @@ func refresh() -> void:
 		if signature!=home_preview_id or not preview.get_meta("showing_house",false):
 			home_preview_id=signature
 			home_preview.show_design(plan)
+			# Closer and lower than in the workshop: the house fills the strip.
+			home_preview.pitch=.50;home_preview.distance=home_preview.initial_distance*.60;home_preview.update_camera()
 			home_preview.viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
 	elif home_preview!=null:home_preview.hide()
 	preview.set_meta("showing_house",show_plan)
 	if art+str(b.type)!=preview_path:
 		preview_path=art+str(b.type)
-		var drawn:Texture2D=Topics.Portraits.get_image(str(b.type))
+		var drawn:Texture2D=load(art) if "period_portraits" in art else Topics.Portraits.get_image(str(b.type))
 		if drawn==null and ResourceLoader.exists(art):drawn=load(art)
 		var face:TextureRect=medallion.get_node("Painting")
 		face.texture=Ui.square(drawn);face.material=Ui.round_material(face.texture) if drawn!=null else null
@@ -683,11 +688,11 @@ func refresh() -> void:
 	worker_row.visible=needed>0 and b.type!="hall"
 	notice_button.visible=b.type=="hall" and ready and int(b.get("team",-1))==0
 	worker_limit.set_block_signals(true);worker_limit.max_value=needed;worker_limit.set_value_no_signal(0 if disabled else clampf(limit,0,needed));worker_limit.set_block_signals(false)
-	toggle.visible=b.type!="hall";toggle.text=("Resume work" if disabled else "Pause work") if ready else ("Resume construction" if disabled else "Pause construction")
+	toggle.visible=b.type!="hall";toggle.text=("Resume work" if disabled else "Pause work") if ready else ("Resume building" if disabled else "Pause building")
 	toggle.tooltip_text=toggle.text
 	ActionArt.decorate(toggle,"play" if disabled else "pause",20)
 	remove.visible=b.type!="hall";rotate.disabled=b.type in ["bridge","fisher","harbor","dock"]+Waterfront.TYPES
-	remove.text = "Cancel construction" if not ready else "Demolish the building"
+	remove.text = "Stop building" if not ready else "Demolish"
 	var unused := BuildingOperations.unused_construction_materials(b)
 	remove.tooltip_text = "Returned: " + BuildFeedback.format(unused) if not unused.is_empty() else ""
 	var guards:=Fortifications.guards(host.game,city,b) if b.type in Fortifications.WALL_TYPES else []

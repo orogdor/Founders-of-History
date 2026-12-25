@@ -101,7 +101,7 @@ static func texture_family(style: String) -> String:
 	return "period_"+style if NAMES.has(style) else ""
 
 static func portrait_path(id: String) -> String:
-	if id.is_empty() or age_of(id)==0:
+	if id.is_empty():
 		return ""
 	var path:="res://assets/house_designer/period_portraits/"+id+".jpg"
 	return path if ResourceLoader.exists(path) else ""
