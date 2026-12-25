@@ -7,7 +7,7 @@ const Depths=preload("res://assets/heritage/surfaces.json")
 const SURFACE=preload("res://scripts/heritage_surface.gdshader")
 ## Metres covered by one repeat of the map.
 const REPEAT:={"wattle":1.,"lattice":.5,"signs":1.,"paint":1.,"iron":1.,"leaf":1.}
-const TWO_SIDED:=["cloth","hide","lattice"]
+const TWO_SIDED:=["cloth","hide","rawhide","lattice"]
 const COVER:=["thatch","oldreed","turf","bark","claytile","romantile","shingle","slate","stoneslab"]
 const WOOD:=["timber","paletimber","boards","wattle"]
 const LIME:=["limewash","daub","mudplaster","claydeck","mudbrick"]

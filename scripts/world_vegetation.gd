@@ -341,7 +341,7 @@ func build_chunk(key: String,serial: int) -> void:
 			var clearings:=Landforms.glades(host.grid,c,r,seed_value)
 			clearings.append_array(cascade_vistas(c,r))
 			clearings.append_array(host.fantasy_sites.glades(Vector2i(c,r),true))
-			if host.get("mythic_world")!=null:clearings.append_array(host.mythic_world.glades(Vector2i(c,r)))
+			if host.get("mythic_world")!=null:clearings.append_array(host.mythic_world.glades(Vector2i(c,r),true))
 			var places:=grounds.for_tile(c,r)
 			landmarks.append_array(places)
 			clearings.append_array(grounds.glades(Vector2i(c,r),true))

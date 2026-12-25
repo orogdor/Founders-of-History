@@ -369,6 +369,7 @@ func make_ground_cover(biome: String,share: float) -> Node3D:
 	add_child(cover)
 	cover.wetland_footprints=get_meta("wetland_footprints",[])
 	cover.glades=landscape_glades;cover.warm=tree_temperature>=Forest.WARM
+	cover.camps=(get_meta("camps",[]) as Array).duplicate()
 	cover.setup(tree_cell.x,tree_cell.y,biome,heights,river_segments,share,visual_heights,resources,tree_seed,near_sea,local_estuaries)
 	return cover
 

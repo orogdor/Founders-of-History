@@ -1,6 +1,6 @@
 extends RefCounted
 const Materials=preload("res://scripts/painted_building_materials.gd")
-const VillageBuildings=preload("res://scripts/mythic_village_buildings.gd")
+const FolkCamp=preload("res://scripts/folk_camp.gd")
 const Village=preload("res://scripts/mythic_village_life.gd")
 static var meshes: Dictionary={}
 static var materials: Dictionary={}
@@ -29,17 +29,18 @@ static func beam(parent: Node3D,a: Vector3,b: Vector3,radius: float) -> void:
 	var direction:=(b-a).normalized()
 	node.quaternion=Quaternion(Vector3.UP,direction)
 
-static func build(site: Dictionary,detail: bool,plan: Dictionary={}) -> Node3D:
+static func build(site: Dictionary,detail: bool,plan: Dictionary={},survey: Variant=null) -> Node3D:
 	var root:=Node3D.new();root.name="Lair_"+str(site.kind)
 	var kind: String=site.kind
-	if kind in ["orc","goblin"]:
-		VillageBuildings.new().build(root,site,detail,plan)
-		if detail and kind=="orc":
-			var spot: Vector2=(Village.layout(site) if plan.is_empty() else plan).fire
-			var fire:=preload("res://scripts/mythic_effects.gd").fire(.65)
-			fire.position=Vector3(spot.x,.35,spot.y);fire.set_meta("ground_home",true);fire.set_meta("ground_offset",.35);root.add_child(fire)
-			for i in 8:rock(root,Vector3(spot.x+cos(i*TAU/8)*1.6,.15,spot.y+sin(i*TAU/8)*1.6),Vector3(.38,.3,.3),i)
-	elif kind in ["dragon","troll","wolf"]:
+	if Village.has_life(site):
+		# Orcs, goblins and trolls: their own buildings, furniture and work places (folk_camp.gd).
+		var place:=Village.layout(site) if plan.is_empty() else plan
+		if not detail:root.set_meta("sketch",place)
+		elif kind=="troll":FolkCamp.den(root,site)
+		else:FolkCamp.build(root,site,place)
+		if detail and not site.get("cleared",false):FolkCamp.furnish(root,site,place);FolkCamp.adorn(root,site,place,survey)
+		return root
+	if kind in ["dragon","wolf"]:
 		var size:=1.5 if kind=="dragon" else .65 if kind=="wolf" else 1.0
 		# Irregular stone arch, a recessed dark interior and a broken rock roof.
 		for i in 7:
@@ -79,6 +80,4 @@ static func build(site: Dictionary,detail: bool,plan: Dictionary={}) -> Node3D:
 			for side in [-1,1]:
 				for vertex: Vector3 in [p+Vector3(0,.15,0),p+Vector3(side*.6,.8,.2),p+Vector3(.04,1.1,0)]:leaf.add_vertex(vertex)
 			leaf.generate_normals();var blades:=MeshInstance3D.new();blades.mesh=leaf.commit();blades.material_override=reed_material;root.add_child(blades)
-	# Orkide, goblinite ja trollide külarekvisiit (lõkked, pakud, varud) ainult detailkaardil.
-	if detail and Village.has_life(site) and not site.get("cleared",false):Village.props(site,root,plan)
 	return root

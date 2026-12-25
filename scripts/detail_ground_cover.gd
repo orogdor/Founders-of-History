@@ -474,7 +474,21 @@ func blocked(point: Vector2,padding:=0.0) -> bool:
 		if (relative/(pond.size+Vector2.ONE*padding/4.2)).length_squared()<0.8:return true
 	if on_road(point,padding):return true
 	if on_local_trail(point,padding):return true
+	if trodden(point)>.42:return true
 	return on_plot(point,padding)
+
+## Camps of orcs, goblins and trolls: fields of worn ground (folk_ground.gd).
+var camps:=[]
+func set_camps(list:Array)->void:
+	var where:=[]
+	for camp in camps+list:where.append(camp.box)
+	camps=list.duplicate()
+	refresh_near(where);clearance_changed.emit(where)
+func trodden(point:Vector2)->float:
+	var most:=0.
+	for camp in camps:
+		if camp.box.has_point(point):most=maxf(most,camp.at(point))
+	return most
 
 ## Share of grass that feet leave at a point: 0 on built, wet and paved
 ## ground, a little on the worn footways, 1 in the open.
@@ -487,6 +501,7 @@ func grass_left(point:Vector2)->float:
 		if (relative/(pond.size+Vector2.ONE*padding/4.2)).length_squared()<0.8:return 0.
 	if on_road(point,padding):return 0.
 	var left:=grass_on_plot(point,padding)
+	if not camps.is_empty():left*=1.-smoothstep(.12,.62,trodden(point))
 	if left<=0.:return 0.
 	for segment:Array in local_trail_index.get(Vector2i((point/TRAIL_BUCKET).floor()),[]):
 		var line:Vector2=segment[1]-segment[0]

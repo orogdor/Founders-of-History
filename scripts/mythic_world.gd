@@ -13,7 +13,8 @@ const AnimalMotion=preload("res://scripts/animal_motion.gd")
 const Livestock=preload("res://scripts/mythic_livestock.gd")
 const DetailLandscape=preload("res://scripts/detail_landscape.gd")
 const VillageTrails=preload("res://scripts/mythic_village_trails.gd")
-const TrailSurface=preload("res://scripts/mythic_trail_surface.gd")
+const FolkCamp=preload("res://scripts/folk_camp.gd")
+const FolkGround=preload("res://scripts/folk_ground.gd")
 const WorkPose=preload("res://scripts/mythic_work_pose.gd")
 const Defence=preload("res://scripts/mythic_village_defence.gd")
 const Jobs=preload("res://scripts/mythic_village_jobs.gd")
@@ -22,6 +23,8 @@ const Motion=preload("res://scripts/mythic_creature_motion.gd")
 const BeastLife=preload("res://scripts/mythic_beast_life.gd")
 const HabitatFauna=preload("res://scripts/habitat_fauna.gd")
 const VillagerMotion=preload("res://scripts/mythic_villager_motion.gd")
+## Metres of a camp on the campaign map.
+const SKETCH_SCALE:=.052
 var host: Node
 var overview: Node3D
 var overview_nodes: Dictionary={}
@@ -80,8 +83,14 @@ func select_tile(p: Vector2i) -> bool:
 	if is_instance_valid(ui):ui.show_site(site)
 	host.update_status(Catalog.title(site));return true
 
-func glades(p: Vector2i) -> Array:
+func glades(p: Vector2i,overview:=false) -> Array:
 	var result: Array=[]
+	if overview:
+		# On the campaign map a camp is drawn larger than life; no wood hides it.
+		for site: Dictionary in host.game.get("mythicWorld",{}).get("sites",[]):
+			if Rules.tile(site)==p:
+				var middle:=Grid.center(p.x,p.y);result.append(Vector3(middle.x,float({"orc":21.,"goblin":15.,"troll":13.}.get(site.kind,7.)),middle.y))
+		return result
 	for site: Dictionary in host.game.get("mythicWorld",{}).get("sites",[]):
 		if Rules.tile(site)!=p:continue
 		var pos:=Vector2(site.x,site.z)
@@ -107,6 +116,18 @@ func glades(p: Vector2i) -> Array:
 					var k:=survey.atlas_center+v/Vector2(4.5,3.9)
 					result.append(Vector3(k.x,.70,k.y))
 	return result
+
+## Trodden earth of a camp, and the grass that no longer grows there.
+func trample(record:Dictionary,parent:Node3D,lair:Node3D,site:Dictionary,survey:VillageTrails) -> void:
+	var ground=FolkGround.of(site,survey.layout,survey)
+	ground.surface(lair,survey.altitude,Vector3(survey.base.x,survey.altitude(survey.base),survey.base.y))
+	if not record.has("camps"):record.camps={}
+	record.camps[site.id]=ground
+	var view:=parent.get_parent()
+	if view==null:return
+	view.set_meta("camps",record.camps.values())
+	for cover in [view.get("ground_cover"),view.get("close_cover")]:
+		if is_instance_valid(cover) and cover.has_method("set_camps"):cover.set_camps(record.camps.values())
 
 func attach_detail(parent: Node3D,p: Vector2i,heights: Array,visual: PackedVector4Array) -> void:
 	var container:=Node3D.new();container.name="MythicDetail";parent.add_child(container)
@@ -337,7 +358,7 @@ func blocks_walker(x: float,z: float) -> bool:
 				var role:=str(structure.get_meta("village_role",""))
 				if role not in ["hall","home"]:continue
 				var p:=structure.to_local(Vector3(x,structure.global_position.y,z))
-				var limit:=Vector2(3.0,2.1) if role=="hall" or lair.name=="Lair_orc" else Vector2(2.1,1.35)
+				var limit: Vector2=FolkCamp.FOOT["%s_%s"%["orc" if lair.name=="Lair_orc" else "goblin",role]]
 				if absf(p.x)<limit.x and absf(p.z)<limit.y:return true
 	for handle: WeakRef in models:
 		var model: Node3D=handle.get_ref()
@@ -358,7 +379,7 @@ func refresh_overview() -> void:
 		var stamp:="%s:%s:%s:%s:%s"%[site.kind,site.age,site.settled,site.get("cleared",false),site.get("villageStyle","")]
 		if not overview_nodes.has(key) or overview_nodes[key].get_meta("stamp","")!=stamp:
 			if overview_nodes.has(key):overview_nodes[key].queue_free()
-			var marker:=Habitats.build(site,false);marker.set_meta("stamp",stamp);overview.add_child(marker);overview_nodes[key]=marker;marker.scale=Vector3.ONE*.045
+			var marker:=Habitats.build(site,false);marker.set_meta("stamp",stamp);overview.add_child(marker);overview_nodes[key]=marker;marker.scale=Vector3.ONE*(SKETCH_SCALE if Village.has_life(site) else .045)
 			if Rules.alive(site):
 				var creature:=instantiate_creature(site.kind,int(site.members[0].variant),true)
 				if creature:creature.position=Vector3(0,0,4);creature.scale=Vector3.ONE*1.6;marker.add_child(creature)
@@ -367,12 +388,15 @@ func refresh_overview() -> void:
 			if ResourceLoader.exists(portrait_path):
 				var crest:=MeshInstance3D.new();crest.name="Crest";var face:=QuadMesh.new();face.size=Vector2(33,33);crest.mesh=face
 				var badge:=ShaderMaterial.new();badge.shader=preload("res://assets/mythic/lair_badge.gdshader");badge.set_shader_parameter("portrait",load(portrait_path));badge.set_shader_parameter("ring",preload("res://assets/ui/kit/ring.webp"));badge.set_shader_parameter("cleared",bool(site.get("cleared",false)))
-				crest.material_override=badge;crest.position=Vector3(0,23,0);crest.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				crest.material_override=badge;crest.position=Vector3(0,33 if Village.has_life(site) else 23,0);crest.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				crest.extra_cull_margin=32.0
 				marker.add_child(crest)
 		var marker: Node3D=overview_nodes[key]
 		var p: Vector3=host.cell_position(Rules.tile(site))+Vector3(1,0,1)
 		p.y=host.world_marker_height(p)+.02;marker.position=p
+		if marker.has_meta("sketch"):
+			# The camp follows the slopes of the campaign map.
+			marker.add_child(FolkCamp.sketch(site,marker.get_meta("sketch"),func(q:Vector2)->float:return (host.world_marker_height(p+Vector3(q.x,0,q.y)*SKETCH_SCALE)-p.y)/SKETCH_SCALE));marker.remove_meta("sketch")
 		var crest:=marker.get_node_or_null("Crest")
 		if crest:crest.look_at(host.camera.global_position,Vector3.UP,true)
 	for raid: Dictionary in host.game.mythicWorld.raids:
@@ -501,16 +525,24 @@ func refresh_detail(record: Dictionary) -> void:
 				# top of a resource; the authoritative atlas settlement is untouched.
 				lair=Node3D.new();lair.name="Lair_"+str(site.kind)
 			else:
-				lair=Habitats.build(site,true,survey.layout if survey!=null else {})
+				FolkCamp.dry=host.has_method("visual_biome") and str(host.visual_biome(record.tile.y*Grid.COLS+record.tile.x)) in ["desert","savanna","badlands"]
+				lair=Habitats.build(site,true,survey.layout if survey!=null else {},survey)
 				if survey!=null:
 					origin=survey.base
-					if site.kind!="troll":TrailSurface.surface(lair,survey,site.kind=="orc")
+					trample(record,parent,lair,site,survey)
 			lair.set_meta("stamp",stamp);parent.add_child(lair);record.items[key]=lair
 			lair.position=Vector3(origin.x,Terrain.visual_rendered_height(record.heights,record.visual,origin.x,origin.y),origin.y)
 			for home: Node in lair.get_children():
 				if home is Node3D and home.has_meta("ground_home"):
 					var loc:=origin+Vector2(home.position.x,home.position.z)
-					home.position.y=(survey.altitude(loc) if survey!=null else Terrain.visual_rendered_height(record.heights,record.visual,loc.x,loc.y))-lair.position.y+float(home.get_meta("ground_offset",0.0))
+					var land:=func(p:Vector2)->float:return survey.altitude(p) if survey!=null else Terrain.visual_rendered_height(record.heights,record.visual,p.x,p.y)
+					var level:float=land.call(loc)
+					if home.has_meta("ground_span"):
+						# Fences and long frames lie along the slope.
+						var reach:=Vector2(home.basis.x.x,home.basis.x.z).normalized()*float(home.get_meta("ground_span"))*.5
+						var low:float=land.call(loc-reach);var high:float=land.call(loc+reach)
+						level=(low+high)*.5;home.rotation.z=clampf(atan2(high-low,reach.length()*2.),-.45,.45)
+					home.position.y=level-lair.position.y+float(home.get_meta("ground_offset",0.0))
 				elif home is MeshInstance3D and home.has_meta("terrain_patch"):
 					var pool:=SurfaceTool.new();pool.begin(Mesh.PRIMITIVE_TRIANGLES)
 					for segment in 32:

@@ -231,7 +231,7 @@ func fits(at: Vector2,radius: float,tile: Vector2i,town: Dictionary,hill: bool,s
 		for disk:Vector3 in host.fantasy_sites.glades(at_tile,true):
 			if at.distance_to(Vector2(disk.x,disk.z))<radius+disk.y:return false
 		if host.get("mythic_world")!=null:
-			for disk:Vector3 in host.mythic_world.glades(at_tile):
+			for disk:Vector3 in host.mythic_world.glades(at_tile,true):
 				if at.distance_to(Vector2(disk.x,disk.z))<radius+disk.y:return false
 	if town.is_empty():
 		for start in host.starts:

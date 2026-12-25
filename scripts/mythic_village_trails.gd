@@ -2,6 +2,7 @@ extends RefCounted
 ## Detail-only terrain survey. Coordinates are relative to the *tile*, not
 ## the village. Never stores nodes, navigation cells, or waypoints in a save.
 const Terrain=preload("res://scripts/detail_terrain.gd")
+const Camp=preload("res://scripts/folk_camp.gd")
 const Plan=preload("res://scripts/mythic_village_plan.gd")
 const SIZE:=Vector2(225.,195.)
 const STEP:=3.0
@@ -342,7 +343,7 @@ func survey(site:Dictionary) -> void:
 		# roof. Residents may stand just outside a door under an overhanging eave.
 		var ext:=Vector2(1.70,1.29)
 		if plot.role in ["home","hall"]:
-			ext=Vector2(3.0,2.1) if plot.role=="hall" or site.kind=="orc" else Vector2(2.1,1.35)
+			ext=Camp.FOOT["%s_%s"%[site.kind,plot.role]]
 		else:ext*=1.14 if site.kind=="orc" else 1.0
 		ext=ext*float(plot.scale)+Vector2(.16,.16)
 		var front:=Vector2(sin(plot.yaw),cos(plot.yaw))
