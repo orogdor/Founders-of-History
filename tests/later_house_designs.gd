@@ -33,14 +33,16 @@ func run() -> void:
 				post.free()
 				checked+=1
 				continue
+			# Harbour works are built from their own parts and have no sheet in the designer.
+			if kind in ["quay","breakwater","harborcrane","lighthouse"]:continue
 			var id := Detail.designer_id(kind,age)
 			var template:String={"trading_post":"market","taberna":"inn"}.get(kind,kind)
 			if kind=="dye_garden" and age<4:template="field"
 			assert(id == "%s@%d" % [template,age], "%s uses plan ‘%s’ in era %d" % [kind,id,age])
 			assert(panel.catalogue_buttons.has(id), id)
 			if kind=="dock":
-				var dock:=detail.create_designed_building(kind,age) as MeshInstance3D
-				assert(dock!=null and dock.mesh!=null and dock.get_child_count()>0, "The shore dock needs its deck and period equipment")
+				var dock:=detail.create_designed_building(kind,age)
+				assert(dock!=null and detail.first_mesh(dock)!=null and dock.get_child_count()>0, "The shore dock needs its deck and period equipment")
 				dock.free()
 				checked+=1
 				continue

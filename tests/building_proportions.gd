@@ -6,6 +6,8 @@ const Nav=preload("res://scripts/local_navigation.gd")
 const Parcel=preload("res://scripts/urban_building_parcels.gd")
 const World=preload("res://scripts/world_city_layout.gd")
 const Geo=preload("res://scripts/house_plan_geometry.gd")
+# Harbour works are built from their own parts (quay_works.gd), not from a plan.
+const HARBOUR:=["quay","breakwater","harborcrane","lighthouse"]
 const SPECIAL=["story_circle","theater","dock","bridge","field","palisade","woodgate","watchtower","stonewall","stonetower","gatehouse","reinforced_wall"]
 var failures:=0
 var checks:=0
@@ -25,6 +27,7 @@ func catalogue()->void:
 	var roads:=Nav.new(-33,-33,67,67,func(_x,_z):return true)
 	check(Brief.Table.data.types.size()==102,"Each catalogue entry needs a sizing policy")
 	for kind:String in Brief.Rules.data.age:
+		if kind in HARBOUR:continue
 		check(Brief.Table.data.types.has(kind),"Missing sizing policy for "+kind)
 		for age in range(int(Brief.Rules.data.age[kind]),7):
 			var label:=kind+" at age "+str(age)

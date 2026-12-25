@@ -15,7 +15,11 @@ const DWELLINGS := ["house","farm","hunter","fisher","inn"]
 const HOMES := [0.5, 0.75, 1.0, 1.5, 2.25]
 static var _plans: Dictionary = {}
 
+## A castle stays the castle it was; later ages did not raise keeps of their own.
+static func built_in(kind: String, age: int) -> int:return 3 if kind=="keep" else age
+
 static func target(kind: String, age: int) -> float:
+	age=built_in(kind,age)
 	var survey:=History.survey_for(kind,age)
 	if not survey.is_empty():return History.floors(survey)
 	var spec: Dictionary = Table.data.types.get(kind,{})
@@ -37,8 +41,7 @@ static func fresh(kind: String, age: int, variant:=0) -> Dictionary:
 	if not Table.data.types.has(kind) or OS.get_cmdline_user_args().has("--classic-homes"):return {}
 	age=clampi(maxi(age,int(Rules.data.age.get(kind,0))),0,6)
 	if kind=="house" and age==0:return {}
-	# A castle stays the castle it was; later ages did not raise keeps of their own.
-	if kind=="keep":age=3
+	age=built_in(kind,age)
 	var key:=[kind,age,variant]
 	if not _plans.has(key):
 		var id:=Period.designer_id("barracks" if kind=="civic_watch_house" else kind,age)
