@@ -27,7 +27,10 @@ func moment(site: Dictionary,record: Dictionary,test: Callable) -> float:
 		return Terrain.contains_local(at) and (marsh or Terrain.dry_ground(heights,visual,at.x,at.y))
 	var t:=float(h.game.time)
 	for i in 6000:
-		if test.call(BeastLife.plan(site,0,t,open),t):return t
+		if test.call(BeastLife.plan(site,0,t,open),t):
+			# A dragon is alert twice in a cycle: on waking, before it flies, and when it digests. A flight with prey is wanted here.
+			var later:=BeastLife.plan(site,0,t+60.,open) if str(site.kind)=="dragon" else {}
+			if str(site.kind)!="dragon" or float(later.get("alt",0.))>4. and later.has("prey"):return t
 		t+=0.5
 	return -1.0
 

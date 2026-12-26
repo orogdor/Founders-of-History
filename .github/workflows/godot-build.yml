@@ -108,6 +108,7 @@ jobs:
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/battle_targeting.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/battle_targeting_replay.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/mythic_world.gd
+          Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/mythic_folk.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/mythic_assets.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/content_packs.gd
       - name: Export Android test APK
