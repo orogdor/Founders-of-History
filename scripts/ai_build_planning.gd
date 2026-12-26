@@ -260,6 +260,22 @@ static func starter_core_need(state:Dictionary,city:Dictionary,buildings:Array,p
    options.append_array(["hunter","fisher","farm"])
  return options
 
+# The next eras are paid for in planks. The largest town sets up a saw long before,
+# and any grown town does once the realm is already waiting.
+static func vital_work(state:Dictionary,city:Dictionary,buildings:Array,homes:int)->String:
+ var team:=int(city.team);var age:=int(state.ages[team]);var pop:=float(city.economy.realms[team].pop)
+ if team<=0 or age<1 or age>3 or pop<14. or homes<3:return ""
+ if not buildings.any(func(b):return b.type=="lumber" and b.get("ready",false) and float(b.get("hp",0))>0.):return ""
+ if buildings.any(func(b):return b.type=="saw" and float(b.get("hp",0))>0. and not b.get("disabled",false)):return ""
+ var wait:Variant=state.research[team].get("ageWait")
+ if wait is Dictionary and Era.age_deficit(state,team,str(wait.id)).has("plank"):return "saw"
+ if float(city.economy.realms[team].resources.get("plank",0))>=60.:return ""
+ for town:Dictionary in state.cities:
+  if int(town.team)!=team or town.id==city.id:continue
+  if float(town.economy.realms[team].pop)>pop:return ""
+  if town.economy.buildings.any(func(b):return b.type=="saw" and float(b.get("hp",0))>0.):return ""
+ return "saw"
+
 const CivicWatch=preload("res://scripts/civic_watch.gd")
 func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Array=[]) -> Variant:
  Aside.breathe()
@@ -323,6 +339,13 @@ func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Ar
    add_candidate(metal,309,TranslationServer.translate("Metal for the army"),true)
    for candidate:Dictionary in candidates:
     if candidate.type==metal:return candidate
+ # Never let a full queue hold back the one workshop the next era waits for.
+ var vital:=vital_work(state,city,buildings,homes)
+ if not vital.is_empty() and vital not in excluded and pending<8 and not realm.get("foodShortage",false):
+  plan_foundation=[vital]
+  add_candidate(vital,308,TranslationServer.translate("Prepare for the next age"),true)
+  for candidate:Dictionary in candidates:
+   if candidate.type==vital:return candidate
  # A full treasury buys something the whole town can be proud of.
  if pending<4 and pop>=24 and homes>=4 and pressure!="food" and not science.get("ageWait") is Dictionary and not realm.get("needsShortage",false):
   for work:String in Works.TYPES:

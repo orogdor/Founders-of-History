@@ -38,5 +38,5 @@ static func rival(state:Dictionary,city:Dictionary,buildings:Array)->bool:
 	if gold<220.:return false
 	for b:Dictionary in buildings:
 		if not reason(state,b).is_empty() or float(b.get("materialsRemaining",0))>0. or float(b.get("hp",0))<=0.:continue
-		if price(state,team,b)<=gold*.25:return not hire(state,city,b).has("error")
+		if price(state,team,b)<=gold*(.25 if gold<600. else .45):return not hire(state,city,b).has("error")
 	return false

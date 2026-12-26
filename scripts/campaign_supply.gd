@@ -8,6 +8,9 @@ const Roads=preload("res://scripts/world_roads.gd")
 const Needs=preload("res://scripts/city_needs.gd")
 const Economy=preload("res://scripts/economy_rules.gd")
 
+## In the field soldiers hunt, fish and gather, so stores cover only this share of a meal.
+const FIELD_SHARE:=.5
+
 static func distance(a:Dictionary,b:Dictionary)->int:
 	return maxi(absi(int(a.c)-int(b.c)),absi(int(a.r)-int(b.r)))
 
@@ -259,8 +262,9 @@ static func review(state:Dictionary,path:Callable)->void:
 			continue
 		var held:=0.
 		for u:Dictionary in units:held+=float(u.get("rations",0))
-		var daily:=units.size()*Economy.MEAL
 		var town:Dictionary=local.get(Vector3i(army.c,army.r,army.team),{})
+		var eaten:=Economy.MEAL*(1. if not town.is_empty() else FIELD_SHARE)
+		var daily:=units.size()*Economy.MEAL
 		var target:=7.
 		var refill:=4.
 		# A company at a working depot can pack for the whole night while
@@ -268,7 +272,13 @@ static func review(state:Dictionary,path:Callable)->void:
 		if not town.is_empty() and town.town.get("residentLife",{}).has("workPhases") and fposmod(state.time,Economy.Shifts.DAY)<Economy.SHIFT_LENGTH:
 			target=Economy.NIGHT_MEALS+1.
 			refill=target-1.
-		var company:={"army":army,"units":units,"daily":daily,"held":held,"need":daily*target-held if held<daily*refill else 0.}
+		# A company with a long road ahead packs for all of it while the town can spare it.
+		var road:=float(army.get("marchMinutes",0.))
+		if not army.get("path",[]).is_empty():road=maxf(road,army.path.size()*1.25+4.)
+		if not town.is_empty() and road*FIELD_SHARE>target:
+			target=road*FIELD_SHARE
+			refill=target-1.
+		var company:={"army":army,"units":units,"daily":daily,"held":held,"eaten":eaten,"need":daily*target-held if held<daily*refill else 0.}
 		companies.append(company)
 		if company.need>0. and not town.is_empty():
 			town.orders.append(company)
@@ -287,9 +297,9 @@ static func review(state:Dictionary,path:Callable)->void:
 		var army:Dictionary=company.army
 		var units:Array=company.units
 		var ration:=float(company.held)/units.size()
-		var short:=ration<Economy.MEAL-.00001
+		var short:=ration<float(company.eaten)-.00001
 		for u:Dictionary in units:
-			u.rations=maxf(0.,ration-Economy.MEAL)
+			u.rations=maxf(0.,ration-float(company.eaten))
 			u.supplyPenalty=clampf(float(u.get("supplyPenalty",0))+(6. if short else -9.),0.,36.)
 		army.hungry=units.size() if short else 0
 		army.shortageReviews=int(army.get("shortageReviews",0))+1 if short else 0
@@ -307,13 +317,20 @@ static func review(state:Dictionary,path:Callable)->void:
 		# Keep a rendezvous with an incoming wagon instead of sending both
 		# across the map after a different store every minute.
 		var cart:=incoming(state,army)
-		if local.has(Vector3i(army.c,army.r,army.team)) or not cart.is_empty():
+		# A few loaves on the way are no reason to stand and starve.
+		if not cart.is_empty() and (float(cart.cargo)<float(company.daily)*2.5 or cart.path.size()>3):cart={}
+		# A town that has nothing left cannot feed a company by letting it wait there.
+		var stop:Dictionary=local.get(Vector3i(army.c,army.r,army.team),{})
+		var barren:bool=not stop.is_empty() and army.shortageReviews>=5 and surplus(stop.town,state.time)<.5 and state.cities.any(func(c):return c.team==army.team and distance(c,army)>0 and surplus(c,state.time)>company.units.size())
+		if (not stop.is_empty() and not barren) or not cart.is_empty():
 			if not army.get("path",[]).is_empty():
 				army.path=[]
 				army.travelClock=0.
 				army.travelDuration=0.
 			continue
-		var depots:Array=state.cities.filter(func(c):return c.team==army.team and not c.get("besieged",false))
+		# An attacker nearer to his goal than to his stores presses on.
+		if army.has("strike") and not army.get("path",[]).is_empty() and not state.cities.any(func(c):return c.team==army.team and distance(c,army)<army.path.size()):continue
+		var depots:Array=state.cities.filter(func(c):return c.team==army.team and not c.get("besieged",false) and (not barren or distance(c,army)>0 and surplus(c,state.time)>company.units.size()))
 		depots.sort_custom(func(a,b):return distance(a,army)<distance(b,army))
 		for depot:Dictionary in depots:
 			if distance(depot,army)==0:break
@@ -330,7 +347,7 @@ static func report(state:Dictionary,army:Dictionary)->String:
 	if units.is_empty():return TranslationServer.translate("No field troops to provision.")
 	var held:=0.
 	for u:Dictionary in units:held+=float(u.get("rations",0))
-	var tip:=TranslationServer.translate("Provisions · %.1f meals (%.1f min) · Hungry units %d")%[held,held/(units.size()*Economy.MEAL),army.get("hungry",0)]
+	var tip:=TranslationServer.translate("Provisions · %.1f meals (%.1f min) · Hungry units %d")%[held,held/(units.size()*Economy.MEAL*(1. if state.get("cities",[]).any(func(c):return c.team==army.team and distance(c,army)==0) else FIELD_SHARE)),army.get("hungry",0)]
 	var cart:=incoming(state,army)
 	if not cart.is_empty():
 		tip+="\n"+TranslationServer.translate("Supply wagon · %.1f meals · %d tiles remaining")%[cart.cargo,cart.path.size()]

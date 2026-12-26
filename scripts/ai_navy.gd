@@ -181,7 +181,11 @@ static func plan(state: Dictionary,team: int,cells: Array,distances: PackedInt32
   for army in state.armies:
    if not enemy_known or not sails(state,army,team):continue
    var count:=Armies.units(state,army).size()
-   if count>=2 and count<=int(Naval.SHIPS.data.transport.capacity) and count<=spare and count>combat_count:combat=army;combat_count=count
+   if count<2 or count>int(Naval.SHIPS.data.transport.capacity) or count>spare:continue
+   # Men already on the quay board first, and no two ships wait for one company.
+   if int(army.get("boardingShip",-1)) not in [-1,int(ship.get("id",-2))] and ships.any(func(s):return int(s.get("id",-3))==int(army.boardingShip) and s.get("cargo")==null and float(s.hp)>0. and int(s.team)==team):continue
+   var score:=count+(100 if Naval.near(army,ship) and army.get("path",[]).is_empty() else 0)
+   if score>combat_count:combat=army;combat_count=score
   var cargo: Variant=ship.get("cargo")
   if cargo is Dictionary and cargo.get("kind")=="settler":
    var person: Variant=null
@@ -232,8 +236,11 @@ static func plan(state: Dictionary,team: int,cells: Array,distances: PackedInt32
       var route:Variant=Naval.sea_path(cells,distances,state.research[team].known,Vector2i(int(ship.c),int(ship.r)),Vector2i(int(water.c),int(water.r)))
       if route is Array and (best==null or route.size()<best.size()):best=route
     if best is Array and not best.is_empty():ship.path=best;continue
+   combat.boardingShip=int(ship.get("id",-2))
    if Naval.near(combat,ship):
     Naval.embark_army(state,ship,int(combat.get("id",0)),cells);continue
+   # A company on its way to the ship keeps walking.
+   if not combat.get("path",[]).is_empty() and Naval.near(combat.path.back(),ship):continue
    var ordered:=false
    for dr in range(-1,2):
     for dc in range(-1,2):

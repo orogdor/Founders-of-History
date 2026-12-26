@@ -120,7 +120,8 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 	var age:=int(ages[team]) if team<ages.size() else 0
 	var shortages: Dictionary=wait.get("missing",{}).duplicate(true) if wait is Dictionary else {}
 	if is_ai:
-		if age>=1 and float(stock.get("bronze",0))<12:shortages.bronze=12-float(stock.get("bronze",0))
+		var arms:=float(city.get("armsBronze",12.))
+		if age>=1 and float(stock.get("bronze",0))<arms:shortages.bronze=arms-float(stock.get("bronze",0))
 		if age>=2 and float(stock.get("weapons",0))<12:shortages.weapons=12-float(stock.get("weapons",0))
 	# Pause surplus processing before the last house worth of raw
 	# material disappears. Still allow first batches and research orders.

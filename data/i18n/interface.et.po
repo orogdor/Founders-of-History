@@ -1430,3 +1430,6 @@ msgstr "Igasse linna ehitatakse ainult üks selline."
 
 msgid "Your army attacks the bandit camp."
 msgstr "Sinu vägi ründab röövlilaagrit."
+
+msgid "Prepare for the next age"
+msgstr "Valmistu järgmiseks ajastuks"

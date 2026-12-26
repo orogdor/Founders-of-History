@@ -85,6 +85,29 @@ const TRUCE := 600.
 const WAR_LENGTH := 3600.
 const TRIBUTE := 15.
 
+## An army on the march is not called home by the calendar, only by a long stalemate.
+static func campaigning(state:Dictionary,a:int,b:int)->bool:
+	for army:Dictionary in state.get("armies",[]):
+		if int(army.team) not in [a,b] or not army.has("strike") or army.get("path",[]).is_empty():continue
+		for city:Dictionary in state.cities:
+			if city.id==army.strike and int(city.team) in [a,b] and int(city.team)!=int(army.team):return true
+	return false
+
+static func beaten(state:Dictionary,side:int,other:int,since:float)->bool:
+	for entry:Dictionary in state.get("conflictHistory",[]):
+		if float(entry.get("time",0))<since:break
+		if entry.kind not in ["battle","siege"] or side not in entry.teams.map(func(t):return int(t)) or entry.get("winner")==null or int(entry.winner)!=other:continue
+		var Strategy=load("res://scripts/ai_strategy.gd")
+		return Strategy.realm_worth(state,side)<Strategy.realm_worth(state,other)*.6
+	return false
+
+## Two friendly realms that fear the same conqueror close ranks sooner.
+static func shared_threat(state:Dictionary,a:int,b:int)->bool:
+	for other:int in range(1,state.get("ages",[]).size()):
+		if other==a or other==b:continue
+		if relation(state,a,other)=="war" or relation(state,b,other)=="war":return true
+	return false
+
 static func outlook(state:Dictionary,team:int)->String:
 	if team<=0:return "Player"
 	if not state.has("rulers"):state.rulers={}
@@ -289,11 +312,11 @@ static func review_realms(state:Dictionary)->void:
 					if relation(state,a,b)!="war":continue
 				var duration:=float(state.time)-float(pact.get("since",state.time))
 				if not pact.has("since"):pact.since=state.time
-				if duration>=WAR_LENGTH and a>0:
+				if duration>=WAR_LENGTH and a>0 and (duration>=2.5*WAR_LENGTH or not campaigning(state,a,b)):
 					set_relation(state,a,b,"neutral")
 				elif duration>=480. and a>0:
 					for side:int in [a,b]:
-						if capitals[side].economy.realms[side].get("needsShortage",false):
+						if capitals[side].economy.realms[side].get("needsShortage",false) or beaten(state,side,b if side==a else a,float(pact.since)):
 							negotiate(state,side,b if side==a else a,"tribute")
 							break
 				continue
@@ -314,6 +337,6 @@ static func review_realms(state:Dictionary)->void:
 			if not friendly and open and "Conqueror" not in types:
 				if a==0:offer_treaty(state,b,"friendly")
 				else:set_relation(state,a,b,"friendly")
-			elif friendly and not pact.get("allied",false) and trust>=18. and ("Defender" in types or trust>=36.) and float(state.time)-float(pact.get("since",0))>=300.:
+			elif friendly and not pact.get("allied",false) and (shared_threat(state,a,b) or trust>=18. and ("Defender" in types or trust>=36.)) and float(state.time)-float(pact.get("since",0))>=300.:
 				if a==0:offer_treaty(state,b,"alliance")
 				else:negotiate(state,a,b,"alliance")

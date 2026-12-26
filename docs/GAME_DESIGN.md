@@ -287,6 +287,21 @@ Põhimõte: mängijal peab olema põhjust valida ja riskida. **Kõik arvud on ka
 - **Röövlilaager.** Varastatud kaup läheb laagrisse. Kui mängija vägi laagrisse jõuab, algab päris lahing. Võidu korral tuuakse saak koju ja laager vaikib 45 minutit, siis koguneb sinna uus jõuk. Veetagusesse laagrisse jõudmiseks on vaja laeva.
 - **Lahtine:** kas ka vastased hakkavad röövlilaagreid põletama; kas veetaguse laagri röövlid peaksid kaardil paadiga liikuma.
 
+### Targemad vastased (kasutaja soov 26.12.2026)
+
+Vastane mängib samade reeglitega nagu mängija: ta maksab kõige eest, veab kauba kohale ja tasuta ei saa midagi. **Arvud on katseväärtused.**
+
+- **Jõu hindamine.** Vastane võrdleb vägesid sõdurite elujõu, rünnaku, varustuse ja nälja järgi, mitte ainult peade arvu järgi. Linna puhul arvestab ta ka relvastatud elanikke, torne ja suletud müüriringi. Lootusetut sõda ta ei alusta.
+- **Sihtmärk.** Eelistatud on lähem, rikkam ja nõrgemini kaitstud linn.
+- **Sõjaretk.** Kaugemale kui 25 ruutu minnes koguneb vägi enne ja pakib teele toidu. Sõda kuulutatakse välja päeval, mil vägi teele läheb. Kui 30 minutiga valmis ei saada, jäetakse see siht pooleks tunniks rahule.
+- **Moon (kehtib ka mängijale).** Väljaspool oma linna saab vägi poole toidust maastikult. Oma linnas seisev vägi pakib pika tee jaoks kogu moona, kuid linna enda varu ei puudutata.
+- **Sõja pikkus.** Kahe vastase sõda kestab tavaliselt kuni tunni. Teel oleva väe pärast võib see kesta kuni 2,5 tundi. Lahingus löödud ja palju nõrgem pool pakub lunaraha eest rahu.
+- **Taandumine.** Kui siht on vahepeal liiga tugevaks saanud, pöördub vägi koju.
+- **Kaitse.** Nähtava vaenlase lähenedes kutsub linn lähimad väed appi ja palkab võimalusel palgasõdureid.
+- **Relvad.** Linn ostab oma käsitöölistelt pronksi, rauda ja relvi ning maksab seisma jäänud valukojale ettemaksu. Vanad salgad käivad metalliga linnas uusi relvi saamas.
+- **Järgmine ajastu.** Riigi suurim linn ehitab saeveski juba enne, kui rauaaeg planke küsib.
+- **Liidud.** Kaks sõbralikku riiki liituvad kiiremini, kui ühega neist sõdib kolmas vastane.
+
 ### Maailmakaardi välimus ja juhtimine (23.12.2026)
 
 Eeskujuks on Civilization ja Humankind, aga maailmakaart ja detailkaart on sama maailma kaks vaadet. Tehniline kirjeldus: [WORLD_MAP.md](WORLD_MAP.md).
