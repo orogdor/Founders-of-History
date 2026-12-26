@@ -24,6 +24,11 @@ Eesmärk: kirjeldada soovitud lõppmängu, mitte väita, et kõik funktsioonid o
 - Orkihõimud võivad omavahel sõdida, vallutada, liituda, kaubelda ja koostööd teha. Inimriikidega liidud ja kaubandus on võimalikud, kuid haruldased ja keerulised; täpne mehhanism on lahtine.
 - Goblinid on pigem väiksemad kogukonnad, kes varastavad ja kohandavad inimeste ja orkide tehnoloogiat. Trollid on iseseisvamad, suured ja tugevad.
 - Orkid väärtustavad loodust. Liigne küttimine ja metsade hävitamine võib suhteid halvendada ja konflikti tekitada. Hõimude suhtumine loodusesse on erineva rangusega. Suhete parandamise täpne süsteem on lahtine.
+- Välimus ja käitumine (kasutaja soov 25.–26.12.2026, vt `docs/MYTHIC_VILLAGES.md`):
+  - Igal rahval on oma kehad, rõivad, relvad, tööriistad, hooned ja liigutused, mitte inimeste omad. Riietus ja varustus sõltuvad auastmest (pealik, šamaan, sõdalane, kütt, tööline) ja ajastust.
+  - Laagris elavad ka naised, vanurid ja lapsed. Pered on ainult välimus: nad ei anna jõudu, varusid ega röövkäike ja neid ei salvestata. Häire ajal jooksevad nad tuppa.
+  - Käitumine järgib rahva loomust: orkid on korras ja uhked (rivi, sarv, trumm, pealiku jutt), goblinid hiilivad, varastavad ja peidavad end, troll on üksildane ja jõuline.
+  - Välimus ei muuda ressursse, liikumise reegleid ega salvestusi. Uus ese vajab lähivaate mudelit ja kerget kauget kuju.
 
 ## 4. Planeet ja maailma genereerimine
 

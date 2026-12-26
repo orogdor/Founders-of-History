@@ -16,6 +16,7 @@ const VillageTrails=preload("res://scripts/mythic_village_trails.gd")
 const FolkCamp=preload("res://scripts/folk_camp.gd")
 const FolkGround=preload("res://scripts/folk_ground.gd")
 const Manners=preload("res://scripts/folk_manners.gd")
+const Kin=preload("res://scripts/folk_kin.gd")
 const WorkPose=preload("res://scripts/mythic_work_pose.gd")
 const Defence=preload("res://scripts/mythic_village_defence.gd")
 const Jobs=preload("res://scripts/mythic_village_jobs.gd")
@@ -32,6 +33,8 @@ var overview_nodes: Dictionary={}
 var detail_tiles: Array=[]
 var scenes: Dictionary={}
 var models: Array=[]
+var kin: Array=[]          # [weakref, record]: families of the camps, looks only (folk_kin.gd)
+var kin_wanted: Array=[]
 var refresh_clock:=0.0
 var ui: Control
 var visual_time:=0.0
@@ -333,6 +336,7 @@ func _process(delta: float) -> void:
 		next_herd_pose=visual_time+1.0/30.0
 		update_herds()
 	update_models(stopped,delta);hide_stale_prey()
+	invite_kin();update_kin(stopped,delta)
 	for particle: CPUParticles3D in get_tree().get_nodes_in_group("mythic_particles"):particle.speed_scale=0.0 if stopped else 1.0
 
 func index_fires() -> void:
@@ -579,6 +583,10 @@ func refresh_detail(record: Dictionary) -> void:
 			parent.add_child(model);record.items[actor_key]=model
 			model.set_meta("actor",{"site":site,"member":i,"record":record,"raid":false})
 			models.append(weakref(model))
+		if record.surveys.has(site.id) and record.surveys[site.id].valid and not site.has("migration"):
+			for i in Kin.people(site).size():
+				var kin_key:="kin:%d:%d:%d:%s"%[int(site.id),i,int(site.age),site.settled];keep[kin_key]=true
+				if not record.items.has(kin_key) and not kin_wanted.any(func(w: Dictionary) -> bool:return w.key==kin_key):kin_wanted.append({"key":kin_key,"record":record,"site":site,"i":i})
 	for raid: Dictionary in host.game.mythicWorld.raids:
 		var at:=raid_position(raid)
 		if absi(roundi(at.x)-record.tile.x)>0 or absi(roundi(at.y)-record.tile.y)>0:continue
@@ -612,6 +620,36 @@ func refresh_detail(record: Dictionary) -> void:
 				if not old.has_meta("death_until"):old.set_meta("death_until",visual_time+3.0)
 				if visual_time<float(old.get_meta("death_until")):continue
 		old.queue_free();record.items.erase(key)
+
+## Families come in one by one, a figure a frame, so that a village never makes the view stop.
+func invite_kin() -> void:
+	while not kin_wanted.is_empty():
+		var want: Dictionary=kin_wanted.pop_front();var parent: Node3D=want.record.node.get_ref()
+		if parent==null or want.record.items.has(want.key) or not Rules.alive(want.site):continue
+		add_kin(want.record,want.site,parent,int(want.i),want.key);return
+
+func add_kin(record: Dictionary,site: Dictionary,parent: Node,i:=-1,key:="") -> void:
+	for n in Kin.people(site).size():
+		if i>=0 and n!=i:continue
+		var model:=Kin.make(self,site,n)
+		if model==null:continue
+		parent.add_child(model)
+		if key!="":record.items[key]=model
+		kin.append([weakref(model),record])
+
+func kin_of(id: Variant) -> Array:
+	var out: Array=[]
+	for row: Array in kin:
+		var model: Node3D=row[0].get_ref()
+		if is_instance_valid(model) and not model.is_queued_for_deletion() and model.get_meta("kin").site.id==id:out.append(model)
+	return out
+
+func update_kin(stopped: bool,delta: float) -> void:
+	for i in range(kin.size()-1,-1,-1):
+		var model: Node3D=kin[i][0].get_ref()
+		if not is_instance_valid(model) or model.is_queued_for_deletion():kin.remove_at(i);continue
+		var parent:=model.get_parent()
+		if parent!=null and (not parent is Node3D or parent.is_visible_in_tree()):Kin.step(self,model,kin[i][1],stopped,delta)
 
 func update_herds() -> void:
 	for record: Dictionary in detail_tiles:

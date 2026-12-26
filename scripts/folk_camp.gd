@@ -177,10 +177,17 @@ static func saplings(parent: Node3D,site: Dictionary,place: Dictionary) -> void:
 # ---------------------------------------------------------------- what the people have put up around them
 ## [model, half width, how many, near which place, nearest, farthest, faces the fire, seen from]
 const EXTRAS:={
-	"orc":[["@home",3.0,2,"home",7.,13.,true,0.],["orc_totem",.95,1,"fire",6.,11.,true,0.],["orc_drum",1.15,1,"fire",5.6,10.,true,150.],["orc_dryline",2.0,1,"food",4.,8.,true,130.],["orc_banner",.7,2,"hall",5.,9.,true,220.],["orc_bones",1.0,1,"home",4.,8.,true,110.],["orc_hideframe",1.3,1,"materials",4.,8.,true,130.],["orc_dummy",.8,1,"dummy",2.6,4.6,true,130.]],
+	"orc":[["@home",3.0,2,"home",7.,13.,true,0.],["orc_totem",.95,1,"fire",6.,11.,true,0.],["orc_drum",1.15,1,"fire",5.6,10.,true,150.],["orc_dryline",2.0,1,"food",4.,8.,true,130.],["orc_quern",1.25,1,"home",3.6,8.5,true,110.],["orc_tub",1.25,1,"home",3.8,9.5,true,110.],["orc_banner",.7,2,"hall",5.,9.,true,220.],["orc_bones",1.0,1,"home",4.,8.,true,110.],["orc_hideframe",1.3,1,"materials",4.,8.,true,130.],["orc_dummy",.8,1,"dummy",2.6,4.6,true,130.]],
 	"orc_settled":[["orc_tower",1.9,1,"lookout",2.6,8.,false,0.],["orc_gate",2.6,1,"lookout",4.,10.,false,0.]],
-	"goblin":[["@home",2.3,2,"home",5.,9.,true,0.],["goblin_post",.45,3,"fire",4.2,9.5,true,140.],["goblin_tower",1.2,1,"lookout",1.8,6.,false,0.],["goblin_junk",1.2,2,"materials",3.,7.,true,140.],["goblin_line",1.7,1,"home",3.4,7.,true,130.],["goblin_shrooms",.8,3,"home",2.8,8.,true,80.],["goblin_post",.45,2,"hall",3.6,7.,true,140.]],
+	"goblin":[["@home",2.3,2,"home",5.,9.,true,0.],["goblin_post",.45,3,"fire",4.2,9.5,true,140.],["goblin_tower",1.2,1,"lookout",1.8,6.,false,0.],["goblin_junk",1.2,2,"materials",3.,7.,true,140.],["goblin_line",1.7,1,"home",3.4,7.,true,130.],["goblin_tub",.95,1,"home",2.6,7.,true,90.],["goblin_quern",.95,1,"home",2.6,7.5,true,90.],["goblin_shrooms",.8,3,"home",2.8,8.,true,80.],["goblin_post",.45,2,"hall",3.6,7.,true,140.]],
 	"troll":[["troll_pot",1.1,1,"fire",4.3,6.5,true,0.],["troll_trunks",2.4,1,"wood",3.8,9.,false,0.],["troll_clubs",1.3,1,"rack",2.6,6.5,true,160.],["troll_cairn",1.0,2,"lookout",2.,8.5,true,0.],["troll_ribs",2.3,1,"rack",4.5,10.,true,0.],["troll_bones",1.1,1,"wood",3.5,9.,true,120.]]}
+## What of it stands in the way of feet: [[to the side, radius], ...] in its own measure.
+const SOLID:={"@home":[[0.,2.25]],"totem":[[0.,.42]],"drum":[[0.,.72]],"dryline":[[-1.6,.1],[0.,.1],[1.6,.1]],"banner":[[0.,.1]],"bones":[[0.,.45]],"hideframe":[[-1.,.15],[0.,.15],[1.,.15]],"dummy":[[0.,.28]],"quern":[[0.,.34]],"tub":[[0.,.42]],"tower":[[0.,1.15]],"gate":[[-2.,.4],[2.,.4]],
+	"post":[[0.,.08]],"junk":[[0.,.75]],"line":[[-1.4,.08],[1.4,.08]],"shrooms":[[0.,.2]],"pot":[[0.,.8]],"trunks":[[-1.,.6],[1.,.6]],"clubs":[[0.,.6]],"cairn":[[0.,.6]],"ribs":[[-1.4,.5],[1.4,.5]]}
+const HEARTH:={"orc":.95,"goblin":.62,"troll":1.35}
+static func bar(survey: Variant,at: Vector2,yaw: float,word: String,scl:=1.) -> void:
+	if survey==null:return
+	for spot: Array in SOLID.get(word,[]):survey.block(at+Vector2(cos(yaw),-sin(yaw))*float(spot[0])*scl,float(spot[1])*scl)
 ## Places that people walk to or work at, kept clear of everything else: [centre, radius].
 static func busy(site: Dictionary,place: Dictionary) -> Array:
 	var list:=[[place.fire,float(place.seat)+1.5],[place.wood,2.7],[place.rack,1.9],[place.lookout,1.1]]
@@ -206,7 +213,8 @@ static func anchor(place: Dictionary,name: String,n: int) -> Vector2:
 static func adorn(parent: Node3D,site: Dictionary,place: Dictionary,survey: Variant=null) -> void:
 	var kind:=str(site.kind);var age:=int(site.get("age",0));var taken:=busy(site,place);var ways:=[];var base:=Vector2.ZERO
 	if survey!=null:
-		base=survey.base
+		base=survey.base;survey.block(base+place.fire,HEARTH[kind])
+		if kind!="troll":survey.block(base+load("res://scripts/mythic_village_life.gd").kettle(place),.24 if kind=="orc" else .14);survey.block(base+place.wood+(place.wood as Vector2).direction_to(place.fire)*.8,.12)
 		for path: PackedVector2Array in survey.paths.values():
 			var own:=PackedVector2Array()
 			for p in path:own.append(p-base)
@@ -228,8 +236,17 @@ static func adorn(parent: Node3D,site: Dictionary,place: Dictionary,survey: Vari
 				if alike.any(func(o: Array) -> bool:return o[0]==item[0] and at.distance_to(o[1])<5.5):continue
 				taken.append([at,item[1]]);alike.append([item[0],at])
 				var yaw:=yaw_to(at,place.fire)+draw.randf_range(-.35,.35) if item[6] else yaw_to(place.fire,at)
+				# Where the families of the camp find it (folk_kin.gd): place and the way it looks.
+				var word:=str(item[0]).trim_prefix(kind+"_")
+				bar(survey,at+base,yaw,word,(.74 if item[0]=="@home" else 1.)*(.62 if kind=="goblin" and word in ["quern","tub"] else 1.))
+				if word in ["quern","tub","dryline","line"]:
+					if not place.has("work"):place.work={}
+					place.work["line" if word=="dryline" else word]=[at,Vector2(sin(yaw),cos(yaw))]
 				var home: bool=item[0]=="@home"
-				stand(parent,model_for(site,"home",n+int(site.get("id",0))) if home else item[0],kind,age,at,yaw,.74 if home else 1.,item[7],float(item[1])*2. if float(item[1])>=1.9 else 0.);break
+				var put:=stand(parent,model_for(site,"home",n+int(site.get("id",0))) if home else item[0],kind,age,at,yaw,.74 if home else 1.,item[7],float(item[1])*2. if float(item[1])>=1.9 else 0.)
+				if word=="post":
+					var lamp: OmniLight3D=preload("res://scripts/campfire_light.gd").new();lamp.name="Lantern";lamp.strength=.5;lamp.reach=5.2;lamp.position=Vector3(.52,1.60,.02);put.add_child(lamp)
+				break
 	hedge(parent,site,place,free,taken)
 ## Broken arcs of palisade behind the lodges of a settled clan, bits of fence behind goblin huts.
 static func hedge(parent: Node3D,site: Dictionary,place: Dictionary,free: Callable,taken: Array) -> void:

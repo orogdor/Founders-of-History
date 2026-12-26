@@ -27,8 +27,14 @@ def colours(kind,m,O,P,N,I):
     mott=np.clip((noise(O,3,.085)-.5)*2.2+.58+(noise(O,9,.020,2)-.5)*.6,0,1)
     return np.stack([hollows(m,P,N),np.clip(red,0,1),mott,np.clip(pale,0,1)],1)
 def build(kind,out,human,base):
-    b=base.copy();O=b.P.copy();N0=b.normals();c=shapes.Clay(b.P,N0);shapes.SPECS[kind]["clay"](c);carry=shapes.Carry(human,kind);b.P=carry(c.P,b.W);N=b.normals();C=colours(kind,b,O,b.P,N0,human.id);R=O[:,:2]
-    ex=dict(col=C,uv2=R);skin=split(b,b.M==0,N,ex);head=split(b,b.M==1,N,ex);x=parts.features(kind,human,c.P);XP=carry(x["P"],x["W"]);xm=Mesh(XP,x["F"],np.zeros((len(x["F"]),3,2)),np.zeros(len(x["F"])),x["W"]);f0,inv=weld(XP,1e-6);wm=Mesh(XP[f0],inv[x["F"]],xm.UV,xm.M,x["W"][f0]);good=(wm.F[:,0]!=wm.F[:,1])&(wm.F[:,1]!=wm.F[:,2])&(wm.F[:,0]!=wm.F[:,2]);wm.F=wm.F[good];xn=wm.normals()[inv];code=np.round(x["C"][:,2]*8);fc=code[x["F"][:,0]]
+    b=base.copy();O=b.P.copy();N0=b.normals();cP,face=shapes.sculpt(kind,human,b.P,N0);carry=shapes.Carry(human,kind);b.P=carry(cP,b.W);N=b.normals()
+    if human.sex=="female":
+        # always under clothes: the skin steps back a little so that it never shows through them
+        q=smoothstep(1.345,1.30,O[:,1])*smoothstep(1.02,1.10,O[:,1])*smoothstep(.185,.145,abs(O[:,0]));b.P=b.P-N*(q*.012+sides(O,(.075,1.268,.105),(.075,.062,.085))*.024)[:,None]
+    C=colours(kind,b,O,b.P,N0,human.id);R=O[:,:2]
+    ex=dict(col=C,uv2=R);skin=split(b,b.M==0,N,ex);head=split(b,b.M==1,N,ex);x=parts.features(kind,human,face)
+    if human.sex=="female":on=x["W"][:,human.id["Head"]]>.5;x["P"][on]=human.face_to(x["P"][on]);O=np.where((O[:,1]>1.49+human.rise)[:,None],human.face_to(O,True),O*[1.,1.018,1.])
+    XP=carry(x["P"],x["W"]);xm=Mesh(XP,x["F"],np.zeros((len(x["F"]),3,2)),np.zeros(len(x["F"])),x["W"]);f0,inv=weld(XP,1e-6);wm=Mesh(XP[f0],inv[x["F"]],xm.UV,xm.M,x["W"][f0]);good=(wm.F[:,0]!=wm.F[:,1])&(wm.F[:,1]!=wm.F[:,2])&(wm.F[:,0]!=wm.F[:,2]);wm.F=wm.F[good];xn=wm.normals()[inv];code=np.round(x["C"][:,2]*8);fc=code[x["F"][:,0]]
     def bit(k):f=x["F"][fc==k];u=np.unique(f);new=np.full(len(XP),-1);new[u]=np.arange(len(u));return dict(v=XP[u],n=xn[u],uv=x["UV"][u],W=x["W"][u],f=new[f],col=x["C"][u],uv2=x["P"][u][:,:2])
     e=bit(0)
     # ears borrow a quiet patch of the head's layout
@@ -89,8 +95,10 @@ def maps(out,base,O):
             g=cv2.dilate(img,np.ones((3,3)));n=cv2.dilate(full,np.ones((3,3),np.uint8));new=(n>0)&(full==0);img[new]=g[new];full=n
         im=(np.clip(img,0,1)*255).astype(np.uint8);im=cv2.resize(im,(1024,1024),interpolation=cv2.INTER_AREA);cv2.imwrite(f"{out}/folk_{name}_paint.png",im[...,[2,1,0,3]]);print("paint",name,round(float(ok.mean()),3))
 if __name__=="__main__":
-    out=sys.argv[1];os.makedirs(out,exist_ok=True);human=Human();raw=human.body()
-    # the body is smoothed once more, the head is dense enough
-    base=raw.refine(raw.M==0)
-    if "--maps" in sys.argv:maps(out,raw,raw.P)
-    for kind in [a for a in sys.argv[2:] if a in shapes.SPECS] or list(shapes.SPECS):build(kind,out,human,base)
+    out=sys.argv[1];os.makedirs(out,exist_ok=True);made={}
+    for kind in [a for a in sys.argv[2:] if a in shapes.SPECS] or list(shapes.SPECS):
+        sex="female" if kind.endswith("woman") else "male"
+        if sex not in made:human=Human(sex);raw=human.body();made[sex]=(human,raw,raw.refine(raw.M==0))   # the body is smoothed once more, the head is dense enough
+        human,raw,base=made[sex]
+        if "--maps" in sys.argv and sex=="male":maps(out,raw,raw.P);sys.argv.remove("--maps")
+        build(kind,out,human,base)

@@ -225,6 +225,56 @@ def wisps(s,pc):
     for sg in (1,-1):
         for i in range(12):
             t=np.linspace(0,1,7)[:,None];y=1.700+.022*r.normal();b=np.array([sg*.082,y,-.035+.012*r.normal()]);tube(pc,b+np.array([sg*.5,.25+.2*r.normal(),-.6])*t*r.uniform(.03,.07)+np.array([0,-.03,0])*t**2,np.interp(t[:,0],[0,1],[.0018,.0004]),5,CLOTH0,W="Head")
+# ------------------------------------------------------------------ women, elders and the young
+def patches(s,pc,P,places,out=.0045,keep=None):
+    """Mended places: (height, angle in degrees, rows, columns, code)."""
+    n=P.shape[1];ys=P[...,1].mean(1)
+    for y,an,h,w,code in places:
+        i=int(np.argmin(abs(ys-y)));j=int(((an+180)%360)/360*(n-1));i=min(max(i,1),len(P)-h-2);j=min(max(j,1),n-w-2);E=P[i:i+h,j:j+w];d=E-np.array([0,0,s.zc]);d[...,1]=0;d/=np.maximum(np.linalg.norm(d,axis=-1,keepdims=True),1e-9);g=pc.grid(E+d*out,code=code,keep=keep);g["orient"]=False
+        for a,b in ((E[0],d[0]),(E[-1],d[-1]),(E[:,0],d[:,0]),(E[:,-1],d[:,-1])):
+            k=max(3,len(a)//2)
+            for q in np.linspace(0,len(a)-1,k).astype(int):t=np.array([0,1.,0]) if a is E[0] or a is E[-1] else np.cross(b[q],[0,1.,0]);tube(pc,np.array([a[q]+b[q]*(out+.001)-t*.006,a[q]+b[q]*(out+.0035),a[q]+b[q]*(out+.001)+t*.006]),.0016,4,CORD)
+def tear(P,y0,y1,deep,seed):
+    """An uneven lower edge."""
+    r=np.random.default_rng(seed);n=P.shape[1];cut=gaussian_filter1d(r.random(n)*(r.random(n)>.45),1.2,mode="wrap")*deep*2;k=np.clip((y0-P[...,1])/(y0-y1),0,1)**2;P[...,1]+=cut[None]*k
+def hidedress(s,pc):
+    """Two hides laced down the sides, fur over one shoulder, a dyed border and a worn hem."""
+    p=top(s,pc,.50,0,.016,(.100,.088,.080),1.10,.17,11,.026,261,None,wave=.02,blouse=.007,curve=(lambda t:-.04*np.cos(t)));yield
+    P=p["P"];tear(P,.72,.50,.07,3);code=np.zeros(P.shape[:2]);code[-5:-1]=1;p["code"]=code;fringe(s,pc,p,.045,n=90,seed=4)
+    lace(s,pc,P,(3,14),(s.N//2-3,s.N//2+3),2,1,2,.0026);n=P.shape[1]
+    for q in (n//4,3*n//4):lace(s,pc,P,(int(len(P)*.42),len(P)-6),(q-2,q+2),2,1,2,.0026)
+    patches(s,pc,P,((.80,40,5,7,2),(.66,-62,5,8,1),(.92,150,5,7,2)),keep=["pelvis","thigh","spine"])
+    # fur along the neck, thick over the left shoulder
+    shag(s,pc,P[0],.045,200,4,(0,.35,0),1.0,.006)
+    for sg,l,m in ((1,.075,260),(-1,.040,130)):
+        S=s.b.jp["upperarm_l"]*np.array([sg,1,1]);a=np.linspace(0,TAU,40);R_=.078;e=np.stack([np.full(40,S[0]-sg*.006),S[1]-.012+R_*np.cos(a),S[2]+.008+R_*np.sin(a)],-1);fur_edge(s,pc,e,l,m,7,(sg*1.,-.5,0),cen=e.mean(0)-np.array([sg*.1,0,0]),w=.0055)
+    c=np.array([.088,s.b.jp["neck_01"][1]-.034,.050]);dd,ii=s.b.tree.query(c);c=s.b.sp[ii];horn(pc,c+[-.045,.010,.030],(1,-.25,.1),.090,.0085,"spine_03",.25,(0,0,1))
+def hidewrap(s,pc):
+    """A band of hide round the chest, held by a broad strap over one shoulder."""
+    y1=s.b.jp["upperarm_l"][1]-.050;p=torso(s,pc,1.085,.015,None,None,.03,9,.010,271,top=y1,hemwave=.02);pins(s,p,top=y1-.02);yield
+    P=p["P"];code=np.zeros(P.shape[:2]);code[:3]=1;p["code"]=code;fringe(s,pc,p,.035,n=70,seed=6);lace(s,pc,P,(1,max(3,len(P)-1)),(s.N//2+5,s.N//2+10),2,1,2,.0026)
+    q,n_,sd=strap(s,pc,[(-.085,y1-.05,.11),(-.02,y1+.03,.10),(.075,s.b.jp["neck_01"][1]-.02,.03),(.095,s.b.jp["neck_01"][1]-.035,-.05),(.04,y1+.02,-.13),(-.05,y1-.06,-.13)],.070,.013,CLOTH0,.004,0,keep=["spine","clavicle"])
+    shag(s,pc,q+sd*.035,.040,90,8,(0,-.4,0),.8,.005);shag(s,pc,q-sd*.035,.040,90,9,(0,-.4,0),.8,.005);i=int(len(q)*.30);horn(pc,q[i]+n_[i]*.010+[-.030,.006,0],(1,-.3,.1),.075,.0080,"spine_03",.25,(0,0,1))
+def patchdress(s,pc):
+    """A sack with holes for the arms; somebody has been mending it ever since."""
+    p=top(s,pc,.50,.34,.016,(.104,.090,.080),1.06,.24,13,.034,281,None,wave=.03,blouse=.010,sleeveflare=.014);yield
+    P=p["P"];tear(P,.74,.50,.10,5);patches(s,pc,P,((.84,24,6,8,1),(.70,-35,5,7,2),(.62,70,5,8,1),(.93,-120,6,8,1),(.72,165,5,8,2),(1.25,-28,5,6,1),(1.20,145,5,7,2)),keep=["pelvis","thigh","spine"]);finish(pc)
+    b,d,_=band(s,pc,1.060,.020,.026,CORD,.008,wave=.004)
+    # a rag, a spoon and a pouch in the rope belt
+    c,n_=C.at(s,b,d,-62,.012);t=np.linspace(0,1,10);w=np.linspace(-1,1,6);G_=np.array([np.stack([c[0]+w*(.030+.010*q),np.full(6,c[1]-.18*q),np.full(6,c[2])+.006*np.sin(w*4+q*5)+.010*q],-1) for q in t]);g=pc.grid(G_,code=1,W="pelvis");g["orient"]=False
+    c,n_=C.at(s,b,d,48,.018);attach(pc,lambda a:(a.shaft(-.10,.06,.0048,.0042),a.ball((0,.006,-.118),.022,WOOD,(1,.45,1.2),14)),frame((.1,1,.05),(0,0,1)),c+[0,-.02,.004],"pelvis")
+def kerchief(s,pc):
+    """Tied over the forehead, ears left out."""
+    k=s.hk;p=R.cap(s,pc,R.crown(1.722,1.852,1.09,2.3),code=0,shape=lambda q,a,y:q+np.stack([0*a,.012*np.cos(a)*(y<1.76),-.030*np.exp(-((np.abs(a)-PI)/.7)**2)*(y<1.80)],-1));yield
+    P=p["P"];tube(pc,P[-1],.0060,7,1,W="Head");c=np.array([.0,1.742,.106]);tube(pc,np.array([c+[-.020,0,-.004],c+[0,.004,.012],c+[.020,0,-.004]]),[.012,.017,.012],10,0,W="Head")
+    for sg in (1,-1):
+        t=np.linspace(0,1,9);w=np.linspace(-1,1,6);wid=.026*np.sin(PI*np.clip(t*.85+.12,0,1))**.7;G_=np.array([np.stack([c[0]+sg*(.010+.075*q)+0*w,c[1]+.045*np.sin(q*1.9)+w*wid[i],c[2]+.010+.010*np.sin(q*3)+.006*w*w],-1) for i,q in enumerate(t)]);g=pc.grid(G_,code=0,W="Head");g["orient"]=False
+def stoop(s,pc):
+    """An old one's shawl of patched fur, long in front."""
+    p=cloakish(s,pc,.98,.040,20,88,291,.08,7,.016);yield
+    P=p["P"];p["pin"]=None
+    for k in range(0,len(P)-1,4):shag(s,pc,P[k],.050,110,40+k,(0,-1,0),.45,.006)
+    fringe(s,pc,p,.055,n=90,seed=9);a,b=P[4,1],P[4,-2];t=np.linspace(0,1,12)[:,None];c=a*(1-t)+b*t;c[:,2]+=.014+.020*np.sin(PI*t[:,0]);tube(pc,c,.0046,7,CORD,W="spine_03")
 # ------------------------------------------------------------------ trolls
 def kiltW(s,P):
     """Heavy hides: they swing with the hips and give way to the knees."""
@@ -287,10 +337,12 @@ def barrelpack(s,pc):
     yield
 LIST={
  "orc":{"mantle":mantle,"pauldron":pauldron,"bonecage":bonecage,"warbelt":warbelt,"horns":horns,"antlers":antlers,"wolfhood":wolfhood,"spikebracers":spikebracers,"trophies":trophies,"backbanner":backbanner,"mohawk":mohawk,"topknot":topknot},
- "goblin":{"pack":pack,"bandolier":bandolier,"pothelm":pothelm,"scarf":scarf,"coins":coins,"tatters":tatters,"rags":rags,"wisps":wisps},
+ "orcwoman":{"hidedress":hidedress,"hidewrap":hidewrap,"trophies":trophies,"warbelt":warbelt,"spikebracers":spikebracers,"mantle":mantle,"pauldron":pauldron,"hidearmour":R.hidearmour,"scale":R.scale,"lamellar":R.lamellar,"mailshirt":R.mailshirt,"greaves":R.greaves},
+ "goblin":{"patchdress":patchdress,"kerchief":kerchief,"stoop":stoop,"pack":pack,"bandolier":bandolier,"pothelm":pothelm,"scarf":scarf,"coins":coins,"tatters":tatters,"rags":rags,"wisps":wisps},
  "troll":{"hidekilt":hidekilt,"mane":mane,"logguard":logguard,"skullrope":skullrope,"skullbelt":skullbelt,"wrapsfur":wrapsfur,"barrelpack":barrelpack},
 }
 def make(s,name,fn):
     pc=Piece(s,name);g=fn(s,pc)
+    if name=="mailshirt" and not s.m:next(g);drape(s,pc,offset=.018)
     for _ in g:pass
     m=pc.mesh();return m,pc.lighter().mesh()

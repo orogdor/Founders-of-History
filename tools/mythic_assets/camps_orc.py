@@ -337,6 +337,19 @@ def kettle(a,s=1.,tint="#6d5a2e",dark=True):
     for q in (.5,2.6,4.7):a.stone((.36*s*np.cos(q),.10*s,.36*s*np.sin(q)),.17*s,(1,1.05,1),9)
     for i in range(5):q=i*1.3;a.on("timber","#2c2420").trunk((.42*s*np.cos(q),.05,.42*s*np.sin(q)),(.05*np.cos(q),.13*s,.05*np.sin(q)),.045*s,.035*s,n=8,cut="#1c1714")
     a.on("glow","#ff6a1a");a.dots([(.12*s*np.cos(q),.10*s,.12*s*np.sin(q)) for q in (.2,1.6,3.,4.4,5.6)],UP,.05*s,0);a.on("gear").pot((0,.24*s,0),.40*s,.50*s,feet=False,soup=tint);[a.on("mudplaster",tint).ball((x*s,.655*s,z*s),r*s,0,(1,.55,1),8) for x,z,r in ((.10,.08,.05),(-.12,-.05,.04),(.02,-.16,.035))];a.on("gear")
+def tub(a,s=1.,cloth=("#8a3a26","#b59a78")):
+    """A sawn-off cask of water, a flat stone to beat the washing on, a basket of what is still to be done."""
+    a.barrel((0,.0,-.44*s),.42*s,.40*s,open_=True);th=ring(24);q=np.linspace(1,0,4)[:,None];G=np.stack([.385*s*q*np.cos(th),.31*s+0*q*th,-.44*s+.385*s*q*np.sin(th)],-1);a.on("mudplaster","#4a5c5c").sheet(G);a.face(-1,UP);a.on("gear")
+    a.stone((0,.02*s,.10*s),.30*s,(1.25,.42,.85),5,7,11);a.stone((-.42*s,.03*s,-.02*s),.10*s,(1.1,.7,1.));a.stone((.40*s,.02*s,.18*s),.08*s,(1,.7,1.2))
+    n=12;u,v=np.meshgrid(np.linspace(-1,1,n),np.linspace(-1,1,n));G=np.stack([u*.24*s+.02*s*np.sin(v*5),.150*s-.05*s*np.clip(u*u*1.1+v*v*.8-.35,0,2)+.012*s*np.sin(u*8+v*3),.10*s+v*.19*s+.02*s*np.sin(u*4)],-1);a.on("cloth",cloth[0]).sheet(G);a.face(-1,UP)
+    # one piece hangs over the rim
+    t=np.linspace(0,1,12);w=np.linspace(-1,1,8);G=np.array([np.stack([.30*s+w*.13*s*(1-.1*q),np.full(8,.42*s-max(0,q-.30)*.46*s-abs(q-.30)*.02*s),-.38*s+(q-.35)*.62*s*(q<.42)+.045*s*(q>=.42)+.008*s*np.sin(w*5+q*6)],-1) for q in t]);a.on("cloth",cloth[1]).sheet(G);a.on("gear")
+    n=18;th=ring(n);z=np.linspace(0,1,6);R=(.20+.07*z)*s;P=np.stack([.70*s+R[:,None]*np.cos(th),(.30*s*z)[:,None]*np.ones(n+1),-.22*s+R[:,None]*np.sin(th)],-1);a.on("wattle","#b0956a").sheet(P);a.on("cloth",cloth[0]).ball((.70*s,.28*s,-.22*s),.20*s,0,(1.1,.55,1.1),12);a.on("cloth",cloth[1]).ball((.62*s,.34*s,-.16*s),.12*s,0,(1.2,.6,1.),10);a.on("gear")
+def quern(a,s=1.):
+    """A saddle quern: a dished stone on a hide, meal at its end, grain waiting in a pot."""
+    a.rug((0,0,-.10*s),.72*s,.62*s,"rawhide","#a58a68",False,.012);a.stone((0,.05*s,-.05*s),.30*s,(.78,.46,1.35),4,8,13);a.stone((0,.0*s,-.36*s),.13*s,(1.1,.8,.8));
+    a.on("mudplaster","#d8c79a");a.ball((0,.055*s,-.62*s),.17*s,0,(1.15,.42,.8),12);a.ball((.0,.185*s,-.10*s),.09*s,0,(1.2,.16,2.0),10);a.on("gear")
+    a.pot((.52*s,0,-.42*s),.17*s,.26*s,feet=False,handle=False,soup="#c9ad6a",code=LEATHER);a.sack((-.56*s,0,-.40*s),.20*s,.44*s,tint="#a58a62");a.on("mudplaster","#c9ad6a").ball((-.34*s,.02*s,-.18*s),.055*s,0,(1.4,.4,1.),8);a.on("gear")
 def orc_net(a):
     """Fish and herbs drying on a long line between forked poles."""
     for x in (-1.7,0,1.7):a.on("timber","#97816a").pole((x,-.3,0),(x*.99,1.95,0),.05,.04,n=7)
@@ -344,7 +357,7 @@ def orc_net(a):
     for y in (1.35,1.88):
         for i in range(12):
             x=-1.6+i*.29;l=.34;s_=np.linspace(0,1,6);w=.055*np.sin(np.clip(s_*.9+.1,0,1)*np.pi)**.7;P=np.stack([np.stack([x+w*np.cos(q),y-.06-l*s_,w*.45*np.sin(q)],-1) for q in ring(6)],1);a.on("hide",("#b3a288","#8f7f6c")[i%2]).pc.grid(P);a.on("gear").rope((x,y+.01,0),(x,y-.08,0),.006)
-LIST={"orc_tent_1":lambda a:tent(a,0),"orc_tent_2":lambda a:tent(a,1),"orc_tent_3":lambda a:tent(a,2),"orc_hall_tent":hall_tent,
+LIST={"orc_tub":lambda a:tub(a,1.12),"orc_quern":lambda a:quern(a,1.12),"orc_tent_1":lambda a:tent(a,0),"orc_tent_2":lambda a:tent(a,1),"orc_tent_3":lambda a:tent(a,2),"orc_hall_tent":hall_tent,
  "orc_lodge_1":lambda a:lodge(a,0),"orc_lodge_2":lambda a:lodge(a,1),"orc_lodge_3":lambda a:lodge(a,2),"orc_lodge_iron_1":lambda a:lodge(a,0,1),"orc_lodge_iron_2":lambda a:lodge(a,1,1),"orc_lodge_iron_3":lambda a:lodge(a,2,1),
  "orc_hall_bronze":lambda a:clan_hall(a,0),"orc_hall_iron":lambda a:clan_hall(a,1),"orc_food":orc_food,"orc_materials":orc_materials,"orc_craft_stone":lambda a:orc_craft(a,0),"orc_craft_metal":lambda a:orc_craft(a,1),"orc_water":orc_water,
  "orc_fire":orc_fire,"orc_seat":orc_seat,"orc_wood":orc_wood,"orc_block":orc_block,"orc_totem":orc_totem,"orc_hideframe":orc_hideframe,"orc_drum":orc_drum,"orc_dummy":orc_dummy,"orc_palisade_1":lambda a:orc_palisade(a,0),"orc_palisade_2":lambda a:orc_palisade(a,1),"orc_palisade_3":lambda a:orc_palisade(a,2),"orc_bones":orc_bones,"orc_shrine":orc_shrine,"orc_tower":orc_tower,"orc_gate":orc_gate,"orc_dryline":orc_net,"orc_kettle":kettle,"orc_banner":lambda a:banner(a,(0,0,0),4.2,.85,1.8)}

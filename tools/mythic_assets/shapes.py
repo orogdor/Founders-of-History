@@ -79,10 +79,19 @@ def troll(c):
     for k in range(3):c.line([(0,1.738+.012*k,.112-.012*k),(.026,1.742+.012*k,.106-.012*k),(.050,1.737+.012*k,.088-.012*k)],.0040,-.0034)
     # body: hump, belly, slabs of shoulder and forearm
     c.move((0,1.46,-.13),(.17,.11,.12),(0,.028,-.045),False);c.move((.080,1.53,-.06),(.085,.060,.080),(0,.030,-.010));c.move((0,1.075,.070),(.21,.25,.19),(0,-.022,.080),False,1.5);c.swell((0,1.12,.02),(.24,.22,.22),.024,False,1.5);c.swell((.10,1.325,.060),(.11,.09,.10),.020);c.swell((.22,1.455,-.05),(.10,.09,.10),.024);c.swell((.56,1.455,-.07),(.12,.10,.10),.026);c.swell((.36,1.455,-.07),(.10,.09,.09),.010);c.swell((.114,.40,-.07),(.08,.13,.09),.016);c.swell((.114,.75,-.02),(.11,.15,.11),.018);c.swell((.15,1.0,-.05),(.09,.10,.10),.014)
+def orc_woman(c):
+    """In the measure of her own body: strong shoulders and thighs, the rest left as it is."""
+    c.move((.070,1.500,-.040),(.070,.045,.065),(0,.010,-.002));c.swell((.52,1.418,-.062),(.085,.07,.07),.004);c.swell((.27,1.418,-.055),(.09,.07,.07),.004);c.swell((.111,.72,-.03),(.09,.16,.10),.006);c.swell((.111,.42,-.06),(.06,.10,.07),.005)
+def sculpt(kind,human,P,N):
+    """The clay on a figure: new points, and the points in the measure of the man's face for ears, teeth and eyes."""
+    q=SPECS[kind]
+    if human.sex=="male":c=Clay(P,N);q["clay"](c);return c.P,c.P
+    H=human.face_to(P,True);c=Clay(H,N,np.full(len(P),q.get("face",.6)));q["clay"](c);c.k=np.ones(len(P));stub(c);b=Clay(P,N);q["body"](b);w=smoothstep(1.475+human.rise,1.560+human.rise,P[:,1])*(np.abs(P[:,0])<.16);return b.P*(1-w[:,None])+human.face_to(c.P)*w[:,None],np.where(w[:,None]>.5,c.P,b.P)
 PITCH=lambda a:np.array([[1,0,0],[0,np.cos(np.radians(a)),-np.sin(np.radians(a))],[0,np.sin(np.radians(a)),np.cos(np.radians(a))]])
 # size: whole; sx,sy,sz of each bone in the T pose (arms lie along x); lean: degrees a bone is set forward at rest
 SPECS={
  "orc":dict(clay=orc,size=1.33,bones=dict(pelvis=(1.20,1.,1.18),spine_01=(1.24,1.0,1.24),spine_02=(1.38,1.0,1.34),spine_03=(1.46,.98,1.36),neck_01=(1.72,.66,1.62),Head=(1.38,1.32,1.38),clavicle=(1.52,1.34,1.42),upperarm=(1.06,1.62,1.62),lowerarm=(1.10,1.84,1.84),hand=(1.56,1.68,1.68),finger=(1.20,1.68,1.68),thigh=(1.36,.84,1.36),calf=(1.46,.84,1.46),foot=(1.52,1.05,1.36),ball=(1.52,1.05,1.24)),lean=dict(spine_02=6,spine_03=14,neck_01=38,Head=1)),
+ "orcwoman":dict(clay=orc,body=orc_woman,face=.68,size=1.33,bones=dict(pelvis=(1.14,1.,1.16),spine_01=(1.12,1.0,1.14),spine_02=(1.24,1.0,1.20),spine_03=(1.38,.98,1.26),neck_01=(1.38,.76,1.34),Head=(1.26,1.24,1.28),clavicle=(1.56,1.18,1.26),upperarm=(1.12,1.52,1.52),lowerarm=(1.14,1.62,1.62),hand=(1.38,1.48,1.48),finger=(1.18,1.44,1.44),thigh=(1.18,.881,1.20),calf=(1.30,.825,1.30),foot=(1.34,1.27,1.28),ball=(1.34,1.10,1.20)),lean=dict(spine_02=6,spine_03=14,neck_01=38,Head=1)),
  "goblin":dict(clay=goblin,size=.80,bones=dict(pelvis=(.94,.94,1.0),spine_01=(.98,.92,1.06),spine_02=(1.0,.90,1.06),spine_03=(1.02,.88,1.02),neck_01=(.98,.80,.98),Head=(1.96,1.84,1.94),clavicle=(.96,.98,1.0),upperarm=(1.04,.92,.92),lowerarm=(1.14,1.06,1.06),hand=(1.58,1.46,1.46),finger=(1.56,1.30,1.30),thigh=(.96,.64,.96),calf=(1.0,.70,1.0),foot=(1.62,1.0,1.60),ball=(1.70,1.0,1.66)),lean=dict(spine_02=9,spine_03=20,neck_01=50,Head=0)),
  "troll":dict(clay=troll,size=2.30,bones=dict(pelvis=(1.44,.94,1.40),spine_01=(1.54,1.02,1.48),spine_02=(1.60,1.04,1.48),spine_03=(1.66,1.0,1.50),neck_01=(1.80,.50,1.66),Head=(1.42,1.34,1.42),clavicle=(1.56,1.50,1.56),upperarm=(1.16,1.66,1.66),lowerarm=(1.24,2.0,2.0),hand=(1.80,1.98,1.98),finger=(1.26,1.98,1.98),thigh=(1.66,.72,1.66),calf=(1.86,.72,1.86),foot=(1.92,1.10,1.62),ball=(1.92,1.10,1.50)),lean=dict(spine_02=10,spine_03=23,neck_01=60,Head=5)),
 }

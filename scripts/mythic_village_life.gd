@@ -140,7 +140,7 @@ static func update_duties(site: Dictionary, time: float, raids: Array) -> void:
 static func kettle(place: Dictionary) -> Vector2:
 	for p: Dictionary in place.get("plots",[]):
 		if p.role=="food":
-			var way: Vector2=(p.entry-p.at).normalized();return p.at+way*(p.entry-p.at).length()*.62+way.orthogonal()*(2.3 if place.seat>3. else 1.7)
+			var way: Vector2=(p.entry-p.at).normalized();return p.at+way*(p.entry-p.at).length()*.62+way.orthogonal()*(-2.3 if place.seat>3. else 1.7)
 	return place.fire+Vector2(float(place.seat)+1.6,0)
 
 ## An orc evening: the chief tells a tale and the others listen, laugh and drink; then the shaman drums and they dance.

@@ -17,10 +17,19 @@ class Human:
         man="man" if sex=="male" else "woman";g=Glb(f"{PEOPLE}/bodies/{man}.glb");s.face_joint=None;parts=[];n=0
         for me in g.j["meshes"]:
             if me["name"] in ("body_head","body_neck"):p=me["primitives"][0];a=p["attributes"];q=g.get(a["POSITION"]).astype(float);parts.append((q,g.get(a["TEXCOORD_0"]),g.get(p["indices"]).reshape(-1,3).astype(int)+n));n+=len(q)
-        Q=np.concatenate([q[0] for q in parts]);Q=(Q-HEAD_PIVOT)*HEAD_GROW+HEAD_PIVOT+HEAD_SHIFT;f,inv=weld(Q,1e-5);UU=np.concatenate([q[1] for q in parts]);FF=np.concatenate([q[2] for q in parts]);s.face=Mesh(Q[f],inv[FF],UU[FF],np.ones(len(FF)),np.zeros((len(f),len(s.names))))
+        s.sex=sex;s.rise=0.;s.to=np.eye(4);Q=np.concatenate([q[0] for q in parts])
+        if sex=="male":Q=(Q-HEAD_PIVOT)*HEAD_GROW+HEAD_PIVOT+HEAD_SHIFT
+        else:
+            # the woman's head is set on the skull of the smaller figure; `to` leads from the man's face to hers
+            top=s.full.P[:,1].max()+.003;Q=Q*1.05;Q[:,1]+=top-Q[:,1].max();span=lambda X:(lambda q:(q[:,2].min()+q[:,2].max())/2)(X[(X[:,1]>top-.10)&(X[:,1]<top-.03)]);Q[:,2]+=span(s.full.P)-span(Q);g2=Glb(f"{PEOPLE}/bodies/man.glb");R=np.concatenate([g2.get(me["primitives"][0]["attributes"]["POSITION"]).astype(float) for me in g2.j["meshes"] if me["name"] in ("body_head","body_neck")]);R=(R-HEAD_PIVOT)*HEAD_GROW+HEAD_PIVOT+HEAD_SHIFT
+            up=R[:,1]>1.56;A=np.c_[R[up],np.ones(up.sum())];X=np.linalg.lstsq(A,Q[up],rcond=None)[0];s.to=np.eye(4);s.to[:3,:3]=X[:3].T;s.to[:3,3]=X[3];s.rise=s.at[s.id["neck_01"]][1]-1.520
+        f,inv=weld(Q,1e-5);UU=np.concatenate([q[1] for q in parts]);FF=np.concatenate([q[2] for q in parts]);s.face=Mesh(Q[f],inv[FF],UU[FF],np.ones(len(FF)),np.zeros((len(f),len(s.names))))
+    def face_to(s,P,back=False):
+        """From the measure of the man's face to this figure's, or back."""
+        M_=np.linalg.inv(s.to) if back else s.to;return P@M_[:3,:3].T+M_[:3,3]
     def body(s,cut=(1.556,-.03),lean=.30,gap=.020):
         """One closed figure: this body to the neck, the detailed head above it."""
-        way=np.array([0,1.,lean]);way/=np.linalg.norm(way);at=np.array([0,cut[0],cut[1]]);low=s.full.clip(at,-way);high=s.face.clip(at+way*gap,way)
+        way=np.array([0,1.,lean]);way/=np.linalg.norm(way);dy=s.rise;at=np.array([0,cut[0]+dy,cut[1]]);low=s.full.clip(at,-way);high=s.face.clip(at+way*gap,way)
         # the largest border of each half is the neck
         low=keep_with(low,np.array([0,1.2,0]));high=keep_with(high,np.array([0,1.75,.0]));n=len(low.P);m=join(low,high);A=[l for l in low.loops() if abs(((low.P[l]-at)@way)).max()<1e-4][0];B=[l for l in high.loops() if abs(((high.P[l]-at)@way-gap)).max()<1e-4][0]+n
         turn=lambda r:np.sign(np.cross(m.P[r]-m.P[r].mean(0),np.roll(m.P[r],-1,0)-m.P[r].mean(0)).sum(0)@way);A=A if turn(A)>0 else A[::-1];B=B if turn(B)>0 else B[::-1];f=zipper(m.P,A,B)
@@ -31,7 +40,7 @@ class Human:
                 if int(v) in uvB:uvB[int(v)]=q
         tree=cKDTree(m.P[B]);uv=np.array([[uvB[int(v)] if int(v) in uvB else uvB[int(B[tree.query(m.P[v])[1]])] for v in t] for t in f]);m=Mesh(m.P,np.concatenate([m.F,f]),np.concatenate([m.UV,uv]),np.concatenate([m.M,np.ones(len(f),int)]),m.W)
         # weights above the collar follow the height along the neck
-        I=s.id;d=(m.P-s.at[I["neck_01"]])@way;near=(m.P[:,1]>1.47)&(np.hypot(m.P[:,0],m.P[:,2]+.02)<.24);top=smoothstep(.03,.115,d);neck=smoothstep(-.035,.03,d)*(np.hypot(m.P[:,0]*1.0,m.P[:,2]+.02)<.13);old=m.W.copy();has=old.sum(1)>0
+        I=s.id;d=(m.P-s.at[I["neck_01"]])@way;near=(m.P[:,1]>1.47+dy)&(np.hypot(m.P[:,0],m.P[:,2]+.02)<.24);top=smoothstep(.03,.115,d);neck=smoothstep(-.035,.03,d)*(np.hypot(m.P[:,0]*1.0,m.P[:,2]+.02)<.13);old=m.W.copy();has=old.sum(1)>0
         base=np.zeros_like(old);base[:,I["spine_03"]]=1;old[~has]=base[~has];new=old*(1-neck[:,None]);new[:,I["neck_01"]]+=neck*(1-top);new[:,I["Head"]]+=neck*top;up=(np.arange(len(m.P))>=n);new[up]=0;new[up,I["neck_01"]]=(1-top)[up];new[up,I["Head"]]=top[up];m.W=np.where(near[:,None]|up[:,None],new,m.W);m.W/=m.W.sum(1,keepdims=True)
         d0=(m.P-at)@way-gap/2;ring=np.exp(-(d0/.030)**2)*(np.hypot(m.P[:,0],m.P[:,2]+.02)<.15);m.P=m.smooth(m.P,14,.6,ring);m.W=m.smooth(m.W,6,.5,np.clip(ring*1.2,0,1));m.W/=m.W.sum(1,keepdims=True);return m
 def keep_with(m,p):

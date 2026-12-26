@@ -121,7 +121,19 @@ def herbs(a):
 def gnarled(a):
     """A child's stick sword."""
     a.on("timber",WOODY).pole((0,-.10,0),(0,.62,0),.018,.012,n=7,bend=.02);a.pole((-.10,.05,0),(.10,.06,0),.013,.012,n=6);a.on("gear");a.bind((0,.055,0),UP,.022,3,.008)
-LIST={"blade":blade,"whetstone":whetstone,"scraper":scraper,"find":find,"shot":shot,"pebble":pebble,"axe":axe,"maul":maul,"hammer":hammer,"anvil":anvil,"logs":logs,"pail":pail,"cog":cog,"loop":loop,"drum":drum,"drumstick":drumstick,"bowl":bowl,"bite":bite,"bench":bench,"saw":saw,"sprig":sprig,"basket":basket,"fruit":fruit,"horn":horn,"bone":bone,"cup":cup,"spit":spit,"coin":coin,"stick":stick,"sack":sack,"ladle":ladle,"torch":torch,"meat":meat,"herbs":herbs,"toysword":gnarled,"boulder":lambda a:a.lump((0,0,0),(1,.96,1),7,18,.12)}
+def rag(a):
+    """A wet cloth, wrung and doubled, for the washing stone."""
+    n=14;t=np.linspace(-1,1,n);th=ring(12);R=.050*(1-.55*np.abs(t)**2.2)*(1+.18*np.sin(t*9));P=np.stack([np.stack([.045*np.sin(q*4)+.02*np.sin(q*11)+0*th+r*np.cos(th)*1.5,-.035+.018*np.sin(q*7)+r*np.sin(th)*.8,q*.17+0*th],-1) for q,r in zip(t,R)]);a.on("cloth","#8a3a26").pc.grid(P);a.on("gear")
+def grinder(a):
+    """The upper stone of a saddle quern, held in both hands."""
+    a.stone((.0,-.030,.0),.080,(2.4,.72,.95),4,7,12)
+def cane(a):
+    """An old one's stick: crooked, knobbed, a bone and a tuft at the grip."""
+    a.on("timber",DARK).pole((0,-1.18,0),(.02,.34,0),.030,.026,n=9,bend=.035,knots=.16);a.on("gear");a.ball((.022,.38,0),.055,WOOD,(1,.9,1),12,.10);a.bind((.012,.18,0),UP,.031,6,.012,LEATHER);a.rope((.02,.24,.03),(.05,.06,.06),.006);a.bone((.05,.06,.06),(.055,-.04,.065),.010);a.on("timber",DARK).pole((.0,-.30,0),(.10,-.20,.03),.012,.007,n=6,bend=0);a.on("gear")
+def poppet(a):
+    """A doll of straw and rag."""
+    a.on("cloth","#b9a06a");a.ball((0,.115,0),.036,0,(1,1.1,1),10);a.on("cloth","#7c3a26");n=12;th=ring(n);z=np.linspace(0,1,7);R=np.interp(z,[0,.2,.55,1],[.018,.026,.040,.062]);P=np.stack([R[:,None]*np.cos(th),(.085-.20*z)[:,None]*np.ones(n+1),R[:,None]*np.sin(th)*.8],-1);a.pc.grid(P[::-1]);a.on("cloth","#b9a06a").pole((-.085,.045,0),(.085,.055,.0),.012,.010,n=7,bend=0);a.on("gear");a.bind((0,.082,0),UP,.018,3,.007,CORD);a.dots([(.013,.122,.034),(-.013,.122,.034)],V(0,0,1),.006,LEATHER)
+LIST={"rag":rag,"grinder":grinder,"cane":cane,"poppet":poppet,"blade":blade,"whetstone":whetstone,"scraper":scraper,"find":find,"shot":shot,"pebble":pebble,"axe":axe,"maul":maul,"hammer":hammer,"anvil":anvil,"logs":logs,"pail":pail,"cog":cog,"loop":loop,"drum":drum,"drumstick":drumstick,"bowl":bowl,"bite":bite,"bench":bench,"saw":saw,"sprig":sprig,"basket":basket,"fruit":fruit,"horn":horn,"bone":bone,"cup":cup,"spit":spit,"coin":coin,"stick":stick,"sack":sack,"ladle":ladle,"torch":torch,"meat":meat,"herbs":herbs,"toysword":gnarled,"boulder":lambda a:a.lump((0,0,0),(1,.96,1),7,18,.12)}
 if __name__=="__main__":
     import traceback
     out=sys.argv[1];os.makedirs(out,exist_ok=True);tot=0

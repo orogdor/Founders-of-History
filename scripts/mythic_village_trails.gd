@@ -76,6 +76,14 @@ func record_resources(resources:Array,offset:=Vector2.ZERO) -> void:
 		obstacles[k].append(Vector3(p.x,radius,p.y))
 		if kind=="tree":trees.append(p)
 
+## Something the villagers have put up: nobody walks through it.
+func block(p:Vector2,radius:float) -> void:
+	var k:=Vector2i((p/8.).floor())
+	if not obstacles.has(k):obstacles[k]=[]
+	var item:=Vector3(p.x,radius,p.y)
+	if item in obstacles[k]:return
+	obstacles[k].append(item);walk_cache.clear();edge_cache.clear()
+
 func ground(p:Vector2,margin:=.45) -> bool:
 	var k:=point_tile(p)
 	if not tiles.has(k):return false

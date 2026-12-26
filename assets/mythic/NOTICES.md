@@ -18,3 +18,7 @@ Upstream software/model notices, checked on 2026-12-02:
 Model weights, inference code and hosted-service code are not redistributed. The licenses above describe the upstream components; they are not a claim that generated artwork automatically inherits a model-weight license. No third-party character design was requested. Local runtime and authoring changes follow the project's own licensing terms.
 
 Each GLB embeds its material textures. Its checked-in Godot `.import` settings embed Basis Universal textures in the imported scene, avoiding dependencies on extracted temporary image files. `tools/mythic_assets/` contains the local authoring scripts.
+
+## Orcs, goblins and trolls (December 2026)
+
+`people/`, `gear/`, `tools/` and `village/` are the project's own work, made with `tools/mythic_assets`. The bodies are reshaped from Quaternius' *Universal Base Characters* and the heads from the MakeHuman/MPFB2 base (both CC0, see `assets/people/ALLIKAD.md`). Part of the clothes are the project's own historical pieces (`assets/heritage/attire`) fitted to the new bodies. The generated orc, goblin and troll models described above remain only as a fallback.

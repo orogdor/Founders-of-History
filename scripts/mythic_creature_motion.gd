@@ -560,7 +560,7 @@ static func prism(outline: PackedVector2Array,thickness: float) -> ArrayMesh:
 
 ## Näitab käes selle klipi tööriista (teised peidetakse). Kinnitused tehakse esimesel vajadusel.
 static func show_tool(model: Node3D,clip: String) -> void:
-	var want: String=TOOLS.get(clip,"")
+	var want: String=(model.get_meta("tools",{}) as Dictionary).get(clip,TOOLS.get(clip,""))
 	if want in ["blade","club"] and bool(model.get_meta("armed",false)):want=""   # the own weapon is in hand
 	var holder: Node3D=model.get_meta("tool_holder") if model.has_meta("tool_holder") else null
 	if holder==null:

@@ -13,3 +13,20 @@ The authoring scripts use Blender 5.2 and a separate workspace selected through 
 `fix_far_ground.py` is a repair utility for existing overview meshes. The main exporter already includes the same grounding correction. Grounding is based on actual vertex bounds after decimation, not stale object bounding boxes.
 
 All six standard clips are authored locally: idle, walk, run, attack, sleep and death. Flying species also have fly. These are stylized procedural animation curves and anatomical skin weights, not motion capture or hosted automatic-animation output.
+
+## Orcs, goblins and trolls (December 2026)
+
+These three no longer use the generated models. Everything below is made here with Python and NumPy (and Godot for the movements), without any online service.
+
+| Script | Makes |
+|---|---|
+| `shapes.py`, `parts.py`, `bodies.py OUT [kinds]` | bodies from the CC0 human base: clay strokes, bone proportions, ears, tusks, claws, eyes (`<kind>_body.glb`; `orcwoman` from the female base) |
+| `cuts_folk.py`, `dress.py OUT kind [garments]` | clothes: own cuts and pieces of the human wardrobe fitted to the body, each with a `_lite` copy; facts for layering in `fit_<kind>.json` |
+| `gear.py` | weapons and shields of `assets/mythic/gear` |
+| `moves.gd`, `folk_moves.gd` | all movements, one library for each people |
+| `minis.gd`, `folk_portraits.gd` | small figures for the campaign map, portraits |
+| `campkit.py`, `camps.py OUT [names]`, `camps_orc.py`, `camps_goblin.py`, `camps_troll.py` | buildings and things of the camps, `<name>.glb` with `<name>_far.glb` |
+| `toolbox.py OUT [names]` | hand tools and work pieces |
+| `bake_rawhide.py` | the rawhide surface in `assets/heritage` |
+
+A garment must be named in `DRESS` of `scripts/folk.gd` to be worn. `tests/mythic_folk.gd` finds names without a file.
