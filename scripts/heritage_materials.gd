@@ -2,6 +2,7 @@ extends RefCounted
 ## Baked coverings for the heritage houses: colour, normals and a packed
 ## surface map (height, roughness, shade) at 1024 pixels a metre. The maps come
 ## from modelled straw, tiles and stones; see tools/heritage/bake_coverings.py.
+const Aside=preload("res://scripts/aside.gd")
 const FOLDER:="res://assets/heritage/"
 const Depths=preload("res://assets/heritage/surfaces.json")
 const SURFACE=preload("res://scripts/heritage_surface.gdshader")
@@ -62,6 +63,7 @@ static func joined(name:String)->ShaderMaterial:
 	return mat
 
 static func surface(name:String)->Material:
+	Aside.breathe()
 	if cache.has(name):return cache[name]
 	if name.begins_with(SOLID):
 		var bare:=covering(name.trim_prefix(SOLID))
@@ -75,6 +77,7 @@ static func surface(name:String)->Material:
 	return made
 
 static func covering(name:String)->ShaderMaterial:
+	Aside.breathe()
 	var mat:=ShaderMaterial.new()
 	mat.shader=SURFACE
 	if name in TWO_SIDED:
@@ -83,7 +86,9 @@ static func covering(name:String)->ShaderMaterial:
 			open_shader.code=SURFACE.code.replace("render_mode diffuse_burley","render_mode cull_disabled, diffuse_burley")
 		mat.shader=open_shader
 	mat.set_shader_parameter("albedo_map",load(FOLDER+name+".webp"))
+	Aside.breathe()
 	mat.set_shader_parameter("normal_map",load(FOLDER+name+"_normal.webp"))
+	Aside.breathe()
 	mat.set_shader_parameter("surface_map",load(FOLDER+name+"_surface.webp"))
 	mat.set_shader_parameter("surface_fields",preload("res://assets/domestic/shell/surface_fields.png"))
 	# Straw is deep; tracing its full pile would tear the eaves.

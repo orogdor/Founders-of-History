@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Aside=preload("res://scripts/aside.gd")
 const Grid=preload("res://scripts/campaign_grid.gd")
 const Layout=preload("res://scripts/landform_layout.gd")
 const Terrain=preload("res://scripts/world_terrain.gd")
@@ -51,6 +52,7 @@ func paint_navigation(mask:PackedByteArray,x:int,z:int,w:int,h:int,center:Vector
 		start=i;column=next
 	runs.append(Vector3i(start,w,column))
 	for j in h:
+		Aside.breathe()
 		var altitude:float=(z+j)/3.9
 		var row:=bucket(center+Vector2(0,altitude)).y
 		for run:Vector3i in runs:

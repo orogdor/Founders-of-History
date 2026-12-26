@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Aside=preload("res://scripts/aside.gd")
 const Paths=preload("res://scripts/detail_period_path_materials.gd")
 const SAMPLES_PER_METRE:=6
 ## Density of the soft mask the road shader reads.
@@ -58,6 +59,7 @@ static func coverage(spots: Array, segments: Array, worn:=false) -> Dictionary:
 	var connected:={}
 	for segment: Dictionary in segments:
 		if not joined(int(segment.rank),1 if worn else 2):continue
+		Aside.breathe()
 		var span:=Vector2i((Vector2(segment.b)-Vector2(segment.a)).round())
 		paint(image,base,cells,segment.a,span,worn,radius_for(int(segment.rank)))
 		connected[segment.a]=true
@@ -119,6 +121,7 @@ static func build(road: Dictionary,age: int,variant: int,offset: Vector2,height_
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var indices:Dictionary={}
 	for cell: Vector2i in road.cells:
+		Aside.breathe()
 		for d: Vector2i in [Vector2i.ZERO,Vector2i.RIGHT,Vector2i.DOWN,Vector2i.RIGHT,Vector2i.ONE,Vector2i.DOWN]:
 			var vertex:=cell+d
 			if not indices.has(vertex):
@@ -130,7 +133,9 @@ static func build(road: Dictionary,age: int,variant: int,offset: Vector2,height_
 			surface.add_index(indices[vertex])
 	var material:=Paths.finish(age,4,variant,true).duplicate() as ShaderMaterial
 	material.set_shader_parameter("joined_paving",true)
+	Aside.breathe()
 	attach_mask(material,road,offset)
+	Aside.breathe()
 	material.render_priority=2
 	var node:=MeshInstance3D.new()
 	node.name="ContinuousStreetPaving"

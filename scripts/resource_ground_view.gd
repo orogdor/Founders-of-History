@@ -59,6 +59,7 @@ static func add_world(root: Node3D,host: Node,list: Array) -> void:
 		host.world_vegetation.show_batch(node)
 
 static func put(batches: Dictionary,key: Array,frame: Transform3D) -> void:
+	Aside.breathe()
 	if not batches.has(key):batches[key]=[]
 	batches[key].append(frame)
 
@@ -123,6 +124,9 @@ func setup(from: Node,at: Vector2i,tile_heights: Array,tile_visual: PackedVector
 	host=from;tile=at;heights=tile_heights;visual=tile_visual;name="ResourceGrounds"
 	redraw()
 
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_PREDELETE:preload("res://scripts/aside.gd").going(self)
+
 func ground(p: Vector2) -> float:
 	if absf(p.x)<=112.5 and absf(p.y)<=97.5:return LocalTerrain.visual_rendered_height(heights,visual,p.x,p.y)
 	var center:=Grid.center(tile.x,tile.y)
@@ -144,13 +148,15 @@ func _process(delta: float) -> void:
 	clock+=delta
 	if clock<2.0:return
 	clock=0.0
-	if is_instance_valid(host) and signature(host.world_vegetation.grounds.over(tile))!=shown:redraw()
+	if is_instance_valid(host) and signature(host.world_vegetation.grounds.over(tile))!=shown:redraw();clear_wood()
 
 static func signature(list: Array) -> int:
 	return hash(list.map(func(p):return [p.good,p.at,p.radius,p.get("size",0),p.worked,p.get("era",p.age),p.get("gear",{})]))
 
 func redraw() -> void:
-	for child in get_children():child.queue_free()
+	for child in get_children():
+		if is_inside_tree():child.queue_free()
+		else:child.free()
 	var list:Array=host.world_vegetation.grounds.over(tile)
 	shown=signature(list);hills.clear();yards.clear();crags.clear()
 	var center:=Grid.center(tile.x,tile.y)
@@ -208,6 +214,12 @@ func hill(place: Dictionary,at: Vector2) -> void:
 	yards.append({"x":middle.x+away.x*half*.9,"z":middle.y+away.y*half*.9,"rx":half*.72,"rz":half*.55,"yaw":place.yaw})
 	clear_yards()
 
+## A hill or a field that was opened while the tile was in sight has no trees standing in it.
+func clear_wood() -> void:
+	var view:=get_parent()
+	if view!=null and not view.has_method("open_glades"):view=view.get_node_or_null("Nature")
+	if view!=null and view.has_method("open_glades"):view.open_glades(host.world_vegetation.grounds.glades(tile))
+
 ## Miners fell the trees between the rock face and the end of their yard.
 var yards: Array=[]
 var crags: Array[Vector3]=[]
@@ -217,8 +229,10 @@ func solid(from: Vector2,to: Vector2) -> bool:
 		var middle:=Vector2(rock.x,rock.y)
 		if to.distance_to(middle)<rock.z and to.distance_to(middle)<from.distance_to(middle):return true
 	return false
-func clear_yards() -> void:
-	var view:=get_parent()
+func clear_yards(view: Node=null) -> void:
+	if view==null:
+		view=get_parent()
+		if view!=null and not view.has_method("clear_area"):view=view.get_node_or_null("Nature")
 	if view==null or not view.has_method("clear_area") or view.get("tree_cell")!=tile or view.resources.is_empty():return
 	for resource:Dictionary in view.resources:
 		if resource.kind!="tree" or resource.get("removed",false):continue
@@ -243,13 +257,30 @@ func tilled(place: Dictionary,center: Vector2) -> ArrayMesh:
 
 ## The long part of the work for a tile that is not in sight yet, on the worker of aside.gd.
 static func prepare(main: Node,at: Vector2i,tile_heights: Array,tile_visual: PackedVector4Array) -> void:
-	var plan:=new();plan.host=main;plan.tile=at;plan.heights=tile_heights;plan.visual=tile_visual
-	var center:=Grid.center(at.x,at.y)
-	for place:Dictionary in main.world_vegetation.grounds.over(at):
-		var spot:Vector2=(place.at-center)*Grounds.XZ
-		if place.hill:MineralHill.shape(at,place,spot,plan.ground(spot),plan.ground,inside)
-		else:plan.tilled(place,center)
-	plan.free()
+	var list:Array=main.world_vegetation.grounds.over(at)
+	if list.is_empty() or ready_views.has(at) and ready_views[at].shown==signature(list) and ready_views[at].visual==tile_visual:return
+	var made:=new();made.setup(main,at,tile_heights,tile_visual)
+	drop_ready(at)
+	while ready_views.size()>=24:drop_ready(ready_views.keys()[0])
+	ready_views[at]=made
+
+## Finished hills and fields of tiles that are not in sight yet.
+static var ready_views:={}
+static func drop_ready(at: Vector2i) -> void:
+	if not ready_views.has(at):return
+	var old:Variant=ready_views[at];ready_views.erase(at)
+	if is_instance_valid(old):old.free()
+static func forget_ready() -> void:
+	for at:Vector2i in ready_views.keys():drop_ready(at)
+
+static func lay(parent: Node3D,main: Node,at: Vector2i,tile_heights: Array,tile_visual: PackedVector4Array) -> void:
+	var list:Array=main.world_vegetation.grounds.over(at)
+	if ready_views.has(at):
+		var made:Node3D=ready_views[at]
+		if made.host==main and made.shown==signature(list) and made.visual==tile_visual and made.heights==tile_heights:
+			ready_views.erase(at);parent.add_child(made);made.clear_yards();return
+		drop_ready(at)
+	var places:=new();parent.add_child(places);places.setup(main,at,tile_heights,tile_visual)
 
 func field(place: Dictionary,at: Vector2,center: Vector2) -> void:
 	var blocks:={}

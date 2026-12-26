@@ -1,6 +1,7 @@
 extends RefCounted
 ## Detail-only terrain survey. Coordinates are relative to the *tile*, not
 ## the village. Never stores nodes, navigation cells, or waypoints in a save.
+const Aside=preload("res://scripts/aside.gd")
 const Terrain=preload("res://scripts/detail_terrain.gd")
 const Camp=preload("res://scripts/folk_camp.gd")
 const Plan=preload("res://scripts/mythic_village_plan.gd")
@@ -24,6 +25,10 @@ var walk_cache:Dictionary={}
 var trees:Array[Vector2]=[]
 var cliff_blocks:Callable
 var atlas_center:=Vector2.ZERO
+
+## The camp itself when it was put up beside the picture, and what it was built for.
+var lair:Node3D
+var look:=""
 
 func add_tile(offset:Vector2i,h:Array,v:PackedVector4Array,segments:Array) -> void:
 	tiles[offset]={"h":h,"v":v,"s":segments}
@@ -100,6 +105,7 @@ func block(p:Vector2,radius:float) -> void:
 	obstacles[k].append(item);walk_cache.clear();edge_cache.clear()
 
 func ground(p:Vector2,margin:=.45) -> bool:
+	Aside.breathe()
 	var k:=point_tile(p)
 	if not tiles.has(k):return false
 	if cliff_blocks.is_valid() and cliff_blocks.call(atlas_center+p/Vector2(4.5,3.9)):return false

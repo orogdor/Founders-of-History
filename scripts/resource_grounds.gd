@@ -4,6 +4,7 @@ extends RefCounted
 ## mine hill seen on the campaign map is the same hill in the detail map.
 ## Presentation only: it reads deposits, buildings and roads and changes none of them.
 
+const Aside=preload("res://scripts/aside.gd")
 const Grid:=preload("res://scripts/campaign_grid.gd")
 const Terrain:=preload("res://scripts/world_terrain.gd")
 const Atlas:=preload("res://scripts/living_atlas.gd")
@@ -314,12 +315,22 @@ static func jitter(i: int,j: int,salt: int) -> float:
 
 ## [atlas position, yaw, variant, scale] of every plant. `stretch` thins and enlarges
 ## them for the campaign map.
+## The rows of a field are asked for by every tile it touches.
+static var sown:={}
 static func plants(place: Dictionary,stretch: float) -> Array:
+	var key:=hash([place.kind,place.at,place.yaw,place.radius,place.variant,place.worked,stretch])
+	if not sown.has(key):
+		if sown.size()>48:sown.clear()
+		sown[key]=sow(place,stretch)
+	return sown[key]
+
+static func sow(place: Dictionary,stretch: float) -> Array:
 	var list:=[];var gap:Vector2=SPACING[place.kind]*stretch/4.2
 	var frame_x:=Vector2(cos(place.yaw),-sin(place.yaw));var frame_y:=Vector2(sin(place.yaw),cos(place.yaw))
 	var radius:float=place.radius;var salt:=int(place.variant)*17+int(place.at.x)
 	var columns:=ceili(radius/gap.x);var rows:=ceili(radius/gap.y)
 	for j in range(-rows,rows+1):
+		Aside.breathe()
 		for i in range(-columns,columns+1):
 			var u:=i*gap.x;var v:=j*gap.y;var turn:=0.0;var size:=lerpf(.88,1.12,jitter(i,j,salt+2))
 			if place.worked:

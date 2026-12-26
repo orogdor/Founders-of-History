@@ -9,6 +9,7 @@ const Streets=preload("res://scripts/town_streets.gd")
 const Grid=preload("res://scripts/campaign_grid.gd")
 const SettlementGround=preload("res://scripts/settlement_ground.gd")
 const Paving=preload("res://scripts/detail_street_paving.gd")
+const Aside=preload("res://scripts/aside.gd")
 const HALF_WIDTHS := [0.0, 0.60, 0.70, 0.98, 1.43]
 const DIRECTIONS:=[Vector2i(1,0),Vector2i(0,1),Vector2i(1,1),Vector2i(-1,1)]
 var host: Node
@@ -30,6 +31,12 @@ var village_nav: LocalNavigation
 var village_links: Array=[]
 var village_traffic_time:=0.0
 var village_traffic_cursor:=0
+## When the streets are being drawn beside the picture; 0 when they are not.
+var drawing:=0
+var dropped:=0
+
+func _notification(what:int)->void:
+	if what==NOTIFICATION_PREDELETE:Aside.going(self)
 
 static func lay(view: Node,main: Node,tile: Vector2i) -> Node3D:
 	var trails:=view.get_node_or_null("DetailTrails") as Node3D
@@ -105,6 +112,10 @@ func _process(delta: float) -> void:
 	# Show saved streets on the first frame, including a paused inspected city.
 	if in_middle():
 		if clock<2.0 and last_change>=0:return
+	if drawing!=0:
+		if Time.get_ticks_msec()-drawing<4000 and host.aside.dropped==dropped:return
+		drawing=0;last_change=-1;last_revision=-1
+	if in_middle():pass
 	elif clock<(8.0 if last_change>=0 else .5) or not host.detail_mode or host.battle_view!=null or not host.claim_visual_slot():return
 	clock=0
 	var nav: LocalNavigation=find_nav()
@@ -118,16 +129,46 @@ func _process(delta: float) -> void:
 	# Unused paths can decay without a footstep. Use simulation time so a
 	# paused town never triggers periodic work just because the camera is open.
 	if same_site and changed==last_change and now>=last_sample_time and now-last_sample_time<10.:return
+	var first:=last_change<0
 	last_change=changed
 	last_sample_time=now
-	var layout:=visible_ranks(nav,now)
-	if same_site and layout==last_layout:return
+	var revision:=nav.revision
+	if host.get("aside")==null or not host.aside.live() or (first and in_middle() and host.detail_loading_initial):
+		var layout:=visible_ranks(nav,now)
+		if same_site and layout==last_layout:return
+		took(nav,revision,age,frontage,layout)
+		rebuild(nav,age,layout)
+		return
+	# The streets of a busy town change every few seconds. They are drawn beside the
+	# picture and exchanged in one go; the old ones lie there until then.
+	var view:Node=get_parent();var cover:Node=view.ground_cover
+	var uses:=[self,view]
+	if is_instance_valid(cover):uses.append(cover)
+	view.resource_lift(0.,0.)
+	if is_instance_valid(view.resource_places):uses.append(view.resource_places)
+	drawing=Time.get_ticks_msec();var ticket:=drawing;dropped=host.aside.dropped
+	host.aside.submit_look(func()->void:
+		var layout:=visible_ranks(nav,now)
+		if same_site and layout==last_layout:
+			Aside.later(unchanged)
+			return
+		Aside.later(arrive.bind(compose(nav,age,layout),ticket,view.get_instance_id(),nav,revision,age,frontage,layout)),uses)
+
+func unchanged()->void:
+	drawing=0
+
+func arrive(made:Dictionary,ticket:int,view_id:int,nav:LocalNavigation,revision:int,age:int,frontage:int,layout:PackedByteArray)->void:
+	if drawing!=ticket or get_parent()==null or get_parent().get_instance_id()!=view_id:made.stage.free();return
+	drawing=0
+	took(nav,revision,age,frontage,layout)
+	install(made)
+
+func took(nav:LocalNavigation,revision:int,age:int,frontage:int,layout:PackedByteArray)->void:
 	last_nav=nav
-	last_revision=nav.revision
+	last_revision=revision
 	last_age=age
 	last_frontage=frontage
 	last_layout=layout
-	rebuild(nav,age,layout)
 
 # Traffic changes continuously, but a street only changes appearance when
 # its rank changes. Sample the save clock even before the first economy tick.
@@ -167,8 +208,32 @@ func local_age() -> int:
 
 func rebuild(nav:LocalNavigation,age:=0,layout:=PackedByteArray())->void:
 	if layout.is_empty():layout=visible_ranks(nav,float(host.elapsed))
+	install(compose(nav,age,layout))
+
+## Put the finished streets in the place of the old ones.
+func install(made:Dictionary)->void:
 	for child in get_children():
 		if child!=paved_surface:child.queue_free()
+	if made.has("paved_layout"):
+		paved_layout=made.paved_layout;paved_age=made.paved_age;paved_coverage=made.coverage
+		if is_instance_valid(paved_surface):
+			paved_surface.queue_free()
+			remove_child(paved_surface)
+		paved_surface=made.paved
+		if paved_surface!=null:add_child(paved_surface)
+		var roads:Node=host.detail_root.get_node_or_null("DetailRoads") if is_instance_valid(host.detail_root) else null
+		if roads!=null:roads.set_paving_exclusion(center,paved_coverage)
+	var cover:Node=get_parent().ground_cover
+	if cover!=null and made.trail_cover==cover.get_instance_id():cover.lay_trails(made.trail_plan)
+	elif cover!=null:cover.set_local_trails(made.cleared)
+	for child:Node in made.stage.get_children():
+		made.stage.remove_child(child)
+		add_child(child)
+	made.stage.free()
+
+## Everything a layout of streets needs, on a node of its own that is in no scene yet.
+func compose(nav:LocalNavigation,age:int,layout:PackedByteArray)->Dictionary:
+	var stage:=Node3D.new();var made:={"stage":stage}
 	var offset := Vector2(center) * Vector2(225, 195)
 	var view:Node=get_parent()
 	var height_at: Callable = view.display_height
@@ -177,6 +242,7 @@ func rebuild(nav:LocalNavigation,age:=0,layout:=PackedByteArray())->void:
 	# mesh submission independent of the order in which people walked.
 	var spots:=[]
 	for index in layout.size():
+		if index%4096==0:Aside.breathe()
 		if layout[index]>0:
 			spots.append({"index":index,"rank":int(layout[index]),"pos":nav.point(index)})
 	var by_index := {}
@@ -185,6 +251,7 @@ func rebuild(nav:LocalNavigation,age:=0,layout:=PackedByteArray())->void:
 	for spot in spots:
 		by_index[spot.index] = spot
 	for spot in spots:
+		Aside.breathe()
 		var pos: Dictionary = spot.pos
 		var start := Vector2(pos.x, pos.z)
 		for direction: Vector2i in DIRECTIONS:
@@ -208,11 +275,13 @@ func rebuild(nav:LocalNavigation,age:=0,layout:=PackedByteArray())->void:
 			add_link(links, spot.index, direction, segment)
 			add_link(links, other, -direction, segment)
 
-	update_paving(spots,segments,age,variant,offset,height_at)
+	update_paving(made,spots,segments,age,variant,offset,height_at)
+	Aside.breathe()
 	var overlap:=overlapping_tracks(links,nav.width)
 	var surfaces := {}
 	var covered := {}
 	for index: int in links:
+		Aside.breathe()
 		if links[index].size() < 3:
 			continue
 		var spot: Dictionary = by_index[index]
@@ -233,6 +302,7 @@ func rebuild(nav:LocalNavigation,age:=0,layout:=PackedByteArray())->void:
 				covered[segment.to if mouth.forward else segment.from] = true
 		Junction.fill(surface_for(surfaces, rank), anchor, mouths, height_at, offset, 0.02)
 	for spot in spots:
+		Aside.breathe()
 		if covered.has(spot.index) or Paving.joined(int(spot.rank),age):
 			continue
 		var point := Vector2(spot.pos.x, spot.pos.z)
@@ -248,6 +318,7 @@ func rebuild(nav:LocalNavigation,age:=0,layout:=PackedByteArray())->void:
 			if exits.has(-dir) and exits[dir].rank==spot.rank and exits[-dir].rank==spot.rank:continue
 		draw_disc(surface_for(surfaces, spot.rank), point, radius, height_at, offset, overlap.get(spot.index,1.))
 	for segment: Dictionary in segments:
+		Aside.breathe()
 		if not segment.get("hidden", false) and not Paving.joined(int(segment.rank),age):
 			# Fade only true dead ends, never bends or trimmed junction mouths.
 			var first:bool=links[segment.from].size()==1
@@ -259,19 +330,22 @@ func rebuild(nav:LocalNavigation,age:=0,layout:=PackedByteArray())->void:
 	var cover:Node=view.ground_cover
 	var cleared:=[]
 	for segment:Dictionary in segments:cleared.append([segment.a,segment.b,float(segment.width)+.12,int(segment.rank)])
-	if view.has_meta("street_frontage_revision"):
-		SettlementGround.draw(self,view,nav,by_index,offset,age,variant,cleared)
+	if "street_frontages" in view:
+		SettlementGround.draw(stage,view,nav,by_index,offset,age,variant,cleared)
+	made.cleared=cleared;made.trail_cover=0
 	if cover!=null:
-		cover.set_local_trails(cleared)
+		made.trail_cover=cover.get_instance_id();made.trail_plan=cover.plan_trails(cleared)
 	for rank in surfaces:
+		Aside.breathe()
 		var node := MeshInstance3D.new()
 		node.mesh = surfaces[rank].commit()
 		node.material_override = PeriodPath.finish(age, int(rank), variant,true)
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(node)
+		stage.add_child(node)
+	return made
 
 
-func update_paving(spots: Array,segments: Array,age: int,variant: int,offset: Vector2,height_at: Callable) -> void:
+func update_paving(made: Dictionary,spots: Array,segments: Array,age: int,variant: int,offset: Vector2,height_at: Callable) -> void:
 	var layout:=PackedInt32Array()
 	# Traffic determines the continuous footprint. The period still
 	# determines the finish (clay, gravel, basalt, setts or asphalt).
@@ -283,19 +357,9 @@ func update_paving(spots: Array,segments: Array,age: int,variant: int,offset: Ve
 	layout.sort()
 	if layout==paved_layout and age==paved_age:
 		return
-	paved_layout=layout;paved_age=age
-	if is_instance_valid(paved_surface):
-		paved_surface.queue_free()
-		remove_child(paved_surface)
-		paved_surface=null
 	var coverage:=Paving.coverage(spots,segments,age<2) if not layout.is_empty() else {}
-	paved_coverage=coverage
-	if not coverage.is_empty():
-		paved_surface=Paving.build(coverage,age,variant,offset,height_at)
-		add_child(paved_surface)
-	var roads: Node=host.detail_root.get_node_or_null("DetailRoads")
-	if roads!=null:
-		roads.set_paving_exclusion(center,coverage)
+	made.paved_layout=layout;made.paved_age=age;made.coverage=coverage
+	made.paved=Paving.build(coverage,age,variant,offset,height_at) if not coverage.is_empty() else null
 
 
 func has_bend(nav: RefCounted, spots: Dictionary, start: Dictionary, finish: Dictionary, direction: Vector2i, rank: int) -> bool:

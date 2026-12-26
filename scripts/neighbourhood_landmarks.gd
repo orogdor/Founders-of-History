@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Aside=preload("res://scripts/aside.gd")
 const Kit=preload("res://scripts/iron_age_mesh.gd")
 const Fixtures=preload("res://scripts/iron_age_fixtures.gd")
 const Props=preload("res://scripts/bronze_worksite_visuals.gd")
@@ -37,6 +38,7 @@ static func draw(parent: Node3D,view: Node3D,nav: LocalNavigation,roads: Diction
 	if view.neighbourhoods.is_empty():return occupied
 	var trees: Dictionary={}
 	for transforms: Array in view.tree_transforms.values():
+		Aside.breathe()
 		for pose: Transform3D in transforms:
 			if pose.basis.y.is_zero_approx():continue
 			var p:=Vector2(pose.origin.x,pose.origin.z)
@@ -68,6 +70,7 @@ static func draw(parent: Node3D,view: Node3D,nav: LocalNavigation,roads: Diction
 			for i in 16:
 				candidates.append(center+face.rotated(TAU*i/16.0)*radius)
 		for at in candidates:
+			Aside.breathe()
 			if under_trees(at,trees) or not usable(at,view,nav,roads,paths,fields,occupied):continue
 			var root:=Node3D.new()
 			root.name="Neighbourhood_"+id
@@ -94,6 +97,7 @@ static func usable(at: Vector2,view: Node3D,nav: LocalNavigation,roads: Dictiona
 		if at.distance_to(Geometry2D.get_closest_point_to_segment(at,path[0],path[1]))<1.5+float(path[2]):return false
 	var height: float=view.display_height(at.x,at.y)
 	for dz in range(-2,3):
+		Aside.breathe()
 		for dx in range(-2,3):
 			var p:=at+Vector2(dx,dz)
 			if not nav.is_open(p.x,p.y) or roads.has(nav.index(p.x,p.y)):return false

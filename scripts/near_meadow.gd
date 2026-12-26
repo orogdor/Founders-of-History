@@ -6,6 +6,7 @@ const Terrain=preload("res://scripts/detail_terrain.gd")
 const Scatter=preload("res://scripts/forest_scatter.gd")
 const PAINT=preload("res://scripts/near_meadow.gdshader")
 const Wild=preload("res://scripts/wild_flora.gd")
+const Aside=preload("res://scripts/aside.gd")
 const CELL:=7.5
 const STEPS:=6
 ## clumps per square metre, reach in metres
@@ -45,6 +46,10 @@ var cells:Dictionary={}
 var waiting:Array[Vector2i]=[]
 var centre:=Vector2i(9999,9999)
 var close_up:=true
+## Cells that grow beside the picture, in each of the two fields.
+var growing:Dictionary={}
+var growing_sward:Dictionary={}
+const AT_ONCE:=3
 
 ## One tuft of bent blades. Kinds: turf, tall (seed heads), herb (broad leaves).
 static func mesh(name_:String)->ArrayMesh:
@@ -149,7 +154,7 @@ func _init(main:Node=null)->void:
 ## The tile in the middle of the scene has changed. The field stays where it grows: only
 ## its own origin moves with the ground below it.
 func recentre(tile:Vector2i)->void:
-	if cells.is_empty() and sward.is_empty():base=tile
+	if cells.is_empty() and sward.is_empty() and growing.is_empty() and growing_sward.is_empty():base=tile
 	centre_tile=tile
 	position=Vector3((base.x-tile.x)*TILE.x,0,(base.y-tile.y)*TILE.y)
 	survey_time=0
@@ -224,7 +229,7 @@ func _process(_delta:float)->void:
 	var now:=Time.get_ticks_msec()
 	if now>=survey_time:
 		survey_time=now+260
-		survey()
+		survey();forget_lost(growing);forget_lost(growing_sward)
 	if covers.is_empty():return
 	var eye:=camera.global_position
 	var view:Node=host.detail_root
@@ -245,8 +250,10 @@ func _process(_delta:float)->void:
 		close_up=close
 		for key:Vector2i in cells:
 			for node:Node3D in cells[key]:node.visible=close
+	var beside:bool=host.aside.live()
+	if beside:send(sward_waiting,sward_stale,sward,growing_sward,SWARD_CELL,grow_sward)
 	var until:=Time.get_ticks_usec()+2200
-	while not sward_waiting.is_empty() or not sward_stale.is_empty():
+	while not beside and (not sward_waiting.is_empty() or not sward_stale.is_empty()):
 		var key:=take(sward_waiting,sward_stale,sward)
 		if key.x==9999:break
 		renew(key,SWARD_CELL,sward,grow_sward)
@@ -256,12 +263,52 @@ func _process(_delta:float)->void:
 	if at!=centre:
 		centre=at
 		plan()
+	if beside:send(waiting,stale,cells,growing,CELL,grow);return
 	until=Time.get_ticks_usec()+2600
 	while not waiting.is_empty() or not stale.is_empty():
 		var key:=take(waiting,stale,cells)
 		if key.x==9999:break
 		renew(key,CELL,cells,grow)
 		if Time.get_ticks_usec()>until:break
+
+## Hand the next cells to the worker. Only a few at a time, so that the order still follows
+## the camera.
+func send(bare:Array[Vector2i],old:Dictionary,field:Dictionary,under_way:Dictionary,size:float,plant:Callable)->void:
+	while under_way.size()<AT_ONCE and (not bare.is_empty() or not old.is_empty()):
+		var key:=take(bare,old,field)
+		if key.x==9999:return
+		var cover:Variant=covers.get(tile_of(key,size))
+		if under_way.has(key) or not is_instance_valid(cover):continue
+		var ticket:=Time.get_ticks_usec()
+		under_way[key]=ticket
+		host.aside.submit_look(func()->void:Aside.later(arrive.bind(key,ticket,field,under_way,plant.call(key,cover))),[self,cover],true)
+
+func arrive(key:Vector2i,ticket:int,field:Dictionary,under_way:Dictionary,made:Array)->void:
+	var wanted:bool=under_way.get(key,0)==ticket
+	if wanted:under_way.erase(key)
+	var middle:=sward_centre if is_same(field,sward) else centre
+	var far:=ceili(SWARD_REACH/SWARD_CELL)+1.5 if is_same(field,sward) else ceili((float(THIN[1])+CELL)/CELL)+1.0
+	if not wanted or (middle.x!=9999 and (key-middle).length()>far):
+		for node:Node in made:node.free()
+		return
+	for node:Node in field.get(key,[]):node.queue_free()
+	field[key]=made
+	for node:Node3D in made:
+		if is_same(field,cells):node.visible=close_up
+		add_child(node)
+
+## Work that never came back (its tile left the scene) must not hold up the rest.
+var dropped_before:=0
+func forget_lost(under_way:Dictionary)->void:
+	if host.get("aside")!=null and host.aside.dropped!=dropped_before:
+		dropped_before=host.aside.dropped
+		growing.clear();growing_sward.clear();centre=Vector2i(9999,9999);sward_centre=centre
+	var now:=Time.get_ticks_usec()
+	for key:Vector2i in under_way.keys():
+		if now-int(under_way[key])>3000000:under_way.erase(key)
+
+func _notification(what:int)->void:
+	if what==NOTIFICATION_PREDELETE:Aside.going(self)
 
 ## Bare cells come first, then those whose ground has changed.
 static func take(bare:Array[Vector2i],old:Dictionary,field:Dictionary)->Vector2i:
@@ -272,11 +319,13 @@ static func take(bare:Array[Vector2i],old:Dictionary,field:Dictionary)->Vector2i
 		return take(bare,old,field)
 	return Vector2i(9999,9999)
 
-func renew(key:Vector2i,size:float,field:Dictionary,growing:Callable)->void:
+func renew(key:Vector2i,size:float,field:Dictionary,growing_:Callable)->void:
 	var before:Array=field.get(key,[])
 	var cover:Variant=covers.get(tile_of(key,size))
 	if not is_instance_valid(cover):return
-	growing.call(key,cover)
+	var made:Array=growing_.call(key,cover)
+	field[key]=made
+	for node:Node in made:add_child(node)
 	for node:Node in before:node.queue_free()
 
 func plan()->void:
@@ -289,7 +338,7 @@ func plan()->void:
 	for z in range(-far,far+1):
 		for x in range(-far,far+1):
 			var key:=centre+Vector2i(x,z)
-			if Vector2(x,z).length()>far or cells.has(key) or not covers.has(tile_of(key,CELL)):continue
+			if Vector2(x,z).length()>far or cells.has(key) or growing.has(key) or not covers.has(tile_of(key,CELL)):continue
 			waiting.append(key)
 	waiting.sort_custom(func(a:Vector2i,b:Vector2i)->bool:return (a-centre).length_squared()<(b-centre).length_squared())
 
@@ -303,19 +352,20 @@ func plan_sward()->void:
 	for z in range(-far,far+1):
 		for x in range(-far,far+1):
 			var key:=sward_centre+Vector2i(x,z)
-			if Vector2(x,z).length()>far or sward.has(key) or not covers.has(tile_of(key,SWARD_CELL)):continue
+			if Vector2(x,z).length()>far or sward.has(key) or growing_sward.has(key) or not covers.has(tile_of(key,SWARD_CELL)):continue
 			sward_waiting.append(key)
 	sward_waiting.sort_custom(func(a:Vector2i,b:Vector2i)->bool:return (a-sward_centre).length_squared()<(b-sward_centre).length_squared())
 
-func grow_sward(key:Vector2i,cover:Node)->void:
-	sward[key]=[]
+func grow_sward(key:Vector2i,cover:Node)->Array:
+	var made:=[]
 	var kind:=habit(cover.biome)
-	if kind[0]<=0.:return
+	if kind[0]<=0.:return made
 	var origin:=corner(key,SWARD_CELL)
 	var r:=RandomNumberGenerator.new();r.seed=hash([origin,cover.tile_origin,"sward"])
 	var tufts:=PackedFloat32Array();var blooms:=PackedFloat32Array()
 	var tone:Color=kind[2]
 	for i in int(SWARD_CELL*SWARD_CELL*SWARD*float(kind[0])):
+		if i%16==0:Aside.breathe()
 		var local:=Vector2(r.randf(),r.randf())*SWARD_CELL
 		var roll:=r.randf();var big:=r.randf();var turn:=r.randf()*TAU;var warm:=.80+.34*r.randf()
 		var p:=(origin+local).clamp(-EDGE,EDGE)
@@ -351,17 +401,18 @@ func grow_sward(key:Vector2i,cover:Node)->void:
 		node.multimesh=many;node.material_override=paint(150.,15.) if entry[0]=="sward" else paint(140.,21.)
 		node.position=spot(key,SWARD_CELL)
 		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(node)
-		sward[key].append(node)
+		made.append(node)
+	return made
 
 ## One species holds a patch, with a few strangers in it.
 static func flower_at(world:Vector2,roll:float)->int:
 	return posmod(int(floor(world.x/19.+sin(world.y*.07)*1.4))*7+int(floor(world.y/17.))*3+(1 if roll<.18 else 0),6)
 
-func grow_flowers(key:Vector2i,cover:Node,free:PackedFloat32Array,high:PackedFloat32Array,share:float,tall:float)->void:
+func grow_flowers(made:Array,key:Vector2i,cover:Node,free:PackedFloat32Array,high:PackedFloat32Array,share:float,tall:float)->void:
 	var r:=RandomNumberGenerator.new();r.seed=hash([key-Vector2i(tile_of(key,CELL)-base)*Vector2i(30,26),cover.tile_origin,"flowers"])
 	var origin:=corner(key,CELL);var step:=CELL/STEPS;var lists:Dictionary={}
 	for i in int(CELL*CELL*COLONIES*share):
+		if i%16==0:Aside.breathe()
 		var at:=Vector2(r.randf(),r.randf())*CELL;var roll:=r.randf();var turn:=r.randf()*TAU;var size:=r.randf_range(.78,1.16);var other:=r.randf()
 		var cell:=Vector2i((at/step).floor()).clamp(Vector2i.ZERO,Vector2i.ONE*(STEPS-1));var f:=at/step-Vector2(cell)
 		var k:=cell.y*(STEPS+1)+cell.x
@@ -381,17 +432,18 @@ func grow_flowers(key:Vector2i,cover:Node,free:PackedFloat32Array,high:PackedFlo
 		var node:=MultiMeshInstance3D.new();node.multimesh=many;node.material_override=Wild.paint("flower_"+name_,COLONY_REACH)
 		node.position=spot(key,CELL);node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.visibility_range_end=COLONY_REACH+CELL*.75
-		add_child(node);cells[key].append(node)
+		made.append(node)
 
-func grow(key:Vector2i,cover:Node)->void:
-	cells[key]=[]
+func grow(key:Vector2i,cover:Node)->Array:
+	var made:=[]
 	var kind:=habit(cover.biome)
-	if kind[0]<=0.:return
+	if kind[0]<=0.:return made
 	var origin:=corner(key,CELL)
 	var step:=CELL/STEPS
 	var free:=PackedFloat32Array();var high:=PackedFloat32Array()
 	var any:=false
 	for z in STEPS+1:
+		Aside.breathe()
 		for x in STEPS+1:
 			var p:=(origin+Vector2(x,z)*step).clamp(-EDGE,EDGE)
 			var h:=Terrain.visual_rendered_height(cover.heights,cover.visual_heights,p.x,p.y)
@@ -404,8 +456,8 @@ func grow(key:Vector2i,cover:Node)->void:
 				open=left*(1.-.62*smoothstep(.36,.62,shade))
 				any=true
 			free.append(open);high.append(h)
-	if not any:return
-	if cover.biome not in ["desert","mesa","snow","snow_mountain","tundra"]:grow_flowers(key,cover,free,high,float(kind[0]),float(kind[1]))
+	if not any:return made
+	if cover.biome not in ["desert","mesa","snow","snow_mountain","tundra"]:grow_flowers(made,key,cover,free,high,float(kind[0]),float(kind[1]))
 	for layer in 2:
 		var rule:Array=THIN if layer==0 else FULL
 		var r:=RandomNumberGenerator.new()
@@ -413,6 +465,7 @@ func grow(key:Vector2i,cover:Node)->void:
 		var total:=int(CELL*CELL*float(rule[0])*float(kind[0]))
 		var lists:={"turf":PackedFloat32Array(),"tall":PackedFloat32Array(),"herb":PackedFloat32Array()}
 		for i in total:
+			if i%24==0:Aside.breathe()
 			var u:=r.randf()*STEPS;var w:=r.randf()*STEPS
 			var roll:=r.randf();var turn:=r.randf()*TAU;var big:=r.randf()
 			var a:=mini(int(u),STEPS-1);var b:=mini(int(w),STEPS-1)
@@ -447,5 +500,5 @@ func grow(key:Vector2i,cover:Node)->void:
 			node.position=spot(key,CELL)
 			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			node.visibility_range_end=float(rule[1])+CELL
-			add_child(node)
-			cells[key].append(node)
+			made.append(node)
+	return made

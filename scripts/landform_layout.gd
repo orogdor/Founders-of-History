@@ -1,5 +1,6 @@
 extends RefCounted
 ## Locations and sizes in campaign atlas units. Both views query the owning tile.
+const Aside=preload("res://scripts/aside.gd")
 const Atlas=preload("res://scripts/living_atlas.gd")
 const Grid=preload("res://scripts/campaign_grid.gd")
 const Geography=preload("res://scripts/world_geography.gd")
@@ -52,6 +53,7 @@ func for_tile(host:Node,c:int,r:int) -> Array:
 	if not host.grid[r*Grid.COLS+c].land:return result
 	for z in range(maxi(0,r-1),mini(Grid.ROWS,r+2)):
 		for x in range(maxi(0,c-1),mini(Grid.COLS,c+2)):
+			Aside.breathe()
 			var key:=Vector2i(x,z)
 			if not sources.has(key):
 				if eviction_keys.size()==1536:

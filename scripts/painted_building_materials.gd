@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Aside=preload("res://scripts/aside.gd")
 const VARIANTS := 8
 const MEADOW := "meadow"
 const FOREST := "forest"
@@ -55,6 +56,7 @@ static func variant_at(tile: Vector2i, site: Vector2, kind: String) -> int:
 
 
 static func texture(family: String, variant: int, height := false) -> Texture2D:
+	Aside.breathe()
 	var name := "%s_%d%s" % [family, posmod(variant, VARIANTS), "_height" if height else ""]
 	if not textures.has(name):
 		textures[name] = load(ROOT + name + ".png")
@@ -69,6 +71,7 @@ static func atlas(family: String) -> Texture2D:
 
 
 static func apply_height(material: BaseMaterial3D, family: String, variant: int) -> void:
+	Aside.breathe()
 	material.heightmap_texture = texture(family, variant, true)
 	material.heightmap_enabled = material.heightmap_texture != null and not material.uv1_triplanar
 	material.heightmap_scale = 1.6 if family in [STONE, TILE, REED] else 0.85
@@ -103,6 +106,7 @@ static func depth_for(family: String) -> float:
 
 
 static func relief_material(source: BaseMaterial3D) -> ShaderMaterial:
+	Aside.breathe()
 	var owner_id := source.get_instance_id()
 	if source.get_meta("painted_relief_owner", 0) == owner_id:
 		return source.get_meta("painted_relief_material") as ShaderMaterial

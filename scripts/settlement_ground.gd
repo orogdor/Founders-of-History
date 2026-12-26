@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Aside=preload("res://scripts/aside.gd")
 const RoadSurface=preload("res://scripts/detail_period_path_materials.gd")
 const Yard=preload("res://scripts/house_domestic_yard.gd")
 const Cover=preload("res://scripts/detail_ground_cover.gd")
@@ -147,6 +148,7 @@ static func add_wall_verges(brush: Array[Transform3D],tall: Array[Transform3D],v
 			return
 
 static func clear_ground(nav: LocalNavigation,view: Node3D,at: Vector2,fields: Array) -> bool:
+	Aside.breathe()
 	return nav.is_open(at.x,at.y) and view.display_height(at.x,at.y)>0.08 and not in_field(at,fields)
 
 static func in_field(at: Vector2,fields: Array) -> bool:
@@ -174,6 +176,7 @@ static func connection(nav: LocalNavigation,at: Vector2,roads: Dictionary,fields
 	var cell:=Vector2i(at.round())
 	if preview_front==Vector2.ZERO and roads.is_empty():return at
 	if preview_front==Vector2.ZERO and not road_order.is_empty():
+		Aside.breathe()
 		for candidate:Vector2i in road_order:
 			if absi(candidate.x-cell.x)>11 or absi(candidate.y-cell.y)>11:continue
 			var distance:=Vector2(candidate).distance_squared_to(at)
@@ -195,6 +198,7 @@ static func connection(nav: LocalNavigation,at: Vector2,roads: Dictionary,fields
 					sorted.append(Vector3(x,z,distance))
 	sorted.sort_custom(func(a: Vector3,b: Vector3):return a.z<b.z)
 	for p: Vector3 in sorted:
+		Aside.breathe()
 		var target:=Vector2(p.x,p.y)
 		var across:=(target-at).normalized().orthogonal()*0.32
 		var clear:=true

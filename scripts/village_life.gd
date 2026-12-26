@@ -73,7 +73,11 @@ func setup(owner: Node,id: String,tile: Vector2i,tile_heights: Array,owner_team:
 	actor_limit=2 if nearby else 12
 	refresh_people()
 
+static var arrival_frame:=-1
+## People who still have to be dressed, also while the game is paused.
+var more_to_come:=false
 func refresh_people() -> void:
+	more_to_come=false
 	var people: Array=site.residentLife.people
 	var present:Array[int]=[]
 	var guests:Dictionary=site.residentLife.get("cultureGuestsV1",{})
@@ -117,6 +121,7 @@ func refresh_people() -> void:
 		removed.root.queue_free()
 	var now:=float(host.game.time)
 	var era:=int(host.game.ages[team]) if team>=0 and team<host.game.get("ages",[]).size() else 0
+	var beside:bool=host.get("aside")!=null and host.aside.live()
 	for i in wanted:
 		var index:=present[i]
 		var person: Dictionary=people[index]
@@ -130,6 +135,11 @@ func refresh_people() -> void:
 				figure.set_meta("means",means)
 				Humans.dress(figure,era,job)
 			continue
+		# Dressing one figure takes as long as the rest of a frame. The others come in the
+		# frames after it.
+		if beside:
+			if arrival_frame==Engine.get_process_frames():more_to_come=true;return
+			arrival_frame=Engine.get_process_frames()
 		var key:="%s:%d"%[site_id,int(person.id)]
 		var root:=Node3D.new()
 		var figure:=Humans.resident(Humans.pick_body(key,"",young),era,job,Humans.stable_hash(key),site)
@@ -350,6 +360,7 @@ func update_event_markers(time: float) -> void:
 
 func _process(delta: float) -> void:
 	if is_instance_valid(resident_dialog) and resident_dialog.visible and float(host.game.time)>=dialog_refresh:update_resident_dialog()
+	if more_to_come and host!=null and host.detail_mode and is_visible_in_tree():refresh_people()
 	if not is_visible_in_tree() or host==null or site.is_empty() or host.paused or host.simulation_paused or host.menu_open or not host.detail_mode:return
 	if float(host.game.time)>=refresh_at or site.residentLife.people.size()!=last_population:
 		refresh_people()

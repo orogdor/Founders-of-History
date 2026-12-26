@@ -1,6 +1,7 @@
 extends RefCounted
 ## Collects the shell of one house in metres and commits it as a few nodes.
 ## Corners run counter-clockwise when the face is seen from outside.
+const Aside=preload("res://scripts/aside.gd")
 const Materials=preload("res://scripts/heritage_materials.gd")
 const Fittings=preload("res://scripts/heritage_fittings.gd")
 
@@ -60,6 +61,7 @@ func batch(mat:String)->Batch:
 	return store[mat]
 
 func face(points:PackedVector3Array,uvs:PackedVector2Array,mat:String,color:=Color.WHITE,normals:=PackedVector3Array(),shades:=PackedColorArray())->void:
+	Aside.breathe()
 	var b:=batch(mat)
 	var scale:float=Materials.density(mat)
 	var p:=pose*points if pose!=Transform3D.IDENTITY else points
@@ -108,6 +110,7 @@ func quad(a:Vector3,b:Vector3,c:Vector3,d:Vector3,mat:String,color:=Color.WHITE,
 ## A squared timber or stone between two points. `side` is the direction of
 ## its width; the depth follows from the axis. Grain runs along the piece.
 func beam(a:Vector3,b:Vector3,side:Vector3,width:float,depth:float,mat:="timber",color:=Color.WHITE,ends:=true)->void:
+	Aside.breathe()
 	var axis:=(b-a)
 	var length:=axis.length()
 	if length<.01:return
@@ -147,6 +150,7 @@ func beam(a:Vector3,b:Vector3,side:Vector3,width:float,depth:float,mat:="timber"
 
 ## A hand-hewn timber lying on a wall: chamfered arrises and a slight wander.
 func hewn(a:Vector3,b:Vector3,out:Vector3,width:float,depth:float,color:Color,wander:=.0,ends:=true,seed_:=0)->void:
+	Aside.breathe()
 	var axis:=b-a
 	var length:=axis.length()
 	if length<.01:return
@@ -194,6 +198,7 @@ func box(center:Vector3,size:Vector3,mat:String,color:=Color.WHITE,turn:=0.,bott
 
 ## Round pole, column or log with smooth sides. Radii at both ends.
 func pole(a:Vector3,b:Vector3,ra:float,rb:float,mat:="timber",color:=Color.WHITE,sides:=8,caps:=true)->void:
+	Aside.breathe()
 	var axis:=b-a
 	var length:=axis.length()
 	if length<.005:return
@@ -244,6 +249,7 @@ func pole(a:Vector3,b:Vector3,ra:float,rb:float,mat:="timber",color:=Color.WHITE
 
 ## Surface of revolution about a vertical axis. profile = [[radius,height],..] from the ground up.
 func turned(at:Vector3,profile:Array,mat:String,color:=Color.WHITE,sides:=12,from:=0.,sweep:=TAU)->void:
+	Aside.breathe()
 	for k in range(1,profile.size()):
 		var r0:float=profile[k-1][0]
 		var y0:float=profile[k-1][1]
@@ -262,6 +268,7 @@ func turned(at:Vector3,profile:Array,mat:String,color:=Color.WHITE,sides:=12,fro
 
 ## A plastered kerb laid by hand: rounded top, slightly uneven line.
 func kerb(a:Vector3,b:Vector3,out:Vector3,high:float,deep:float,mat:String,color:Color,seed_:=0)->void:
+	Aside.breathe()
 	var length:=a.distance_to(b)
 	if length<.05:return
 	var n:=maxi(1,ceili(length/.42))

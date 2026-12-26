@@ -49,6 +49,7 @@ static func build(parent: Node3D,cells: Array,c: int,r: int,heights: Array,seed:
 			Aside.breathe()
 			for source: Dictionary in Rivers.reaches_at(cells,graph,sr*Grid.COLS+sc):
 				if not source.get("river",false) or not source.get("riverTo") is Dictionary:continue
+				Aside.breathe()
 				var to: Dictionary=source.riverTo;var tc:=int(to.c);var tr:=int(to.r)
 				if tc<0 or tr<0 or tc>=Grid.COLS or tr>=Grid.ROWS:continue
 				var target: Dictionary=cells[tr*Grid.COLS+tc]
@@ -64,6 +65,7 @@ static func build(parent: Node3D,cells: Array,c: int,r: int,heights: Array,seed:
 					points=river_points(source,target,tile,seed)
 					opacity.resize(points.size());opacity.fill(1.0);profile.resize(points.size())
 				if points.size()<2:continue
+				Aside.breathe()
 				var first: Vector3=points[0];var second: Vector3=points[1]
 				var ford:Dictionary={};var arriving:Dictionary={}
 				if not graph.is_empty() and not world_heights.is_empty():
@@ -99,6 +101,7 @@ static func build(parent: Node3D,cells: Array,c: int,r: int,heights: Array,seed:
 							var bar:=preload("res://scripts/river_ford_art.gd").build(Vector2i(sc,sr),Vector2(p.x,p.z),ford.tangent,p.y,ground_at,level_at)
 							parent.add_child(bar)
 	if render and not segments.is_empty():
+		Aside.breathe()
 		var visual_rivers:=VisualRiver.segments(cells,world_heights,c,r,graph) if visual.size()==17*17 else []
 		var outlets:=Rivers.marine_outlets(cells,world_heights,c,r,graph)
 		add_water(parent,segments,heights,visual,{"segments":visual_rivers,"world_heights":world_heights,"center":tile_center,"outlets":outlets})
@@ -215,11 +218,13 @@ static func add_water(parent: Node3D,segments: Array,heights: Array,visual:=Pack
 	var hi:Vector2i=(Vector2i(((end+HALF)*scale).ceil())+Vector2i.ONE).clamp(Vector2i.ZERO,Vector2i(NX,NZ))
 	var stride:=hi.x-lo.x+1
 	for j in range(lo.y,hi.y+1):
+		Aside.breathe()
 		for i in range(lo.x,hi.x+1):
 			var p:=Vector2(-HALF.x+2*HALF.x*i/NX,-HALF.y+2*HALF.y*j/NZ)
 			var d:=water_field(p,segments);nodes.append(Vector4(p.x,p.y,d.x,d.y))
 	for j in hi.y-lo.y:
 		for i in hi.x-lo.x:
+			if i%4==0:Aside.breathe()
 			var k:=j*stride+i
 			var a:Vector4=nodes[k];var b:Vector4=nodes[k+stride];var c:Vector4=nodes[k+1];var d:Vector4=nodes[k+stride+1]
 			if minf(minf(a.w,b.w),minf(c.w,d.w))>0.:continue
@@ -236,6 +241,7 @@ static func add_water(parent: Node3D,segments: Array,heights: Array,visual:=Pack
 					emit_polygon(clip_field(shelf_poly,0,true),banks,bi,source,true)
 	# Coastal tiles only: inland rivers retain the cheap shared material.
 	var outlets:Array=water_context.get("outlets",[])
+	Aside.breathe()
 	var shore:=Ocean.height_field(heights,visual,not outlets.is_empty())
 	for bank:bool in [true,false]:
 		var data:Array=banks if bank else water

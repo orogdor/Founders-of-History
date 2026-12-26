@@ -2,6 +2,7 @@ extends Node3D
 
 signal chunk_step
 
+const Aside=preload("res://scripts/aside.gd")
 const Grid=preload("res://scripts/campaign_grid.gd")
 const Scatter=preload("res://scripts/forest_scatter.gd")
 const PaintedTrees=preload("res://scripts/painted_tree_models.gd")
@@ -211,6 +212,7 @@ func river_segments(c: int,r: int) -> Array:
 	var segments: Array=[]
 	for dr in range(-2,3):
 		for dc in range(-2,3):
+			Aside.breathe()
 			var x:=c+dc;var z:=r+dr
 			if x<0 or x>=Grid.COLS or z<0 or z>=Grid.ROWS:continue
 			var cell: Dictionary=host.grid[z*Grid.COLS+x]
@@ -577,6 +579,7 @@ func visible_parts(c:int,r:int) -> Array:
 	ensure_towns()
 	var result:Array=[]
 	for item:Dictionary in layout.for_tile(host,c,r):
+		Aside.breathe()
 		var p:Vector2=item.at
 		if item.kind=="outcrop" and item.setting in ["terrace","gorge"]:continue
 		# Rocks of the old shoreline would stand in the open mouth of a river.
@@ -654,6 +657,7 @@ func occupied_pool(item:Dictionary)->bool:
 			var runtime:Dictionary=host.city_runtimes.get(key,{})
 			var nav:Variant=runtime.get("nav")
 			if nav==null:continue
+			Aside.breathe()
 			for cell in nav.heat:
 				var index:=int(cell)
 				if index<0 or index>=nav.mask.size() or nav.mask[index]==0 or nav.road_strength(index)<4.:continue
@@ -739,7 +743,7 @@ func add_detail_landforms(parent:Node3D,c:int,r:int,heights:Array,visual:PackedV
 		if item.kind=="caldera":Art.Forms.plume(parent,batches[key].back(),host.grid[r*Grid.COLS+c])
 	parent.set_meta("wetland_footprints",footprints)
 	grounds.host=host
-	var places:=GroundView.new();parent.add_child(places);places.setup(host,Vector2i(c,r),heights,visual)
+	GroundView.lay(parent,host,Vector2i(c,r),heights,visual)
 	parent.set_meta("waterfall_lip_glades",cascade_vistas(c,r))
 	for key:String in batches:
 		var multi:=MultiMesh.new()
@@ -755,6 +759,19 @@ func stream_level(p:Vector2,width:float) -> float:
 	var bed:=maxf(.86,Visual.smooth_atlas(host.world_height_samples,p.x,p.y)-(2.4+minf(2.1,width*.20)))
 	var level:=lerpf(.78,bed,Visual.smooth((Visual.atlas(host.world_height_samples,p.x,p.y)-.30)/3.7))
 	return (level-.7)*.30+.01
+
+## Rocks and pools that reach over a border lie on the ground of the next tile as well.
+func prepare(c:int,r:int) -> void:
+	for item:Dictionary in visible_parts(c,r):
+		Aside.breathe()
+		if item.kind not in ["outcrop","sea_arch","cascade","pool"]:continue
+		var points:=[item.at]
+		if item.kind=="outcrop":points.append_array([item.a,item.b])
+		var reach:=maxf(float(item.size.x),float(item.size.z))*1.05
+		for d:Vector2 in [Vector2(reach,0),Vector2(-reach,0),Vector2(0,reach),Vector2(0,-reach)]:points.append(item.at+d)
+		for point:Vector2 in points:
+			var tile:Variant=Grid.cell_at(point.x,point.y)
+			if tile!=null and (tile.x!=c or tile.y!=r):host.detail_visual_for(tile.x,tile.y);heights_beside(Vector2i(tile))
 
 # Project each ring onto the actual detail terrain, even when its bank enters
 # the next streamed tile. UVs retain the pigment and the soft muddy fringe.

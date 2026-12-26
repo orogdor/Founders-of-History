@@ -1,6 +1,7 @@
 extends Node3D
 
 const Terrain=preload("res://scripts/detail_terrain.gd")
+const Aside=preload("res://scripts/aside.gd")
 const Landscape=preload("res://scripts/detail_landscape.gd")
 const PaintedTrees=preload("res://scripts/painted_tree_models.gd")
 const Islands=preload("res://scripts/meadow_islands.gd")
@@ -286,6 +287,9 @@ func add_job(name: String,amount: float,variant: int=0,landmark:=false,look:="")
 	jobs.append({"name":name,"look":look,"target":target,"count":0,"tries":0,"variant":variant,"salt":posmod(hash(label),65521),"multi":multi,"batches":batches,"points":[],"transforms":[],"radii":[],"hidden":PackedByteArray()})
 
 
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_PREDELETE:Aside.going(self)
+
 func _process(_delta: float) -> void:
 	if current>=jobs.size():set_process(false);return
 	var remaining:=134 if fraction>=0.90 else 42
@@ -466,14 +470,14 @@ func in_glade(point:Vector2)->bool:
 	var atlas:=Terrain.Grid.center(coast_tile.x,coast_tile.y)+point/Vector2(4.5,3.9)
 	return preload("res://scripts/landform_layout.gd").in_glade(atlas,glades)
 
-func blocked(point: Vector2,padding:=0.0) -> bool:
+func blocked(point: Vector2,padding:=0.0,trails:=true) -> bool:
 	if absf(point.x)+padding>112.5 or absf(point.y)+padding>97.5:return true
 	if Landscape.near_water(point,river_segments,1.35,padding) or land.ford_approach(point,padding):return true
 	for pond:Dictionary in wetland_footprints:
 		var relative:Vector2=((point-pond.position)/Vector2(4.5,3.9)).rotated(float(pond.yaw))
 		if (relative/(pond.size+Vector2.ONE*padding/4.2)).length_squared()<0.8:return true
 	if on_road(point,padding):return true
-	if on_local_trail(point,padding):return true
+	if trails and on_local_trail(point,padding):return true
 	if trodden(point)>.42:return true
 	return on_plot(point,padding)
 
@@ -597,23 +601,46 @@ static func changed_segments(old: Array,new: Array) -> Array:
 	return where
 
 func set_local_trails(segments:Array)->void:
+	lay_trails(plan_trails(segments))
+
+## Which plants give way to a new layout of footways, worked out before it is laid.
+func plan_trails(segments:Array)->Dictionary:
 	var stamp:=hash(segments)
-	if trail_layout_stamp==stamp:return
-	trail_layout_stamp=stamp
+	if trail_layout_stamp==stamp:return {"stamp":stamp}
 	var next_index:=index_segments(segments)
 	var dirty:Dictionary={}
 	for key:Vector2i in local_trail_index:
 		if local_trail_index[key]!=next_index.get(key,[]):dirty[key]=true
 	for key:Vector2i in next_index:
 		if not local_trail_index.has(key):dirty[key]=true
-	local_trail_index=next_index
+	var looks:=[]
 	if not dirty.is_empty():
 		for job:Dictionary in jobs:
-			for i in job.points.size():
+			var changes:=PackedInt32Array();var count:int=job.points.size()
+			for i in count:
+				if i%64==0:Aside.breathe()
 				var point:Vector2=job.points[i]
 				var padding:float=job.radii[i]
-				if touches_trail_buckets(point,padding,dirty):show_instance(job,i,blocked(point,padding))
-		clearance_changed.emit(dirty.keys().map(func(key:Vector2i)->Rect2:return Rect2(Vector2(key)*TRAIL_BUCKET,Vector2.ONE*TRAIL_BUCKET)))
+				if not touches_trail_buckets(point,padding,dirty):continue
+				var hidden:=on_local_trail(point,padding,next_index) or blocked(point,padding,false)
+				if int(job.hidden[i])!=int(hidden):changes.append(i*2+int(hidden))
+			looks.append([job,count,changes])
+	return {"stamp":stamp,"index":next_index,"dirty":dirty,"looks":looks}
+
+func lay_trails(plan:Dictionary)->void:
+	if trail_layout_stamp==int(plan.stamp) or not plan.has("index"):return
+	trail_layout_stamp=plan.stamp
+	local_trail_index=plan.index
+	var dirty:Dictionary=plan.dirty
+	if dirty.is_empty():return
+	for look:Array in plan.looks:
+		var job:Dictionary=look[0]
+		for change:int in look[2]:show_instance(job,change>>1,change&1==1)
+		# Plants that came up since then.
+		for i in range(int(look[1]),job.points.size()):
+			var point:Vector2=job.points[i];var padding:float=job.radii[i]
+			if touches_trail_buckets(point,padding,dirty):show_instance(job,i,blocked(point,padding))
+	clearance_changed.emit(dirty.keys().map(func(key:Vector2i)->Rect2:return Rect2(Vector2(key)*TRAIL_BUCKET,Vector2.ONE*TRAIL_BUCKET)))
 
 static func index_segments(segments:Array)->Dictionary:
 	var index:Dictionary={}
@@ -633,12 +660,12 @@ static func touches_trail_buckets(point:Vector2,padding:float,buckets:Dictionary
 	return false
 
 
-func on_local_trail(point:Vector2,padding:=0.)->bool:
+func on_local_trail(point:Vector2,padding:=0.,index:=local_trail_index)->bool:
 	# A town may have thousands of one-metre trail segments. Query nearby
 	# buckets instead of rescanning every segment for every grass instance.
 	for z in range(floori((point.y-padding)/TRAIL_BUCKET),floori((point.y+padding)/TRAIL_BUCKET)+1):
 		for x in range(floori((point.x-padding)/TRAIL_BUCKET),floori((point.x+padding)/TRAIL_BUCKET)+1):
-			for segment:Array in local_trail_index.get(Vector2i(x,z),[]):
+			for segment:Array in index.get(Vector2i(x,z),[]):
 				var a:Vector2=segment[0];var line:Vector2=segment[1]-a
 				var t:=clampf((point-a).dot(line)/maxf(.0001,line.length_squared()),0.,1.)
 				if point.distance_to(a+line*t)<float(segment[2])+padding:return true

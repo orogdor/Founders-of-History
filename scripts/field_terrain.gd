@@ -78,7 +78,7 @@ static func conform_mesh(node:MeshInstance3D,pose:Transform3D,height_at:Callable
 		if soil.get_surface_count()>0:soil.surface_set_material(0,node.get_active_material(0))
 		return soil
 	var mesh:=ArrayMesh.new()
-	var heights:Dictionary={}
+	var heights:Dictionary={};var slopes:Dictionary={}
 	for i in source.get_surface_count():
 		var arrays:=source.surface_get_arrays(i)
 		var vertices:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
@@ -96,8 +96,9 @@ static func conform_mesh(node:MeshInstance3D,pose:Transform3D,height_at:Callable
 			if ground_detail and not uv.is_empty():uv[j]=key*.33
 			if ground_detail and not normals.is_empty():
 				var n:=pose.basis.inverse().transposed()*normals[j]
-				var dx:float=float(height_at.call(at.x+.2,at.z))-float(height_at.call(at.x-.2,at.z))
-				var dz:float=float(height_at.call(at.x,at.z+.2))-float(height_at.call(at.x,at.z-.2))
+				if not slopes.has(key):slopes[key]=Vector2(float(height_at.call(at.x+.2,at.z))-float(height_at.call(at.x-.2,at.z)),float(height_at.call(at.x,at.z+.2))-float(height_at.call(at.x,at.z-.2)))
+				var dx:float=slopes[key].x
+				var dz:float=slopes[key].y
 				n=Vector3(n.x-n.y*dx*2.5,n.y,n.z-n.y*dz*2.5)
 				normals[j]=(pose.basis.transposed()*n).normalized()
 		arrays[Mesh.ARRAY_VERTEX]=vertices

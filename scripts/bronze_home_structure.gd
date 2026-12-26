@@ -1,5 +1,6 @@
 extends RefCounted
 ## Earthen construction for the editable Bronze Age family dwelling.
+const Aside=preload("res://scripts/aside.gd")
 const Plan = preload("res://scripts/house_plan_geometry.gd")
 const Fence = preload("res://scripts/house_fence.gd")
 const Facade = preload("res://scripts/house_facade_details.gd")
@@ -61,12 +62,14 @@ static func triangle(builder: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, o
 		builder.add_vertex(p)
 
 static func quad(builder: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, outward: Vector3) -> void:
+	Aside.breathe()
 	triangle(builder, a, b, c, outward)
 	triangle(builder, a, c, d, outward)
 
 # Eight unequal corners, a bevel, and a slight keystone angle keep each course
 # legible at a distance without modelling individual chips in the mesh.
 static func stone(builder: SurfaceTool, at: Vector3, axis: Vector3, depth_axis: Vector3, width: float, height: float, depth: float, rng: RandomNumberGenerator) -> void:
+	Aside.breathe()
 	var outline := [Vector2(-0.50,-0.22), Vector2(-0.33,-0.5), Vector2(0.32,-0.5), Vector2(0.50,-0.26),
 		Vector2(0.50,0.25), Vector2(0.31,0.5), Vector2(-0.32,0.5), Vector2(-0.5,0.21)]
 	var rings: Array = []
@@ -242,6 +245,7 @@ static func exterior_details(model: Node3D, design: Dictionary, geometry: Dictio
 	finish(model,reveals,"DwellingWindowReveals")
 
 static func bar(builder: SurfaceTool, at: Vector3, axis: Vector3, forward: Vector3, width: float, height: float, depth: float) -> void:
+	Aside.breathe()
 	var x := axis*width*0.5
 	var y := Vector3.UP*height*0.5
 	var z := forward*depth*0.5
@@ -254,6 +258,7 @@ static func bar(builder: SurfaceTool, at: Vector3, axis: Vector3, forward: Vecto
 		quad(builder,face-x-y,face+x-y,face+x+y,face-x+y,z*sign_)
 
 static func miter_bar(builder: SurfaceTool, at: Vector3, axis: Vector3, forward: Vector3, width: float, height: float, depth: float, cut: Vector2) -> void:
+	Aside.breathe()
 	var side := forward * depth * 0.5
 	var start := at - axis * width * 0.5
 	var end := at + axis * width * 0.5

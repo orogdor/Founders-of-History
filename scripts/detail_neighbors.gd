@@ -134,6 +134,7 @@ func _process(_delta: float) -> void:
 			if not host_node.prepare_tile(at):continue
 			pending_ground.erase(at);add_ground(at)
 			return
+	if raise_towns(target):return
 	prewarm_edge(target)
 	if worker!=null:
 		if worker.is_alive():return
@@ -168,12 +169,44 @@ func _process(_delta: float) -> void:
 	var error:=worker.start(func():return DetailWorld.create(cells,cell,biome,seed))
 	if error!=OK:worker=null;add_known_nature(host_node,active_item.tile,at,active_item.heights,int(active_item.index),DetailWorld.create(cells,cell,biome,seed));active_item={}
 
+## The towns in sight that are not whole yet, the one ahead of the camera first.
+func raise_towns(target: Vector2) -> bool:
+	var best:Node=null;var least:=INF
+	for tile: Node3D in get_children():
+		var nature:Node=tile.get_node_or_null("Nature")
+		if nature==null or nature.arrivals.is_empty():continue
+		var gap:=(target+heading*65.0).distance_squared_to(Vector2(tile.position.x,tile.position.z))
+		if gap<least:least=gap;best=nature
+	if best==null:return false
+	best.arrive_more()
+	return true
+
+## Beside a running game all land one tile further out is made ready, one tile after another
+## and the way the camera moves first, so that a crossing finds it finished.
+var warming:=Vector2i(-1,-1)
+func prewarm_ring(target: Vector2) -> void:
+	var lead:=target+heading*150.0
+	var next:=center_tile+Vector2i(signi(roundi(target.x)) if absf(target.x)>55 else 0,signi(roundi(target.y)) if absf(target.y)>48 else 0)
+	if next!=center_tile and next!=walked and explored(host_node,next):walked=next;host_node.prepare_walk(next)
+	if warming.x>=0:
+		if not host_node.prepare_tile(warming):return
+		warmed[warming]=4;warming=Vector2i(-1,-1)
+	var least:=INF
+	for dz in range(-2,3):
+		for dx in range(-2,3):
+			if maxi(absi(dx),absi(dz))<2:continue
+			var at:=center_tile+Vector2i(dx,dz)
+			if warmed.has(at) or not explored(host_node,at):continue
+			var gap:=lead.distance_squared_to(Vector2(dx*225.0,dz*195.0))
+			if gap<least:least=gap;warming=at
+	if warming.x>=0:host_node.prepare_tile(warming)
+
 # Spread the newly exposed outer strip across frames before a camera crossing.
 func prewarm_edge(target: Vector2) -> void:
+	if host_node.aside.live():prewarm_ring(target);return
 	var direction:=Vector2i(signi(roundi(target.x)) if absf(target.x)>55 else 0,signi(roundi(target.y)) if absf(target.y)>48 else 0)
 	if direction==Vector2i.ZERO:return
 	var next:=center_tile+direction
-	if host_node.aside.live() and next!=walked and explored(host_node,next):walked=next;host_node.prepare_walk(next)
 	for dz in [0,-1,1]:
 		for dx in [0,-1,1]:
 			var at:=next+Vector2i(dx,dz)
@@ -182,9 +215,6 @@ func prewarm_edge(target: Vector2) -> void:
 			if not host_node.reveal_all and not host_node.game.explored[0].has("%d:%d" % [at.x,at.y]):continue
 			var stage:=int(warmed.get(at,0))
 			if stage>=4:continue
-			if host_node.aside.live():
-				host_node.prepare_tile(at);warmed[at]=4
-				continue
 			var heights:=Terrain.tile_heights(host_node.grid,at.x,at.y)
 			var visual: PackedVector4Array=host_node.detail_visual_for(at.x,at.y)
 			match stage:
@@ -201,7 +231,7 @@ func initial_trees_ready() -> bool:
 	if not pending_ground.is_empty() or not pending.is_empty() or worker!=null:return false
 	for tile: Node in get_children():
 		var nature:=tile.get_node_or_null("Nature")
-		if nature!=null and not nature.initial_trees_ready():return false
+		if nature!=null and (not nature.arrivals.is_empty() or not nature.initial_trees_ready()):return false
 	return true
 
 func add_known_nature(host: Node,tile: Node3D,at: Vector2i,heights: Array,index: int,temporary: Dictionary={}) -> bool:
@@ -233,25 +263,38 @@ func add_known_nature(host: Node,tile: Node3D,at: Vector2i,heights: Array,index:
 	nature.landscape_glades.append_array(host.fantasy_sites.glades(at))
 	nature.landscape_glades.append_array(host.mythic_world.glades(at))
 	nature.landscape_glades.append_array(host.world_vegetation.grounds.glades(at))
-	tile.add_child(nature);nature.add_nature(nature.tree_biome)
+	tile.add_child(nature)
 	nature.near_sea=preload("res://scripts/coastal_habitats.gd").shoreline(at,host.grid)!=null
+	# Miners felled the trees of their yard here as well as on the tile in the middle.
+	var places:Node=tile.get_node_or_null("ResourceGrounds")
+	if places!=null and city!=null:places.clear_yards(nature)
+	var steps:Array[Callable]=[]
+	steps.append(func()->bool:nature.add_nature(nature.tree_biome);return true)
 	if host.grid[index].land or nature.near_sea:
-		nature.add_ground_cover(nature.tree_biome,0.12)
-		if nature.ground_cover!=null:nature.ground_cover.set_roads(tile.get_meta("road_segments",[]))
-	nature.sync_removed_resources(world.resources,float(host.game.time),buildings)
-	if city!=null:
-		nature.person=Node3D.new();nature.add_child(nature.person)
-		var hall: Dictionary=city.economy.buildings[0];var upgrade:=Period.campaign_age(host.game,int(city.team))
-		if not hall.get("virtual",false):nature.place_hall(hall.x,hall.z,upgrade,float(hall.get("buildingRotationV228",0)),hall.get("houseDesignV354",{}))
-		nature.sync_buildings(city,upgrade)
-		nature.add_village_life(host,"city:"+str(city.id),int(city.team),true)
-	elif village!=null:
-		nature.person=Node3D.new();nature.add_child(nature.person)
-		var hall: Dictionary=buildings[0];var age:=Discoveries.village_age(host.game,village)
-		nature.place_hall(hall.x,hall.z,age,float(hall.buildingRotationV228),hall.get("houseDesignV354",{}));nature.sync_buildings({"economy":{"buildings":buildings}},age)
-		nature.add_village_life(host,"landmark:"+str(village.id),int(village.get("claimedBy",-1)) if village.get("claimedBy")!=null else -1,true)
-	if city!=null or village!=null:Trails.lay(nature,host,at)
+		steps.append(func()->bool:
+			nature.add_ground_cover(nature.tree_biome,0.12)
+			if nature.ground_cover!=null:nature.ground_cover.set_roads(tile.get_meta("road_segments",[]))
+			return true)
+	steps.append(func()->bool:nature.refresh_resources(world.resources,float(host.game.time),buildings,host.aside.live());return true)
+	if city!=null or village!=null:plan_town(host,nature,at,city,village,buildings,steps)
+	nature.arrivals=steps
+	# Beside a running game the land fills in the next frames.
+	if not host.aside.live():nature.finish_arrival()
 	return true
+
+func plan_town(host: Node,nature: Node3D,at: Vector2i,city: Variant,village: Variant,buildings: Array,steps: Array[Callable]) -> void:
+	nature.person=Node3D.new();nature.add_child(nature.person);nature.person.hide()
+	var town:Dictionary=city if city!=null else {"economy":{"buildings":buildings}}
+	var age:int=Period.campaign_age(host.game,int(city.team)) if city!=null else Discoveries.village_age(host.game,village)
+	var hall: Dictionary=buildings[0]
+	if not hall.get("virtual",false):
+		steps.append(nature.hall_is_made.bind(age,hall.get("houseDesignV354",{}),hall.x,hall.z))
+		steps.append(func()->bool:nature.place_hall(hall.x,hall.z,age,float(hall.get("buildingRotationV228",0)),hall.get("houseDesignV354",{}));return true)
+	steps.append(nature.raise_town.bind(town,age,{}))
+	var id:="city:"+str(city.id) if city!=null else "landmark:"+str(village.id)
+	var team:=int(city.team) if city!=null else int(village.get("claimedBy",-1)) if village.get("claimedBy")!=null else -1
+	steps.append(func()->bool:nature.add_village_life(host,id,team,true);return true)
+	steps.append(func()->bool:Trails.lay(nature,host,at);return true)
 
 static func context_key(city: Variant,village: Variant,ruin: Dictionary) -> String:
 	if city!=null and not city.is_empty():return "city:%s" % city.id

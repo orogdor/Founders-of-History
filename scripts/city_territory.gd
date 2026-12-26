@@ -1,5 +1,6 @@
 class_name CityTerritory
 extends RefCounted
+const Aside=preload("res://scripts/aside.gd")
 const ADJACENT: Array[Vector2i]=[Vector2i(1,0),Vector2i(-1,0),Vector2i(0,1),Vector2i(0,-1)]
 
 static func city_extent(radius: float) -> int:
@@ -116,6 +117,7 @@ static func allocate_territory(input_cities: Array,cell_at: Callable,radius_of: 
    for building in district.get("economy",{}).get("buildings",[]):
     if not building.get("virtual",false) and float(building.get("hp",0))>0:has_building=true;break
    if has_building:reserved[key]=city
+  Aside.breathe()
   for p in county_footprint(city,float(radius_of.call(city)),cell_at):
    var key:=key_of(p);var old: Variant=baseline.get(key)
    if old==null or squared_distance(city,p)<squared_distance(old,p) or (squared_distance(city,p)==squared_distance(old,p) and city.id<old.id):baseline[key]=city
@@ -138,6 +140,7 @@ static func allocate_territory(input_cities: Array,cell_at: Callable,radius_of: 
    var pair:=str(goal).split(":");var queue: Array=[{"c":int(pair[0]),"r":int(pair[1])}];var parents: Dictionary={};parents[goal]=null
    var reached: Variant=null;var cursor:=0
    while cursor<queue.size():
+    Aside.breathe()
     var p: Dictionary=queue[cursor];cursor+=1;var key:=key_of(p)
     if connected.has(key):reached=key;break
     for direction in ADJACENT:
@@ -149,6 +152,7 @@ static func allocate_territory(input_cities: Array,cell_at: Callable,radius_of: 
     while key!=null:
      var parts:=str(key).split(":");claim.call(city,{"c":int(parts[0]),"r":int(parts[1])});connected[key]=true;key=parents.get(key)
  for city in order:
+  Aside.breathe()
   var radius: float=radius_of.call(city);var target:=0
   for dr in range(-6,7):
    for dc in range(-6,7):
@@ -169,6 +173,7 @@ static func _fill(city: Dictionary,target: int,is_urban: bool,cell_at: Callable,
  if not is_urban:
   for p in claimed_points[city_id]:enqueue.call(p)
  while front.size()>0 and (urban_set.size()<target if is_urban else int(counts[city_id])<target):
+  Aside.breathe()
   var p: Dictionary=front.pop();var cell: Variant=cell_at.call(p)
   if cell==null or (is_urban and cell.get("mountain",false)) or not allowed.call(city,p):continue
   if is_urban and (maxi(max_c,int(p.c))-mini(min_c,int(p.c))>=12 or maxi(max_r,int(p.r))-mini(min_r,int(p.r))>=12):continue

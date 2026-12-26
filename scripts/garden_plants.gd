@@ -2,6 +2,7 @@ extends RefCounted
 ## What grows in a yard: fruit trees with real leaves, vegetables in rows, bean poles,
 ## flower borders and planted jars. One cached mesh for each kind, so a street of gardens
 ## costs a few draw calls.
+const Aside=preload("res://scripts/aside.gd")
 const Trees=preload("res://scripts/painted_tree_models.gd")
 ## species of the crown, tint of the leaves, size against the wild tree, fruit
 const FRUIT:={"apple":["orchard","96ab58",.66,"c23a22"],"plum":["orchard","7f9654",.62,"5a2c58"],"olive":["olive","a0a888",.43,"4a4a34"]}
@@ -51,6 +52,7 @@ func tint(tone:Color,spread:=.12)->Color:
 
 ## A leaf that rises from its root and bends over; cupped along the midrib.
 func leaf(root:Vector3,dir:Vector3,long:float,wide:float,rise:float,fall:float,tone:Color,cup:=.18,parts:=3)->void:
+	Aside.breathe()
 	var side:=dir.cross(Vector3.UP).normalized()
 	var last:=root;var last_w:=wide*.18
 	for i in parts:
@@ -69,6 +71,7 @@ func leaf(root:Vector3,dir:Vector3,long:float,wide:float,rise:float,fall:float,t
 		last=p;last_w=w
 
 func blade(root:Vector3,dir:Vector3,long:float,wide:float,high:float,tone:Color)->void:
+	Aside.breathe()
 	var side:=dir.cross(Vector3.UP).normalized()*wide
 	var a:=root;var up:=(Vector3.UP+dir*.5).normalized()
 	for i in 3:
@@ -91,6 +94,7 @@ func bloom(at:Vector3,out:Vector3,size:float,petals:int,tone:Color,heart:Color)-
 		tri(at+out*size*.17,at+(x*cos(a)+y*sin(a))*size*.24+out*size*.08,at+(x*cos(b)+y*sin(b))*size*.24+out*size*.08,heart,out)
 
 func rod(a:Vector3,b:Vector3,ra:float,rb:float,tone:Color,sides:=6)->void:
+	Aside.breathe()
 	var axis:=(b-a).normalized()
 	var x:=axis.cross(Vector3.UP if absf(axis.y)<.9 else Vector3.RIGHT).normalized();var y:=axis.cross(x)
 	for i in sides:
@@ -99,6 +103,7 @@ func rod(a:Vector3,b:Vector3,ra:float,rb:float,tone:Color,sides:=6)->void:
 		if rb>.004:tri(b,b+q*rb,b+p*rb,tone.lightened(.12),axis)
 
 func ball(at:Vector3,size:Vector3,tone:Color,sides:=7,rows:=4)->void:
+	Aside.breathe()
 	for j in rows:
 		for i in sides:
 			var q:=[]

@@ -1,4 +1,5 @@
 extends Node3D
+const Aside=preload("res://scripts/aside.gd")
 const RockKit:=preload("res://scripts/rock_kit.gd")
 const Grid = preload("res://scripts/campaign_grid.gd")
 const Terrain = preload("res://scripts/detail_terrain.gd")
@@ -269,6 +270,7 @@ func display_height(x: float,z: float) -> float:
 # Trees, people and houses stand on a mineral hill, not inside it.
 func resource_lift(x: float,z: float) -> float:
 	if not is_instance_valid(resource_places):
+		if Aside.inside():return 0.0
 		resource_places=get_node_or_null("ResourceGrounds")
 		if resource_places==null and get_parent()!=null:resource_places=get_parent().get_node_or_null("ResourceGrounds")
 		if resource_places==null:return 0.0
@@ -721,11 +723,15 @@ func conform_designed_yard(model: Node3D) -> void:
 		var laid:=0 if preview else hash([original.get_instance_id(),Vector3(to_detail.origin).snapped(Vector3.ONE*.002),to_detail.basis,model.position.y,lift,boundary,resource_lift(model.position.x,model.position.z)])
 		if laid!=0 and laid_yards.has(laid):
 			candidate.mesh=laid_yards[laid][1];continue
+		var below:={}
 		for surface in original.get_surface_count():
 			var arrays:=original.surface_get_arrays(surface);var vertices:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+			# A corner is shared by several triangles; the land below it is asked for once.
 			for i in vertices.size():
-				var at:Vector3=to_detail*vertices[i]
-				at.y=display_height(at.x,at.z)+(at.y-model.position.y if boundary else lift)
+				var at:Vector3=to_detail*vertices[i];var spot:=Vector2(at.x,at.z)
+				var land:Variant=below.get(spot)
+				if land==null:land=display_height(at.x,at.z);below[spot]=land
+				at.y=land+(at.y-model.position.y if boundary else lift)
 				vertices[i]=to_yard*at
 			arrays[Mesh.ARRAY_VERTEX]=vertices;adjusted.add_surface_from_arrays(original.surface_get_primitive_type(surface),arrays);adjusted.surface_set_material(surface,original.surface_get_material(surface))
 		candidate.mesh=adjusted
@@ -785,7 +791,8 @@ func add_nature(biome: String) -> void:
 			last_felling[resource.id]=bool(resource.get("removed",false))
 		else:rocks.append(t)
 	add_instances(ROCK,rocks)
-	sync_tree_instances(0.0)
+	if spreading():tree_pending=true
+	else:sync_tree_instances(0.0)
 	start_forest_fill()
 
 func ensure_fish(resource: Dictionary) -> void:
@@ -862,13 +869,18 @@ func _process(delta: float) -> void:
 		ensure_animal(item.resource)
 		if not pending_nature.has(key):created+=1
 		if created>=4:break
-	if tree_pending:sync_tree_instances(tree_sync_time,tree_sync_buildings)
+	if tree_pending:
+		if spreading():
+			tree_pending=false
+			refresh_resources(resources,tree_sync_time,tree_sync_buildings,true)
+		else:sync_tree_instances(tree_sync_time,tree_sync_buildings)
+	go_round()
 	var camera:=get_viewport().get_camera_3d()
 	if camera==null:return
 	tree_lod_timer+=delta
 	# Publish the first full canopy in one upload. Regular camera-driven LOD
 	# changes still use the slower cadence.
-	if initial_canopy and forest_fill==null:
+	if initial_canopy and forest_fill==null and round_due.is_empty():
 		initial_canopy=false
 		tree_lod_timer=0.0
 		update_tree_lods(camera)
@@ -1029,6 +1041,20 @@ func add_instances(scene: PackedScene, transforms: Array[Transform3D]) -> MultiM
 
 
 
+var made_hall:={}
+func make_hall(age: int,design: Dictionary,x: float,z: float) -> void:
+	if made_hall.is_empty():return
+	made_hall.model=create_designed_building("hall",age,design,1,PaintedMaterials.variant_at(tree_cell,Vector2(x,z),"hall"))
+
+## True when the hall has been built beside the picture, or need not be waited for.
+func hall_is_made(age: int,design: Dictionary,x: float,z: float) -> bool:
+	if not spreading() or hurry:return true
+	if made_hall.is_empty():
+		made_hall={"asked":Time.get_ticks_msec(),"dropped":main_scene().aside.dropped}
+		main_scene().aside.submit_look(make_hall.bind(age,design,x,z),[self])
+		return false
+	return made_hall.has("model") or main_scene().aside.dropped!=int(made_hall.dropped) or Time.get_ticks_msec()-int(made_hall.asked)>4000
+
 func place_hall(x: float, z: float,age:=0,rotation:=0.0,design: Dictionary={}) -> void:
 	visual_period=clampi(age,0,6)
 	set_meta("live_hall_stamp",hall_stamp({"x":x,"z":z,"buildingRotationV228":rotation,"houseDesignV354":design},age))
@@ -1041,7 +1067,9 @@ func place_hall(x: float, z: float,age:=0,rotation:=0.0,design: Dictionary={}) -
 			resource.amount = 0
 			hide_tree(resource.id)
 	if hall_model!=null:hall_model.queue_free()
-	hall_model=create_designed_building("hall",age,design,1,PaintedMaterials.variant_at(tree_cell,Vector2(x,z),"hall"))
+	hall_model=made_hall.get("model")
+	if hall_model==null:hall_model=create_designed_building("hall",age,design,1,PaintedMaterials.variant_at(tree_cell,Vector2(x,z),"hall"))
+	made_hall={}
 	if hall_model==null:return
 	hall_model.position = Vector3(x,display_height(x,z),z)
 	hall_model.rotation.y=rotation
@@ -1156,7 +1184,55 @@ static func hall_stamp(hall: Dictionary,age: int) -> int:
 	return hash([float(hall.get("x",0)),float(hall.get("z",0)),float(hall.get("buildingRotationV228",0)),clampi(age,0,6),hall.get("houseDesignV354",{})])
 
 ## Brings the houses up to date, and only if something has changed. True when it had to.
+## A town that comes into sight is raised a few houses in each frame and shown when it is
+## whole. `arrivals` holds what still has to be done; a step may run again until it returns
+## true.
+signal go_on
+var arrivals:Array[Callable]=[]
+var raising:=false
+var pace:=0
+
+func arrive_more(budget:=4000) -> void:
+	pace=Time.get_ticks_usec()+budget
+	while not arrivals.is_empty():
+		if arrivals[0].call():arrivals.pop_front()
+		if Time.get_ticks_usec()>pace:return
+
+func finish_arrival() -> void:
+	hurry=true
+	while not arrivals.is_empty():arrive_more(1000000000)
+	finish_raising()
+
+func finish_raising() -> void:
+	pace=Time.get_ticks_usec()+1000000000
+	hurry=true
+	while raising:go_on.emit()
+	hurry=false
+
+## Houses whose shape does not depend on their neighbours are built beside the picture.
+var hurry:=false
+static func made_beside(b: Dictionary) -> bool:
+	return b.type not in ["hall","bridge","dock"] and not b.type in Waterfront.TYPES and not preload("res://scripts/fortification_profile.gd").uses_model(b)
+
+func make_house(made: Dictionary,index: int,b: Dictionary,plan: Dictionary,age: int) -> void:
+	if made.has(index):return
+	var shell:String=b.get("shellType",b.type)
+	var model:=create_designed_building(shell,age,plan,int(b.get("woodFortTierV1757",1)),PaintedMaterials.variant_at(tree_cell,Vector2(b.x,b.z),shell),b.get("inlandCoast",false))
+	# The town was finished in haste, or the house no longer stands: nobody waits for it.
+	if made.has(index):
+		if model!=null:model.free()
+	else:made[index]=model
+
+## One step of `arrivals`: raise the houses, a few at a time.
+func raise_town(city: Dictionary,age: int,started: Dictionary) -> bool:
+	if not started.has("begun"):
+		started.begun=true
+		sync_buildings(city,age,true)
+	elif raising:go_on.emit()
+	return not raising
+
 func refresh_buildings(city: Dictionary,age: int) -> bool:
+	if raising or not arrivals.is_empty():return false
 	if int(get_meta("live_city_stamp",-1))==building_stamp(city.economy.buildings,age):return false
 	for hall:Dictionary in city.economy.buildings:
 		if hall.get("type","")!="hall" or hall.get("virtual",false):continue
@@ -1206,7 +1282,13 @@ func house_key(b: Dictionary,plan: Dictionary,age: int) -> int:
 	var land:=[display_height(x,z),display_height(x+9.,z),display_height(x-9.,z),display_height(x,z+9.),display_height(x,z-9.)]
 	return hash([plot_key(b),b.get("ready",false),b.get("disabled",false),b.get("wallAxis",false),b.get("shellScale",[]),b.get("houseUpgradeLevelV218",0),b.get("fortificationFinish",0),b.get("inlandCoast",false),b.get("baseY"),land,plan,age])
 
-func sync_buildings(city: Dictionary,age:=0) -> void:
+func sync_buildings(city: Dictionary,age:=0,slowly:=false) -> void:
+	if raising:finish_raising()
+	var beside:=slowly and spreading();var made:={}
+	if slowly:
+		# The town goes on living meanwhile; this pass keeps to the houses it began with.
+		raising=true
+		city=city.duplicate();city.economy=city.economy.duplicate();city.economy.buildings=city.economy.buildings.duplicate()
 	set_meta("live_city_stamp",building_stamp(city.economy.buildings,age))
 	var ground:=hash([heights,visual_heights,resource_places.shown if is_instance_valid(resource_places) and "shown" in resource_places else 0])
 	if ground!=built_ground:
@@ -1246,7 +1328,7 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 		if crossing.get_meta("crossing_tile",Vector2i(-1,-1))==tree_cell:
 			RiverCrossing.set_period(crossing,age)
 	var former:=building_root
-	building_root=Node3D.new()
+	building_root=Node3D.new();building_root.visible=not slowly
 	construction_models.clear()
 	mill_rotors.clear()
 	add_child(building_root)
@@ -1265,6 +1347,7 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 		yard_collision[Vector2(home.x,home.z)]=home.merged({"houseDesignV354":shape},true)
 	var plans:Array=[];var keys:=PackedInt64Array();var known:={};var plots:={};var traces:={};var changes:=PackedVector2Array()
 	for building_index in city.economy.buildings.size():
+		if slowly and Time.get_ticks_usec()>pace:await go_on
 		var b: Dictionary=city.economy.buildings[building_index]
 		var plan:Dictionary=b.get("houseDesignV354",{})
 		if yard_walls.has(building_index):plan=yard_collision[Vector2(b.x,b.z)].houseDesignV354
@@ -1284,12 +1367,20 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 		if not plots.has(key):changes.append(known_plots[key])
 	known_plots=plots
 	var wall_row:=row_stamp(fort_neighbors,Fortifications.TYPES,age)
+	var dropped:=0
+	if beside:
+		var host:=main_scene();dropped=host.aside.dropped
+		for building_index in city.economy.buildings.size():
+			var b: Dictionary=city.economy.buildings[building_index]
+			if b.get("virtual",false) or float(b.get("hp",0))<=0 or not made_beside(b):continue
+			host.aside.submit_look(make_house.bind(made,building_index,b,plans[building_index],age),[self])
 	walls_stand=wall_row==wall_stamp and former!=null
 	wall_stamp=wall_row
 	var port_row:=row_stamp(city.economy.buildings,Waterfront.TYPES+["dock"],age)
 	port_stands=port_row==port_stamp and former!=null
 	port_stamp=port_row
 	for building_index in city.economy.buildings.size():
+		if slowly and Time.get_ticks_usec()>pace:await go_on
 		var b: Dictionary=city.economy.buildings[building_index]
 		if not b.get("virtual",false) and float(b.get("hp",0))>0:
 			var clearance: Variant=LocalNavigation.clearance(b)
@@ -1342,6 +1433,10 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 		var plan:Dictionary=plans[building_index]
 		var model:=keep_house(b,keys[building_index],changes)
 		var kept:=model!=null
+		var ready_made:Node3D=null
+		if beside and not kept and made_beside(b):
+			while not made.has(building_index) and not hurry and main_scene().aside.dropped==dropped:await go_on
+			ready_made=made.get(building_index);made[building_index]=null
 		if not kept:
 			clear_area(b.x,b.z,LocalNavigation.clearance(b))
 			var y := display_height(b.x,b.z)
@@ -1353,6 +1448,7 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 				model=WaterfrontModels.create(b,age,variation,city.economy.buildings)
 			elif b.type=="dock":
 				model=dock_model(age,plan,variation,b.get("ready",false),false,WaterfrontModels.jetty_reach(b,city.economy.buildings))
+			elif ready_made!=null:model=ready_made
 			else:
 				model=create_designed_building(shell,age,plan,int(b.get("woodFortTierV1757",1)),variation,b.get("inlandCoast",false))
 			if model==null:
@@ -1417,12 +1513,14 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 			for rotor in model.find_children(pattern,"Node3D",true,false):
 				mill_rotors.append(rotor)
 
+	if slowly:await go_on
 	kept_houses=known;house_traces=traces
 	var sea:=get_node_or_null("SeaSurface") as MeshInstance3D
 	if sea!=null:DetailOcean.dredge(sea.material_override,Waterfront.pools(city.economy.buildings))
 	if not walls_stand:
 		ramparts.rebuild(city.economy.buildings,fort_models,age,display_height)
 		patrol_revision=-1
+	if slowly:await go_on
 	if not shade_at.is_empty():ContactShades.install(building_root,shade_at,shade_tint)
 	if is_instance_valid(resource_places) and "yards" in resource_places:
 		resource_places.clear_yards()
@@ -1430,12 +1528,15 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 	if ground_cover!=null:
 		ground_cover.set_worn_shapes(worn_shapes,worn_plots)
 		ground_cover.set_areas(cover_areas)
+	if slowly:await go_on
 	if walls_stand:
 		for part:Variant in wall_parts:
 			if is_instance_valid(part) and part.get_parent()!=null:part.reparent(building_root,false)
 	else:wall_foot=foot.apart(dress_ramparts.bind(city,age,fort_models,foot))
+	if slowly:await go_on
 	foot.merge(wall_foot)
 	foot.install(building_root)
+	building_root.show()
 	if former!=null:former.queue_free()
 	if had_period_buildings or not period_building_ground.is_empty():
 		for resource in resources:
@@ -1444,6 +1545,7 @@ func sync_buildings(city: Dictionary,age:=0) -> void:
 	if visual_period>0:
 		tree_sync_buildings=city.economy.buildings
 		tree_pending=true
+	raising=false
 
 ## What a house leaves on the ground around it: its floors, its bare plot and the shade at
 ## the foot of its walls. Measured once as long as the house stands.
@@ -1706,6 +1808,19 @@ static func tree_transform(resource: Dictionary,terrain_heights: Array,now: floa
 	if resource.has("plantedAt"):size=0.25+0.75*minf(1.0,(now-float(resource.plantedAt))/20.0)
 	return Transform3D(Basis().scaled(Vector3.ONE*size),Vector3(resource.x,Terrain.visual_rendered_height(terrain_heights,visual,resource.x,resource.z),resource.z))
 
+func open_glades(list: Array) -> void:
+	var added:=list.filter(func(glade):return not glade in landscape_glades)
+	if added.is_empty():return
+	landscape_glades.append_array(added)
+	var kept:Array=[]
+	for entry in fill_trees:
+		var atlas:=Terrain.Grid.center(tree_cell.x,tree_cell.y)+Vector2(entry.x,entry.z)/Vector2(4.5,3.9)
+		if preload("res://scripts/landform_layout.gd").in_glade(atlas,added):set_tree_transform(entry.key,int(entry.index),HIDDEN_TREE_TRANSFORM)
+		else:kept.append(entry)
+	fill_trees=kept;tree_pending=true
+	for id in tree_companions:
+		var companion:Dictionary=tree_companions[id];companion.y=display_height(companion.x,companion.z)
+
 func start_forest_fill() -> void:
 	if tree_mountain or tree_biome in ["sea","snow","snow_mountain","mesa"]:return
 	forest_fill=ForestFill.new()
@@ -1734,6 +1849,9 @@ func process_forest_fill() -> void:
 		entry.key=key;entry.index=int(tree_counts.get(key,0));tree_counts[key]=entry.index+1
 		fill_trees.append(entry)
 	forest_fill=null;fill_stamp="";tree_pending=true
+
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_PREDELETE:Aside.going(self)
 
 func _exit_tree() -> void:
 	if reparenting_tile:return
@@ -1834,7 +1952,10 @@ func hide_tree(id: Variant) -> void:
 		if tree_transforms.has(companion.key):set_tree_transform(companion.key,int(companion.index),HIDDEN_TREE_TRANSFORM)
 
 func set_tree_transform(key: String,index: int,transform: Transform3D) -> void:
-	var transforms: Array=tree_transforms[key]
+	var transforms: Array=tree_transforms.get(key,[])
+	if index>=transforms.size():
+		# Trees that joined during a round get their place in the next one.
+		tree_pending=true;return
 	if transforms[index]==transform:return
 	transforms[index]=transform
 	tree_lod_dirty=true;trunks_stale=true
@@ -1925,6 +2046,12 @@ func sync_tree(resource: Dictionary,now: float,companion_obstacles: Array[Vector
 	set_tree_transform(companion_key,int(companion.index),companion_transform)
 
 func sync_forest_fill(buildings: Array,force:=false) -> void:
+	var footprints:Variant=fill_footprints(buildings,force)
+	if footprints==null:return
+	for entry in fill_trees:sync_fill_tree(entry,footprints)
+
+## The plots the filling trees keep clear of; null when nothing has changed.
+func fill_footprints(buildings: Array,force:=false) -> Variant:
 	var footprints: Array=[];var stamp:=str(world_data.get("revision",0))
 	var margin:=2.75 if visual_period>0 else 1.5
 	for building in buildings:
@@ -1933,27 +2060,29 @@ func sync_forest_fill(buildings: Array,force:=false) -> void:
 		if clearance==null:continue
 		var box: Array=[float(building.x),float(building.z),float(clearance.rx)+margin,float(clearance.rz)+margin]
 		footprints.append(box);stamp+=":"+str(box)
-	if stamp==fill_stamp and not force:return
+	if stamp==fill_stamp and not force:return null
 	fill_stamp=stamp
-	for entry in fill_trees:
-		var key: String=entry.key
-		var owner: Dictionary=entry.owner
-		var blocked: bool=owner.get("removed",false) or float(owner.get("amount",0))<=0
-		if not blocked and ground_cover!=null:
-			var p:=Vector2(entry.x,entry.z)
-			var species:=key.get_slice(":",0)
-			var crown:=maxf(3.25,detail_tree_height(species,float(entry.id))*.42*float(entry.scale))
-			blocked=ground_cover.blocked(p,1.25) or ground_cover.on_road(p,crown)
-		if not blocked:
-			for box in footprints:
-				if absf(float(entry.x)-box[0])<box[2] and absf(float(entry.z)-box[1])<box[3]:blocked=true;break
-		var transform:=HIDDEN_TREE_TRANSFORM
-		if not blocked:
-			var kind: String=key.split(":")[0]
-			var height:=detail_tree_height(kind,float(entry.id))
-			var scale:=0.9*height*float(entry.scale)/float(TREE_REFERENCE_HEIGHTS[kind])
-			transform=Transform3D(Basis(Vector3.UP,float(entry.id)*0.39).scaled(Vector3.ONE*scale),Vector3(entry.x,entry.y,entry.z))
-		set_tree_transform(key,int(entry.index),transform)
+	return footprints
+
+func sync_fill_tree(entry: Dictionary,footprints: Array) -> void:
+	var key: String=entry.key
+	var owner: Dictionary=entry.owner
+	var blocked: bool=owner.get("removed",false) or float(owner.get("amount",0))<=0
+	if not blocked and ground_cover!=null:
+		var p:=Vector2(entry.x,entry.z)
+		var species:=key.get_slice(":",0)
+		var crown:=maxf(3.25,detail_tree_height(species,float(entry.id))*.42*float(entry.scale))
+		blocked=ground_cover.blocked(p,1.25) or ground_cover.on_road(p,crown)
+	if not blocked:
+		for box in footprints:
+			if absf(float(entry.x)-box[0])<box[2] and absf(float(entry.z)-box[1])<box[3]:blocked=true;break
+	var transform:=HIDDEN_TREE_TRANSFORM
+	if not blocked:
+		var kind: String=key.split(":")[0]
+		var height:=detail_tree_height(kind,float(entry.id))
+		var scale:=0.9*height*float(entry.scale)/float(TREE_REFERENCE_HEIGHTS[kind])
+		transform=Transform3D(Basis(Vector3.UP,float(entry.id)*0.39).scaled(Vector3.ONE*scale),Vector3(entry.x,entry.y,entry.z))
+	set_tree_transform(key,int(entry.index),transform)
 
 static func detail_tree_height(kind: String, seed: float) -> float:
 	var height_roll := Forest.random_value(seed,17.0,0,78)
@@ -1966,10 +2095,28 @@ func sync_removed_resources(world_resources: Array,now: float=0.0,buildings: Arr
 	rooted_tree_stamp=rooted_signature
 	sync_tree_instances(now,buildings)
 
+## Something was felled, picked or has grown. Beside a running game the round over the plants
+## is spread over the next frames.
+var round_due:Array=[]
+func refresh_resources(world_resources: Array,now: float,buildings: Array,spread: bool) -> void:
+	if not spread:sync_removed_resources(world_resources,now,buildings);return
+	if not round_trip.is_empty():round_trip.again=true
+	round_due=[world_resources,now,buildings]
+
+func spreading() -> bool:
+	var host:=main_scene()
+	return host!=null and host.get("aside")!=null and host.aside.live()
+
+func go_round() -> void:
+	if round_due.is_empty():return
+	keep_resources(round_due[0],round_due[1],round_due[2],900,true)
+	if not round_trip.is_empty():return
+	round_due=[]
+
 ## The same look over every tree, berry and animal, a little in each frame. A whole round
 ## takes about a second.
 var round_trip:={}
-func keep_resources(world_resources: Array,now: float,buildings: Array,budget:=600) -> void:
+func keep_resources(world_resources: Array,now: float,buildings: Array,budget:=600,at_once:=false) -> void:
 	if round_trip.is_empty():round_trip={"index":0,"rooted":0,"tree":-1,"began":now}
 	var from:=Time.get_ticks_usec()
 	while Time.get_ticks_usec()-from<budget:
@@ -1981,9 +2128,14 @@ func keep_resources(world_resources: Array,now: float,buildings: Array,budget:=6
 			round_trip.resized=grow_tree_lists(now,buildings);round_trip.obstacles=companion_ground(buildings);round_trip.tree=0
 		elif int(round_trip.tree)<resources.size():
 			sync_tree(resources[int(round_trip.tree)],now,round_trip.obstacles);round_trip.tree+=1
-		elif now-float(round_trip.began)<1.0:return
+		elif not at_once and now-float(round_trip.began)<1.0:return
 		else:
-			if not fill_trees.is_empty():sync_forest_fill(buildings,round_trip.resized)
+			if not fill_trees.is_empty():
+				if not round_trip.has("plots"):round_trip.plots=fill_footprints(buildings,round_trip.resized);round_trip.fill=0
+				if round_trip.plots!=null and int(round_trip.fill)<fill_trees.size():
+					sync_fill_tree(fill_trees[int(round_trip.fill)],round_trip.plots);round_trip.fill+=1
+					continue
+			if round_trip.has("again"):round_trip={"index":0,"rooted":0,"tree":-1,"began":now};return
 			round_trip.clear();return
 
 func sync_resource(resource: Dictionary,buildings: Array) -> int:
@@ -2149,7 +2301,8 @@ func update_fish(time: float) -> void:
 			heron.visible=feeding>0.;heron.position=entry.wading;heron.rotation=Vector3(0,.35*sin(time*.3)+float(food.id),-.06*absf(sin(time*.6)))
 			HabitatFauna.bird_rest(heron,true)
 		else:HabitatFauna.fly(entry.bird,Vector3(food.x,.18,food.z),time,int(food.id)%5,true,feeding)
-		fish_models[food.id].visible=feeding>0.0
+		var shoal:Variant=fish_models.get(int(food.id))
+		if shoal!=null:shoal.visible=feeding>0.0
 		if feeding>0. and seal_food.is_empty():seal_food=food
 	if foraging_seal!=null:
 		if seal_food.is_empty():foraging_seal.hide()

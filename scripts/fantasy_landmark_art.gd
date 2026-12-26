@@ -6,6 +6,7 @@ static var paints:Dictionary={}
 var brush:SurfaceTool
 var pieces:Array=[]
 var origin:=Vector2.ZERO
+const Aside=preload("res://scripts/aside.gd")
 var layer:="stone"
 var rng:=RandomNumberGenerator.new()
 
@@ -48,6 +49,7 @@ func tri(a:Vector3,b:Vector3,c:Vector3,color:Color) -> void:
 	Paint.face(brush,a,b,c,color)
 
 func quad(a:Vector3,b:Vector3,c:Vector3,d:Vector3,color:Color) -> void:
+	Aside.breathe()
 	tri(a,b,c,color)
 	tri(a,c,d,color)
 

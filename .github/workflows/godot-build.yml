@@ -80,6 +80,7 @@ jobs:
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/woodland_ecology.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/player_expansion.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/tile_crossing.gd
+          Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/smooth_crossing.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/harbor_channel.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/harbor_growth.gd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://tests/harbor_access.gd

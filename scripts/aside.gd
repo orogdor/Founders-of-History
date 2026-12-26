@@ -31,12 +31,16 @@ var headless:=false
 var walls_due:=false
 var last_release:=0
 static var afterwards:Array[Callable]=[]
+## Nodes whose own variables the job that is under way still reads.
+static var borrowed:=PackedInt64Array()
+static var desk:RefCounted
 
 func start(tree: SceneTree) -> void:
 	if thread!=null:return
 	gate=Semaphore.new();idle=Semaphore.new();stop=false;running=false
 	afterwards.clear()
 	headless=DisplayServer.get_name()=="headless"
+	desk=self;borrowed.clear()
 	thread=Thread.new();thread.start(work)
 	# These come before any script of the frame, and before any input reaches a control.
 	tree.process_frame.connect(pause)
@@ -56,6 +60,45 @@ func submit(job: Callable,soon:=false,town: Variant=null) -> void:
 	if jobs.is_empty() and not current:waiting_since=Time.get_ticks_msec()
 	if soon:jobs.insert(mini(hurried,jobs.size()),[job,town]);hurried+=1
 	else:jobs.append([job,town])
+
+## Work on the look of a tile that is in sight. The job may read plain variables of the
+## `uses`, never ask anything of them as nodes; it hands over what it made with `later()`.
+## `first` puts it before everything that has not begun.
+func submit_look(job: Callable,uses: Array,first:=false) -> void:
+	if jobs.is_empty() and not current:waiting_since=Time.get_ticks_msec()
+	var ids:=PackedInt64Array()
+	for node:Object in uses:ids.append(node.get_instance_id())
+	var row:=[job,null,ids]
+	jobs.insert(0 if first else mini(hurried,jobs.size()),row);hurried+=1
+
+## A node that a job may be reading calls this just before it goes away.
+static func going(node: Object) -> void:
+	if desk==null or desk.thread==null or inside():return
+	if desk.released:desk.pause()
+	if borrowed.has(node.get_instance_id()):desk.finish_current()
+
+## Work on the look of the land need not be finished before a save. Whoever asked for it
+## sees by `dropped` that it does not come.
+var dropped:=0
+func drop_looks() -> void:
+	for i in range(jobs.size()-1,-1,-1):
+		if jobs[i].size()<3:continue
+		jobs.remove_at(i);dropped+=1
+		if i<hurried:hurried-=1
+
+func finish_current() -> void:
+	if thread==null or not current:return
+	pause()
+	if not current:return
+	only_this=true;stop=false;released=true;running=true
+	gate.post()
+	while not settle(1000):pass
+	only_this=false;released=false;running=false
+
+static func all_there(ids: PackedInt64Array) -> bool:
+	for id in ids:
+		if not is_instance_id_valid(id):return false
+	return true
 
 ## True inside a job: no nodes, no waiting for the renderer.
 static func inside() -> bool:
@@ -94,8 +137,10 @@ func work() -> void:
 		if trace:last_breath=Time.get_ticks_usec()
 		while not jobs.is_empty():
 			var row:Array=jobs.pop_front();current_town=row[1];current=true;hurried=maxi(0,hurried-1)
-			if row[0].is_valid():row[0].call()
-			current=false;current_town=null
+			if row.size()>2:borrowed=row[2]
+			# The nodes are looked at first: a call that belongs to a freed one must not be touched.
+			if all_there(borrowed) and row[0].is_valid():row[0].call()
+			current=false;current_town=null;borrowed=PackedInt64Array()
 			if only_this:stop=true
 			breathe()
 		inside_job=false
@@ -145,6 +190,7 @@ func share(usec:=2000) -> void:
 func drain() -> void:
 	if thread==null:return
 	pause()
+	drop_looks()
 	while busy():
 		if released:pause();continue
 		stop=false;released=true;running=true
@@ -164,11 +210,7 @@ func hand_over(town: Variant) -> void:
 		jobs.remove_at(i)
 		if i<hurried:hurried-=1
 	if not current or current_town==null or not is_same(current_town,town):return
-	only_this=true;stop=false;released=true;running=true
-	gate.post()
-	while not settle(1000):pass
-	only_this=false;released=false;running=false
-	pause()
+	finish_current();pause()
 
 func forget() -> void:
 	pause();jobs.clear();hurried=0;drain();afterwards.clear();walls_due=false

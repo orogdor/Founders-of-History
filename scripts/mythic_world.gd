@@ -478,6 +478,46 @@ func index_herds() -> void:
 
 # Only streamed village tiles pay for the terrain survey. Adjacent water tiles
 # are sampled with the same heights and river widths as the visible landscape.
+## Villages of a tile that is about to come into sight, measured beside the picture.
+var measured:={}
+func site_stamp(site:Dictionary)->String:
+	return "%s:%s:%s:%s"%[site.x,site.z,site.get("waterSource",{}),host.game.get("terrainRevision",0)] if Village.has_life(site) else ""
+
+func prepare(p:Vector2i,heights:Array,visual:PackedVector4Array)->void:
+	for site:Dictionary in host.game.mythicWorld.sites:
+		if Rules.tile(site)!=p or not Village.has_life(site):continue
+		var stamp:=site_stamp(site)
+		if measured.has(site.id) and measured[site.id].signature==stamp:continue
+		var survey:=survey_village({"tile":p,"heights":heights,"visual":visual},site,null);survey.signature=stamp
+		if measured.size()>12:drop_measured(measured.keys()[0])
+		measured[site.id]=survey
+		if survey.valid:
+			dry_camp(p);survey.look=look_stamp(site)
+			survey.lair=Habitats.build(site,true,survey.layout,survey)
+
+func drop_measured(id:Variant)->void:
+	if is_instance_valid(measured[id].lair):measured[id].lair.free()
+	measured.erase(id)
+
+func _notification(what:int)->void:
+	if what!=NOTIFICATION_PREDELETE:return
+	for id:Variant in measured.keys():drop_measured(id)
+	preload("res://scripts/resource_ground_view.gd").forget_ready()
+
+func look_stamp(site:Dictionary)->String:
+	return "%s:%s:%s:%s:%s"%[site.age,site.settled,site.loot.is_empty(),site.get("villageStyle",""),site_stamp(site)]
+
+## The first figure of a people loads its body, clothes and movements.
+var met:={}
+func meet_people()->void:
+	for site:Dictionary in host.game.get("mythicWorld",{}).get("sites",[]):
+		if met.has(site.kind) or not Folk.has(site.kind):continue
+		met[site.kind]=true
+		for rank:String in ["warrior","hand"]:Folk.make(site.kind,rank,int(site.age),int(site.id)*5,0).free()
+
+func dry_camp(p:Vector2i)->void:
+	FolkCamp.dry=host.has_method("visual_biome") and str(host.visual_biome(p.y*Grid.COLS+p.x)) in ["desert","savanna","badlands"]
+
 func survey_village(record:Dictionary,site:Dictionary,parent:Node3D) -> VillageTrails:
 	var survey:=VillageTrails.new()
 	survey.tile=record.tile
@@ -506,7 +546,7 @@ func survey_village(record:Dictionary,site:Dictionary,parent:Node3D) -> VillageT
 					for key:String in ["wood","stone","ore"]:cell.deposits[key]=true
 				world=preload("res://scripts/detail_world.gd").create(host.grid,cell,host.visual_biome(p.y*Grid.COLS+p.x),int(host.game.seed))
 			survey.record_resources(world.get("resources",[]),Vector2(offset)*VillageTrails.SIZE)
-	var view:=parent.get_parent()
+	var view:Node=parent.get_parent() if parent!=null else null
 	if view!=null and "resources" in view:survey.record_resources(view.resources)
 	if host.world_vegetation!=null:survey.record_rocks(host.world_vegetation.visible_parts(survey.tile.x,survey.tile.y))
 	if site.kind=="troll":
@@ -540,14 +580,16 @@ func refresh_detail(record: Dictionary) -> void:
 	for site: Dictionary in host.game.mythicWorld.sites:
 		if Rules.tile(site)!=record.tile:continue
 		var key:="lair:%d"%int(site.id);keep[key]=true
-		var sig:="%s:%s:%s:%s"%[site.x,site.z,site.get("waterSource",{}),host.game.get("terrainRevision",0)] if Village.has_life(site) else ""
-		var stamp:="%s:%s:%s:%s:%s"%[site.age,site.settled,site.loot.is_empty(),site.get("villageStyle",""),sig]
+		var sig:=site_stamp(site)
+		var stamp:=look_stamp(site)
 		if not record.items.has(key) or record.items[key].get_meta("stamp","")!=stamp:
 			if record.items.has(key):record.items[key].queue_free()
 			var origin:=Vector2(site.x,site.z)
 			var survey:VillageTrails=record.surveys.get(site.id)
 			if Village.has_life(site) and (survey==null or survey.signature!=sig):
-				survey=survey_village(record,site,parent);survey.signature=sig
+				survey=measured.get(site.id);measured.erase(site.id)
+				if survey!=null and survey.signature!=sig and is_instance_valid(survey.lair):survey.lair.free()
+				if survey==null or survey.signature!=sig:survey=survey_village(record,site,parent);survey.signature=sig
 				record.surveys[site.id]=survey
 			var lair:Node3D
 			if survey!=null and not survey.valid:
@@ -555,8 +597,12 @@ func refresh_detail(record: Dictionary) -> void:
 				# top of a resource; the authoritative atlas settlement is untouched.
 				lair=Node3D.new();lair.name="Lair_"+str(site.kind)
 			else:
-				FolkCamp.dry=host.has_method("visual_biome") and str(host.visual_biome(record.tile.y*Grid.COLS+record.tile.x)) in ["desert","savanna","badlands"]
-				lair=Habitats.build(site,true,survey.layout if survey!=null else {},survey)
+				dry_camp(record.tile)
+				if survey!=null and is_instance_valid(survey.lair):
+					if survey.look==stamp:lair=survey.lair
+					else:survey.lair.free()
+					survey.lair=null
+				if lair==null:lair=Habitats.build(site,true,survey.layout if survey!=null else {},survey)
 				if survey!=null:
 					origin=survey.base
 					trample(record,parent,lair,site,survey)
@@ -775,7 +821,7 @@ func update_models(stopped: bool,delta:=1.0/60.0) -> void:
 	for i in range(models.size()-1,-1,-1):
 		var model: Node3D=models[i].get_ref()
 		if not is_instance_valid(model) or model.is_queued_for_deletion():models.remove_at(i);continue
-		if not model.is_visible_in_tree():continue
+		if not model.is_inside_tree() or not model.is_visible_in_tree():continue
 		if model.has_meta("death_until"):
 			release_manual(model)
 			sleeping_in_tent(model,false)

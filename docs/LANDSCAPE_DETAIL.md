@@ -29,6 +29,8 @@ The scene keeps the open tile in its middle. When the camera is 10 m past a bord
 
 A crossing must not stop the game. `prepare_tile()` hands the ground, water, banks, mineral hills and fields of the next tiles to the worker of `aside.gd` while the camera is still on its way; `detail_neighbors.gd` sets up one finished tile a frame. Long loops in this work need `Aside.breathe()`. `detail_view.gd` keeps the stamp of the houses that it shows (`refresh_buildings`) and rebuilds only the house that has changed and those whose plots it touches; `sync_buildings` alone is for a change that the player has just made. Streets (`detail_trails.gd`) belong to their tile and are laid before the camera arrives. `move_wild_neighbours()` keeps the animals of the tiles around moving.
 
+The worker makes the whole ring two tiles from the middle ready, the way the camera moves first (`prewarm_ring`). A tile reached on foot or by camera must look like the same tile opened from the world map: miners' yards are cleared of trees on neighbours too, and a hill or field that opens later clears the wood in it (`open_glades`).
+
 `detail_view.gd` collects the real outlines of floors and trodden yards (`note_worn_ground`). Grass keeps clear of those and not of the whole plot. Beach turf follows the distance to the sea (`sea_share`, the same value the terrain shader uses), because the shore is almost level.
 
 Turf layers are brought to one family of green at the end of `detail_terrain_paint.gdshaderinc`, after the season tint. Change that line first if the grass looks too yellow or too blue.

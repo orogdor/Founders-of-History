@@ -67,6 +67,10 @@ func active(site:Dictionary,slot:int) -> bool:
 func attach_detail(parent:Node3D,p:Vector2i,heights:Array,visual:PackedVector4Array) -> void:
 	for record:Dictionary in tiles.get(p,[]):add_model(parent,record,true,heights,visual)
 
+## Models of the places on this tile, made before the tile comes into sight.
+func prepare(p:Vector2i)->void:
+	for record:Dictionary in tiles.get(p,[]):Art.models(record.site.kind,true)
+
 func add_model(parent:Node3D,record:Dictionary,detail:bool,heights:Array,visual:PackedVector4Array) -> void:
 	var site:Dictionary=record.site
 	var anchor:Dictionary=record.anchor

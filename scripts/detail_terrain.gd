@@ -118,6 +118,7 @@ static func walkable_mask(heights: Array, visual: PackedVector4Array, x: int, z:
 		visual_x.append(visual_cell)
 		visual_fraction.append(second - visual_cell)
 	for j in depth:
+		Aside.breathe()
 		var position := float(z + j) / 195.0 + 0.5
 		var second := clampf(position * 16.0, 0.0, 16.0)
 		var visual_cell := mini(15, floori(second))
@@ -156,11 +157,22 @@ static func visual_sample(values: PackedVector4Array,x: float,z: float) -> Vecto
 static func visual_rendered_height(heights: Array,values: PackedVector4Array,x: float,z: float) -> float:
 	if values.size()!=17*17:return rendered_height(heights,x,z)
 	var fx:=clampf((x/225.0+0.5)*MESH_DIVISIONS,0,MESH_DIVISIONS);var fz:=clampf((z/195.0+0.5)*MESH_DIVISIONS,0,MESH_DIVISIONS)
-	var i:=mini(MESH_DIVISIONS-1,floori(fx));var j:=mini(MESH_DIVISIONS-1,floori(fz));var u:=fx-i;var v:=fz-j
-	var x0:=-112.5+float(i)*225.0/MESH_DIVISIONS;var z0:=-97.5+float(j)*195.0/MESH_DIVISIONS
-	var x1:=x0+225.0/MESH_DIVISIONS;var z1:=z0+195.0/MESH_DIVISIONS
-	var a:=visual_sample(values,x0,z0).z;var b:=visual_sample(values,x1,z0).z;var c:=visual_sample(values,x0,z1).z;var d:=visual_sample(values,x1,z1).z
-	return a+u*(b-a)+v*(c-a) if u+v<=1.0 else d+(1-u)*(c-d)+(1-v)*(b-d)
+	var i:=mini(MESH_DIVISIONS-1,int(fx));var j:=mini(MESH_DIVISIONS-1,int(fz));var u:=fx-i;var v:=fz-j
+	# All four corners of a mesh cell lie in one cell of the coarser samples. This is asked
+	# hundreds of thousands of times while a town is laid out, so nothing is called here.
+	var at:=(j/FINE)*17+i/FINE
+	var a:=values[at].z;var b:=values[at+1].z;var c:=values[at+17].z;var d:=values[at+18].z
+	var s0:=float(i%FINE)/FINE;var t0:=float(j%FINE)/FINE;var s1:=s0+1.0/FINE;var t1:=t0+1.0/FINE
+	var west:=a+(c-a)*t0;var east:=b+(d-b)*t0
+	var west_far:=a+(c-a)*t1;var east_far:=b+(d-b)*t1
+	if u+v<=1.0:
+		var near_:=west+(east-west)*s0
+		return near_+u*(east-west)/FINE+v*(west_far+(east_far-west_far)*s0-near_)
+	var far_:=west_far+(east_far-west_far)*s1
+	return far_-(1.0-u)*(east_far-west_far)/FINE+(1.0-v)*(west+(east-west)*s1-far_)
+
+## Mesh cells in one cell of the samples, on each side.
+const FINE:=MESH_DIVISIONS/16
 
 
 static func rendered_height_grid(values: PackedVector4Array) -> PackedFloat32Array:
