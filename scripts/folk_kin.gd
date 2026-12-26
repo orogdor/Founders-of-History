@@ -179,7 +179,7 @@ static func cub(site: Dictionary,life: Dictionary,now: float,place: Dictionary,s
 		"sniff":life.goal=fire+Vector2.from_angle(id+floori(now/16.)*1.1)*(float(place.seat)+3.);life.face=life.goal*2.-fire;life.clip="sniff"
 		"follow":
 			var old: Variant=spots.get(0);life.speed=1.1
-			if old is Vector2:life.goal=old+old.direction_to(fire).rotated(.6)*2.7;life.face=old
+			if old is Vector2:life.goal=old+(old as Vector2).direction_to(fire).rotated(1.75)*2.5;life.face=old if fposmod(now,14.)<8. else fire
 			else:life.goal=fire+Vector2.from_angle(3.)*(float(place.seat)+1.);life.face=fire
 			life.clip=["idle_2","scratch","listen","stretch"][posmod(floori(now/6.),4)]
 	return life
@@ -193,25 +193,34 @@ static func step(world: Node,model: Node3D,record: Dictionary,stopped: bool,delt
 		return
 	if not model.visible:model.show();model.remove_meta("motion_started")
 	var origin: Vector2=survey.base if survey!=null else Vector2(float(site.x),float(site.z));var place: Dictionary=survey.layout if survey!=null else Village.layout(site)
-	var size:=float(model.get_meta("kin_size",1.));var member:=20+i;var key:=str(site.id);var folk: Dictionary=world.village_spots.get(key,{})
+	var size:=float(model.get_meta("kin_size",1.));var folk: Dictionary=world.village_spots.get(str(site.id),{})
 	var spots: Dictionary={}
 	for m: Variant in folk:spots[m]=folk[m]-origin
-	var life:=plan(site,i,who,now,place,spots);var goal:=origin+Vector2(life.goal);var here:=Vector2(model.position.x,model.position.z) if model.has_meta("motion_started") else goal
-	if survey!=null and not life.has("direct") and life.act not in ["sleep","quern","tub","line","cook"] and not survey.walkable(goal):goal=open_ground(model,survey,goal,origin+gap(place,kind,i,1.3))
+	var life:=plan(site,i,who,now,place,spots);var goal:=origin+Vector2(life.goal)
+	# Some places are right against a thing: the way leads to the nearest free ground, the last steps go straight there.
+	var exact: bool=life.act in ["sleep","quern","tub","line","cook"];var via:=goal
+	if survey!=null and not life.has("direct") and not survey.walkable(goal):
+		via=open_ground(model,survey,goal,origin+gap(place,kind,i,1.3))
+		if not exact:goal=via
+	var here:=Vector2(model.position.x,model.position.z) if model.has_meta("motion_started") else goal
 	var away:=here.distance_to(goal);var target:=goal;var walking:=false;var speed:=float(Village.SPEED[kind])*float(life.speed)*(lerpf(1.,size,.55))
 	if away>.3 and not stopped:
 		if not life.has("direct") or away>3.:
-			if survey!=null and here.distance_squared_to(goal)>.09:target=world.route_waypoint(model,survey,here,goal)
+			if survey!=null and survey.walkable(here) and here.distance_squared_to(via)>.16:
+				target=world.route_waypoint(model,survey,here,via)
+				if target.distance_squared_to(here)<.0025 and here.distance_squared_to(via)<.8:target=goal
 		elif model.has_meta("way_goal"):model.remove_meta("way_goal")
+		# On the way people keep apart; the young ones sit down as close to each other as they like.
 		var others: Array=[]
-		for m: Variant in folk:others.append(folk[m])
-		for other: Node3D in world.kin_of(site.id):
-			if other!=model:others.append(Vector2(other.position.x,other.position.z))
+		if away>2.2:
+			for m: Variant in folk:others.append(folk[m])
+			for other: Node3D in world.kin_of(site.id):
+				if other!=model:others.append(Vector2(other.position.x,other.position.z))
 		var top:=speed
 		if life.has("lead"):top=speed*clampf(away/.9,.55,1.5)
 		if model.has_meta("rise_until") and now<float(model.get_meta("rise_until")):top=0.
 		var next:=VillagerMotion.move(model,here,target,here+(goal-here)*4. if life.has("lead") else goal,top,delta,others)
-		here=next if survey==null or life.act=="sleep" and away<2. else survey.step_round(here,next,target)
+		here=next if survey==null or exact and away<2. else survey.step_round(here,next,target)
 		walking=float(model.get_meta("walk_speed",0.))>.10 and target.distance_squared_to(here)>.0004
 	elif not stopped:
 		model.set_meta("walk_speed",move_toward(float(model.get_meta("walk_speed",0.)),0.,3.*delta))

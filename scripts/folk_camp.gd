@@ -238,7 +238,7 @@ static func adorn(parent: Node3D,site: Dictionary,place: Dictionary,survey: Vari
 				var yaw:=yaw_to(at,place.fire)+draw.randf_range(-.35,.35) if item[6] else yaw_to(place.fire,at)
 				# Where the families of the camp find it (folk_kin.gd): place and the way it looks.
 				var word:=str(item[0]).trim_prefix(kind+"_")
-				bar(survey,at+base,yaw,word,(.74 if item[0]=="@home" else 1.)*(.62 if kind=="goblin" and word in ["quern","tub"] else 1.))
+				bar(survey,at+base,yaw,word,(.74 if item[0]=="@home" else 1.)*(.3 if kind=="goblin" and word in ["quern","tub"] else 1.))
 				if word in ["quern","tub","dryline","line"]:
 					if not place.has("work"):place.work={}
 					place.work["line" if word=="dryline" else word]=[at,Vector2(sin(yaw),cos(yaw))]
