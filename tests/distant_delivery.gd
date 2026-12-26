@@ -47,6 +47,14 @@ func _initialize()->void:
 	assert(is_same(District.hopeless_site(town).building,mine))
 	town.team=0
 	assert(District.hopeless_site(town).is_empty(),"A player's order is never dropped")
+	# A site with all its materials on the spot still gets a crew.
+	var here:={"id":2,"c":1,"r":1,"team":1}
+	var away:={"c":3,"r":1}
+	var open_jobs:=[{"ctx":here,"index":1,"building":{"type":"house","materialsRemaining":6.}},{"ctx":away,"index":0,"building":{"type":"tinmine","materialsRemaining":0.}}]
+	var gang:=[{"job":"1:1:1","c":1,"r":1},{"job":"1:1:1","c":1,"r":1}]
+	var picks:=[0,0]
+	District.route_spare_crews(here,open_jobs,gang,picks,{"1:1:1":0.,"3:1:0":0.})
+	assert(1 in picks,"The mine waits for hands")
 	for world in 60:
 		for rivals in [2,3,4,5]:
 			var rulers:=[]

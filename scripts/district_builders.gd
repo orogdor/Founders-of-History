@@ -191,7 +191,8 @@ static func route_spare_crews(parent:Dictionary,jobs:Array,workers:Array,choices
   else:covered[index]=true
  if idle.is_empty():return
  for j in jobs.size():
-  if covered.has(j) or float(available.get(keys[j],0))<=0.:continue
+  # A site with all its materials on the spot needs hands, not a cart.
+  if covered.has(j) or (float(available.get(keys[j],0))<=0. and float(jobs[j].building.get("materialsRemaining",0))>0.):continue
   var best:=-1
   var distance:=INF
   for i:int in idle:
@@ -234,7 +235,10 @@ static func schedule(parent:Dictionary,jobs:Array,workers:Array,count:int,flood_
    if task.building.erase("floodDelayed") and task.building.get("status","")==HIGH_WATER_WAIT:task.building.status="Waiting for a builder"
    open.append(task);indices.append(j)
  if delayed.is_empty():
-  parent.erase("hadFloodedWork");return keep_local_shift(parent,jobs,workers,BuilderSim.assign_sites(parent,jobs,workers,count))
+  parent.erase("hadFloodedWork")
+  var choices:=keep_local_shift(parent,jobs,workers,BuilderSim.assign_sites(parent,jobs,workers,count))
+  if not unladen.is_empty():route_spare_crews(parent,jobs,workers,choices,unladen)
+  return choices
  parent.hadFloodedWork=true
  var result:Array=[];result.resize(mini(count,workers.size()));result.fill(-1)
  var available:Array=[];var slots:Array[int]=[]

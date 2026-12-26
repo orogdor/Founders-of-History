@@ -306,11 +306,15 @@ func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Ar
     if candidate.type=="barracks":return candidate
  # Once the realm digs copper and tin or iron ore, one garrison town turns it
  # into metal. Without this the army would carry stone axes in every era.
- if age in [1,2] and pending<5 and pop>=14 and homes>=4 and not realm.get("foodShortage",false) and not realm.get("waterShortage",false) and Economy.ready(city.economy,team,"barracks"):
+ # Whatever the next era waits for comes first.
+ if age in [1,2] and pending<5 and pop>=14 and homes>=4 and not science.get("ageWait") is Dictionary and not realm.get("foodShortage",false) and not realm.get("waterShortage",false) and Economy.ready(city.economy,team,"barracks"):
   var works:Dictionary=preload("res://scripts/ai_rural.gd").realm_works(state,team)
   var metal:=""
   if works.has("coppermine") and works.has("tinmine") and not works.has("bronze_foundry"):metal="bronze_foundry"
   elif age==2 and works.has("mine") and not works.has("smelter"):metal="smelter" if Economy.ready(city.economy,team,"coal") else "coal"
+  # Ore under the town itself is dug here; the outlying planner leaves it alone.
+  for type:String in preload("res://scripts/ai_rural.gd").missing_metal(state,city):
+   if type not in excluded and str(build_rule.call(type)).is_empty() and Economy.can_afford(stock,Economy.DATA.data.buildings[type].cost):metal=type;break
   if not metal.is_empty() and metal not in excluded and not buildings.any(func(b):return b.type==metal and float(b.get("hp",0))>0):
    plan_foundation=[metal]
    add_candidate(metal,309,TranslationServer.translate("Metal for the army"),true)
