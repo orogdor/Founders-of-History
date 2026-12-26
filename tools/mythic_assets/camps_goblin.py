@@ -1,6 +1,6 @@
 """Warrens and stilt villages of the goblins: everything is found, stolen, bent and used again."""
 from campkit import *
-from camps_orc import horned
+from camps_orc import horned,kettle
 SCRAP=("#d8b88c","#b99468","#c9a77e","#9c7c5a","#e2cba4","#a58a6c")
 PAINT=("#8fa9ad","#b3705a","#a9b083","#c9a45c","#7f8f9c")
 def scrap(a):
@@ -253,4 +253,4 @@ def goblin_shrooms(a):
     for i in range(9):q=i*2.4;d=.10+.07*i;mushroom(a,(d*np.cos(q),0,d*np.sin(q)),(.24,.17,.13,.20,.09,.12,.15,.08,.10)[i],("#b3573a","#c98a4a","#b3573a","#a88f6a")[i%4])
 LIST={"goblin_burrow_1":lambda a:burrow(a,0),"goblin_burrow_2":lambda a:burrow(a,1),"goblin_burrow_3":lambda a:burrow(a,2),"goblin_hall_burrow":burrow_hall,
  "goblin_stilt_1":lambda a:stilt(a,0),"goblin_stilt_2":lambda a:stilt(a,1),"goblin_stilt_3":lambda a:stilt(a,2),"goblin_hall_stilt":stilt_hall,
- "goblin_food":goblin_food,"goblin_materials":goblin_materials,"goblin_craft":goblin_craft,"goblin_water":goblin_water,"goblin_fire":goblin_fire,"goblin_seat":goblin_seat,"goblin_wood":goblin_wood,"goblin_block":goblin_block,"goblin_post":goblin_post,"goblin_trap":goblin_trap,"goblin_loot":goblin_loot,"goblin_junk":goblin_junk,"goblin_tower":goblin_tower,"goblin_fence_1":lambda a:goblin_fence(a,0),"goblin_fence_2":lambda a:goblin_fence(a,1),"goblin_line":goblin_line,"goblin_shrooms":goblin_shrooms}
+ "goblin_food":goblin_food,"goblin_materials":goblin_materials,"goblin_craft":goblin_craft,"goblin_water":goblin_water,"goblin_fire":goblin_fire,"goblin_seat":goblin_seat,"goblin_wood":goblin_wood,"goblin_block":goblin_block,"goblin_post":goblin_post,"goblin_trap":goblin_trap,"goblin_loot":goblin_loot,"goblin_junk":goblin_junk,"goblin_tower":goblin_tower,"goblin_fence_1":lambda a:goblin_fence(a,0),"goblin_fence_2":lambda a:goblin_fence(a,1),"goblin_line":goblin_line,"goblin_shrooms":goblin_shrooms,"goblin_kettle":lambda a:kettle(a,.72,"#5f7a35")}

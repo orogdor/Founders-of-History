@@ -44,7 +44,7 @@ const CLIPS:={
 }
 ## Tööriist käes (vt tool_mesh): klipp -> tööriist.
 const TOOLS:={"show_find":"coin","hone":"blade","parry":"club","lunge":"blade","feint":"blade","chop":"axe","hammer":"hammer","smash":"club","spar":"club","sharpen":"blade","gnaw":"bone",
-	"drink":"horn","roast":"spit","tinker":"gadget","count":"coin","dig":"stick","drum":"stick","haul":"load","eat_bowl":"meat",
+	"drink":"cup","stir":"ladle","tend":"herbs","roast":"spit","tinker":"gadget","count":"coin","dig":"stick","drum":"stick","haul":"load","eat_bowl":"meat",
 	"scoop":"bucket","water_walk":"bucket","pour":"bucket","lift":"load","shoulder":"boulder","signal":"horn","escape":"sack"}
 ## Kui palju käsi keha ette tuua (radiaanides), et tööd tehakse keha ees, mitte laiali kätega.
 const INWARD:={"chop":.55,"smash":.5,"hammer":.45,"scrape":.55,"push":.45,"lift":.75,"scoop":.6,"tend":.7,"dig":.65,
@@ -424,11 +424,21 @@ static func gesture(name: String,bone: String,t: float) -> Vector3:
 
 # ---------------------------------------------------------------- tööriistad käes
 
+## Names of the models in assets/mythic/tools where they differ.
+const BODY:={"boulder":Vector3(-.55,1.86,.0),"bucket":Vector3(-.545,1.01,.26),"load":Vector3(0,1.20,.50)}
+const OWN:={"club":"maul","gadget":"cog","load":"logs","bucket":"pail"}
 ## Tööriist paremasse kätte. Mõõdud olendi järgi (size = puusa kõrgus). Puit, kivi ja nahk
 ## kasutavad samu käsitsi maalitud tekstuure nagu külade hooned; terad on vormitud
 ## (väljapressitud kontuurid), mitte kastid.
 static func tool_mesh(tool: String,size: float) -> Node3D:
 	var root:=Node3D.new();root.name="Tool_"+tool
+	var own: String=OWN.get(tool,tool)
+	if ResourceLoader.exists("res://assets/mythic/tools/tool_"+own+".glb"):
+		var piece: MeshInstance3D=load("res://scripts/folk_camp.gd").tool(own);var unit:=size/1.05;piece.scale=Vector3.ONE*unit*(.26 if tool=="boulder" else 1.)
+		piece.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# What hangs from the hand hangs along the fingers.
+		if tool=="sack":piece.basis=Basis(Vector3.UP,Vector3.LEFT,Vector3.BACK).scaled(Vector3.ONE*unit)
+		root.add_child(piece);return root
 	var wood:=painted(Color("9a7a55"),"bark");var dark_wood:=painted(Color("6e5238"),"bark")
 	var iron:=material(Color("7f858c"),.4);var bronze:=material(Color("a8773f"),.45)
 	var stone:=painted(Color("9b968a"),"stone");var bone_:=material(Color("e9dfc6"),.8);var hide:=painted(Color("8a6a4c"),"hide")
@@ -551,6 +561,7 @@ static func prism(outline: PackedVector2Array,thickness: float) -> ArrayMesh:
 ## Näitab käes selle klipi tööriista (teised peidetakse). Kinnitused tehakse esimesel vajadusel.
 static func show_tool(model: Node3D,clip: String) -> void:
 	var want: String=TOOLS.get(clip,"")
+	if want in ["blade","club"] and bool(model.get_meta("armed",false)):want=""   # the own weapon is in hand
 	var holder: Node3D=model.get_meta("tool_holder") if model.has_meta("tool_holder") else null
 	if holder==null:
 		if want.is_empty():return
@@ -568,16 +579,13 @@ static func show_tool(model: Node3D,clip: String) -> void:
 		holder.set_meta("size",hips)
 		model.set_meta("tool_holder",holder)
 	for child in holder.get_children():child.visible=child.name=="Tool_"+want
-	var shoulder_load: Node3D=model.get_node_or_null("Tool_boulder")
-	if shoulder_load:shoulder_load.visible=want=="boulder"
-	if want=="boulder":
-		# kivirahn õlal: mudeli küljes parema õla kohal (kõnnil kõigub keha temaga koos piisavalt vähe)
-		if shoulder_load==null:
-			var skeleton:=model.find_child("Skeleton3D",true,false) as Skeleton3D
-			var shoulder:=skeleton.get_bone_global_rest(Folk.bone(skeleton,"arm_upper_R")).origin
-			var load:=tool_mesh("boulder",float(holder.get_meta("size",1.0)));load.name="Tool_boulder"
-			var k:=float(holder.get_meta("size",1.0))
-			load.position=Vector3(shoulder.x*1.45,shoulder.y+k*.29,0.0);model.add_child(load)
+	# Loads are carried by the body, not by one fist: a boulder on the shoulder, logs before the chest, a pail at the side.
+	for name: String in BODY:
+		var held: Node3D=model.get_node_or_null("Tool_"+name)
+		if held!=null:held.visible=want==name
+	if BODY.has(want):
+		if not model.has_node("Tool_"+want):
+			var k:=float(holder.get_meta("size",1.0));var load:=tool_mesh(want,k);load.name="Tool_"+want;load.position=(BODY[want] as Vector3)*k/1.05;model.add_child(load)
 		return
 	if want.is_empty() or holder.has_node("Tool_"+want):return
 	var tool:=tool_mesh(want,float(holder.get_meta("size",1.0)))

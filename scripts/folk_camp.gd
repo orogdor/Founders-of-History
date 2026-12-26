@@ -53,6 +53,13 @@ static func model(name: String) -> Mesh:
 	if not meshes.has(name):
 		var scene: Node=(load(DIR+name+".glb") as PackedScene).instantiate();meshes[name]=(scene.find_children("*","MeshInstance3D",true,false)[0] as MeshInstance3D).mesh if not scene is MeshInstance3D else (scene as MeshInstance3D).mesh;scene.free()
 	return meshes[name]
+## Hand tools and work pieces (tools/mythic_assets/toolbox.py), in the common body space of mythic_work_art.gd.
+const TOOLS:="res://assets/mythic/tools/tool_"
+static func tool(name: String,kind:="orc",age:=1) -> MeshInstance3D:
+	var key:="tool:"+name
+	if not meshes.has(key):
+		var scene: Node=(load(TOOLS+name+".glb") as PackedScene).instantiate();meshes[key]=(scene.find_children("*","MeshInstance3D",true,false)[0] as MeshInstance3D).mesh if not scene is MeshInstance3D else (scene as MeshInstance3D).mesh;scene.free()
+	var node:=MeshInstance3D.new();node.mesh=meshes[key];dress(node,name,kind,age);return node
 # ---------------------------------------------------------------- standing things up
 static func stand(parent: Node3D,name: String,kind: String,age: int,at: Vector2,yaw:=0.,scl:=1.,far:=0.,span:=0.) -> Node3D:
 	var body:=Node3D.new();body.name=name.to_pascal_case();body.position=Vector3(at.x,0,at.y);body.rotation.y=yaw;body.scale=Vector3.ONE*scl
@@ -150,6 +157,7 @@ static func furnish(parent: Node3D,site: Dictionary,place: Dictionary) -> void:
 		stand(parent,"troll_rocks",kind,age,w);stand(parent,"troll_bones",kind,age,r,.7,1.,150.)
 		return
 	stand(parent,kind+"_wood",kind,age,w,0.,1.,150.);stand(parent,kind+"_block",kind,age,w+to_fire*.8,1.1,1.,90.)
+	var pot: Vector2=load("res://scripts/mythic_village_life.gd").kettle(place);stand(parent,kind+"_kettle",kind,age,pot,yaw_to(pot,hearth),1.,140.)
 	if kind=="orc":
 		stand(parent,"orc_hideframe",kind,age,r,yaw_to(r,hearth),1.,150.)
 		stand(parent,"orc_shrine",kind,age,place.grove,yaw_to(place.grove,hearth),1.,170.);stand(parent,"orc_dummy",kind,age,place.dummy,yaw_to(place.dummy,hearth),1.,130.)
@@ -176,6 +184,7 @@ const EXTRAS:={
 ## Places that people walk to or work at, kept clear of everything else: [centre, radius].
 static func busy(site: Dictionary,place: Dictionary) -> Array:
 	var list:=[[place.fire,float(place.seat)+1.5],[place.wood,2.7],[place.rack,1.9],[place.lookout,1.1]]
+	if site.kind!="troll":list.append([load("res://scripts/mythic_village_life.gd").kettle(place),1.3])
 	for p: Dictionary in place.get("plots",[]):list.append([p.at,(FOOT["%s_%s"%[site.kind,p.role]].length()*float(p.scale)+.5) if p.role in ["hall","home"] else 2.5]);list.append([p.entry,1.5])
 	for key: String in ["craft","dummy","water","cache"]:
 		if place.has(key):list.append([place[key],1.9])

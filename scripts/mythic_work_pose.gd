@@ -130,7 +130,7 @@ static func animate(model:Node3D,kind:String,clip:String,loaded:bool,player:Anim
 	var camera:=model.get_viewport().get_camera_3d() if model.is_inside_tree() else null
 	if camera and camera.global_position.distance_squared_to(model.global_position)>NEAR*NEAR:
 		release(model)
-		if clip=="shoulder" and model.has_node("Tool_boulder"):model.get_node("Tool_boulder").show()
+		Motion.show_tool(model,clip)
 		return
 	if not model.has_meta("work_pose"):
 		var fresh:=new()
@@ -143,8 +143,8 @@ static func animate(model:Node3D,kind:String,clip:String,loaded:bool,player:Anim
 	elif not rig.fallback and model.has_meta("tool_holder"):
 		rig.fallback=model.get_meta("tool_holder")
 		rig.fallback.hide()
-	if clip=="shoulder" and model.has_node("Tool_boulder"):
-		model.get_node("Tool_boulder").hide()
+	for name:String in Motion.BODY:
+		if model.has_node("Tool_"+name):model.get_node("Tool_"+name).hide()
 	var t:=player.current_animation_position/maxf(.001,player.current_animation_length)
 	rig.apply(clip,t,loaded)
 

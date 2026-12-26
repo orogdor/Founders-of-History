@@ -20,7 +20,12 @@ const SPEED:={"orc":1.45,"goblin":1.75,"troll":1.15}
 const ORC_DAY:=["chop","hides","carry","patrol","tend","train","gather"]
 const GOBLIN_NIGHT:=["loot","sneak","carry","patrol","trap","salvage"]
 const TROLL_NIGHT:=["smash","carry","patrol","boulder","track"]
-const ACTS:=["guard","sit","eat","sleep","chop","smash","hides","loot","carry","patrol","sneak","craft","fetch","tend","train","trap","boulder","gather","salvage","track","offering"]
+## The first two of a camp lead it: the chief oversees, holds council and trains, the shaman brews, prays and tends the grove.
+## With too few grown hands at home they take ordinary work like everyone else.
+const LEADERS:={
+	"orc":[["oversee","council","train","patrol"],["brew","council","rite","tend"]],
+	"goblin":[["tally","oversee","tally","sneak"],["brew","salvage","rite","brew"]]}
+const ACTS:=["guard","sit","eat","sleep","chop","smash","hides","loot","carry","patrol","sneak","craft","fetch","tend","train","trap","boulder","gather","salvage","track","offering","council","oversee","rite","brew","tally"]
 ## Sama tegevuse eri vormid (klipid), vahelduvad umbes 45 mänguminuti kaupa ja on igal elanikul eri ajal.
 const VARIANTS:={
 	"orc":{"eat":["eat_bowl","roast","gnaw","drink"],"sit":["sit_rest","drum","sharpen","laugh"],"craft":["hammer","hammer","hone"],"guard":["lookout","alert","idle"]},
@@ -52,19 +57,30 @@ static func watch(site: Dictionary, time: float, away: int=-1) -> int:
 	var members: Array=site.get("members",[])
 	if members.size()<3:return -1
 	var shift:=floori((480.0+time)/360.0)
-	for offset in members.size():
-		var i:=posmod(shift+offset,members.size())
-		if i!=away and float(members[i].get("hp",0))>0:return i
+	for leaders: bool in [false,true]:
+		for offset in members.size():
+			var i:=posmod(shift+offset,members.size())
+			if not leaders and i<2 and LEADERS.has(str(site.kind)):continue
+			if i!=away and float(members[i].get("hp",0))>0:return i
 	return -1
 
 # Choose the first living, present member after the watch. An absent
 # workshop keeper should not silently cost the whole settlement its shift.
 static func worker(site: Dictionary,sentry: int,away: int) -> int:
 	var members:Array=site.members
-	for k in members.size():
-		var i:=posmod(sentry+1+k,members.size())
-		if i!=sentry and i!=away and float(members[i].get("hp",0.))>0.:return i
+	for leaders: bool in [false,true]:
+		for k in members.size():
+			var i:=posmod(sentry+1+k,members.size())
+			if not leaders and i<2 and LEADERS.has(str(site.kind)):continue
+			if i!=sentry and i!=away and float(members[i].get("hp",0.))>0.:return i
 	return -1
+
+## Chief and shaman keep to their own work while others can do the rest.
+static func leads(site: Dictionary,member: int,sentry: int,away: int,artisan: int) -> bool:
+	if member>1 or not LEADERS.has(str(site.kind)):return false
+	for i in range(2,site.members.size()):
+		if i!=sentry and i!=away and i!=artisan and float(site.members[i].hp)>0.:return true
+	return false
 
 # Number only field workers. The usual goblin camp has ONE field worker
 # and a troll lives alone. Each needs a full rotation during waking hours.
@@ -91,9 +107,12 @@ static func duty(site: Dictionary,member: int,time: float,sentry: int,away: int=
 	if member==artisan:
 		if kind=="orc":return "craft" if hour<15. else "fetch"
 		return "fetch" if fposmod(time,90.)<24. else "craft"
+	if leads(site,member,sentry,away,artisan):
+		var turn:=floori(fposmod(time,1440.)/120.) if kind=="orc" else floori(night/80.)
+		return LEADERS[kind][member][posmod(offset+floori(time/1440.)+turn,4)]
 	var slot:=0
 	for i in member:
-		if i!=sentry and i!=artisan and i!=away and float(site.members[i].hp)>0.:slot+=1
+		if i!=sentry and i!=artisan and i!=away and float(site.members[i].hp)>0. and not leads(site,i,sentry,away,artisan):slot+=1
 	if kind=="orc":
 		# A second collection window straight after lunch gives a field
 		# worker up to four hours for a distant shore. The artisan keeps
@@ -116,6 +135,21 @@ static func update_duties(site: Dictionary, time: float, raids: Array) -> void:
 		elif i==away:person.duty="raid"
 		elif site.phase in ["alert","attack","migrate"]:person.duty=site.phase
 		else:person.duty=duty(site,i,time,guard,away,artisan)
+
+## Where the shaman's kettle stands: beside the larder (folk_camp.gd puts it there).
+static func kettle(place: Dictionary) -> Vector2:
+	for p: Dictionary in place.get("plots",[]):
+		if p.role=="food":
+			var way: Vector2=(p.entry-p.at).normalized();return p.at+way*(p.entry-p.at).length()*.62+way.orthogonal()*(2.3 if place.seat>3. else 1.7)
+	return place.fire+Vector2(float(place.seat)+1.6,0)
+
+## An orc evening: the chief tells a tale and the others listen, laugh and drink; then the shaman drums and they dance.
+static func evening(site: Dictionary,member: int,time: float) -> String:
+	var beat:=fposmod(time+float(site.get("id",0))*7.,76.)
+	if beat<30.:return "tell" if member==0 else "listen_sit"
+	if beat<37.:return "drink" if member==0 else "laugh"
+	if beat<64.:return "drum" if member==1 else "laugh" if member==0 else ["dance","sit_rest","dance","sharpen"][posmod(member,4)]
+	return ["drink","sit_rest","laugh","drink"][posmod(member+floori(beat/7.),4)]
 
 static func plan(site: Dictionary,member: int,time: float,places: Dictionary={}) -> Dictionary:
 	var kind:=str(site.kind);var place:=layout(site) if places.is_empty() else places
@@ -151,7 +185,7 @@ static func plan(site: Dictionary,member: int,time: float,places: Dictionary={})
 		"sit","eat":
 			var a:=member*TAU/(4. if kind=="goblin" else 5.)+.3
 			goal=fire+Vector2(cos(a),sin(a))*float(place.seat);face=fire
-			clip=variant(kind,act,member,time,act);rate=.8
+			clip=evening(site,member,time) if kind=="orc" and act=="sit" else variant(kind,act,member,time,act);rate=.8
 			if clip=="show_find" and site.get("loot",{}).is_empty():clip="sit_rest"
 			if clip=="dance":
 				# Dance next to the log, not balanced on its rim.
@@ -198,9 +232,32 @@ static func plan(site: Dictionary,member: int,time: float,places: Dictionary={})
 			var a:=member*1.7+floori(time/60.0)*.9
 			goal=grove+Vector2(cos(a),sin(a))*1.2;face=grove;clip="pick";rate=.9
 		"train":
+			# Bouts at the straw enemy: ready, two strokes, a parry, a heavy blow.
 			var dummy: Vector2=place.get("dummy",fire)
 			var a:=member*2.1
-			goal=dummy+Vector2(cos(a),sin(a))*1.25;face=dummy;clip="parry" if fposmod(time+member*3.,9.)<2.8 else "spar"
+			goal=dummy+Vector2(cos(a),sin(a))*1.45;face=dummy
+			clip=["brace","spar","spar","parry","brace","cleave","brace","spar","parry"][posmod(floori((time+member*3.)/1.35),9)]
+		"council":
+			# Chief and shaman before the door of the hall.
+			var door: Vector2=place.get("hall",fire);var side:=door.direction_to(fire).orthogonal()*(.85 if member==0 else -.85)
+			goal=door+side;face=door-side;clip=["talk","idle_3","talk_point","talk","yes","laugh_stand"][posmod(floori(time/6.5)+member*3,6)]
+			if clip=="laugh_stand":clip="idle_2"
+		"oversee":
+			# Stands by the others, watches, points, nods.
+			var spots: Array=[place.get("craft",fire),place.wood,place.get("dummy",place.rack)] if kind=="orc" else [place.get("craft",fire),place.rack,place.wood]
+			var spot: Vector2=spots[posmod(floori(time/34.)+int(site.get("id",0)),3)]
+			goal=spot+spot.direction_to(fire).rotated(.95)*(3.4 if kind=="orc" else 2.3);face=spot
+			clip=["idle_2","talk_point","idle_3","yes","talk_point","scratch"][posmod(floori(time/5.5),6)]
+		"rite":
+			var grove: Vector2=place.get("grove",fire)
+			var stand:=1.75 if kind=="orc" else float(place.seat)*.62
+			goal=grove+(grove.direction_to(fire) if grove!=fire else Vector2.from_angle(1.9))*stand;face=grove;clip="pray" if fposmod(time,17.)<11.2 else "cheer"
+		"brew":
+			var pot:=kettle(place);goal=pot+pot.direction_to(fire)*(.72 if kind=="orc" else .50);face=pot;clip="stir" if fposmod(time,21.)<15.6 else "tend"
+		"tally":
+			var r: Vector2=place.rack
+			goal=r+fire.direction_to(r)*1.12;face=r
+			clip=["count","inspect","count","show_find" if not site.get("loot",{}).is_empty() else "scratch","rummage"][posmod(floori(time/8.),5)]
 		"trap":
 			# püünis laagri serval: kaevab augu ja seab silmuse
 			var stake:=posmod(member+floori(time/40.),6)
@@ -217,5 +274,5 @@ static func plan(site: Dictionary,member: int,time: float,places: Dictionary={})
 			goal=Vector2(cos(ph),sin(ph))*float(place.patrol)+fire*.5;face=goal+Vector2(-sin(ph),cos(ph))
 			clip="prowl" if act=="sneak" or kind=="goblin" else "walk"
 	# Watch and rounds are walked in arms; at work, meals and rest they stand by the wall.
-	var armed:=act in ["guard","patrol","sneak","track"] and clip!="signal"
+	var armed:=act in ["guard","patrol","sneak","track","train"] and clip!="signal" or act in ["council","oversee","rite"] and member==1
 	return {"act":act,"goal":goal,"face":face,"clip":clip,"rate":rate,"armed":armed}

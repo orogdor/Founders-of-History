@@ -332,6 +332,11 @@ def orc_tower(a):
 def orc_gate(a):
     for sx in (1,-1):great_tusk(a,sx*1.65,0,3.7,.21,.9);a.on("timber","#7d674f").trunk((sx*2.15,-.5,-.15),(sx*2.10,3.45,-.10),.15,.13,n=13,point=.24);a.on("gear").bind((sx*2.11,2.7,-.11),UP,.16,4,.022);a.flag((sx*2.15-.32,2.55,.09),(sx*2.15+.32,2.55,.09),1.35)
     a.on("timber","#7d674f").trunk((-2.5,3.05,-.12),(2.5,3.10,-.10),.13,.12,n=12);a.on("gear").horned((0,3.30,.05),.62,(0,-.15,1),1.8);trophies(a,3.02,.05,0,6,.42)
+def kettle(a,s=1.,tint="#6d5a2e",dark=True):
+    """A squat kettle on three stones over embers, low enough to stir standing."""
+    for q in (.5,2.6,4.7):a.stone((.36*s*np.cos(q),.10*s,.36*s*np.sin(q)),.17*s,(1,1.05,1),9)
+    for i in range(5):q=i*1.3;a.on("timber","#2c2420").trunk((.42*s*np.cos(q),.05,.42*s*np.sin(q)),(.05*np.cos(q),.13*s,.05*np.sin(q)),.045*s,.035*s,n=8,cut="#1c1714")
+    a.on("glow","#ff6a1a");a.dots([(.12*s*np.cos(q),.10*s,.12*s*np.sin(q)) for q in (.2,1.6,3.,4.4,5.6)],UP,.05*s,0);a.on("gear").pot((0,.24*s,0),.40*s,.50*s,feet=False,soup=tint);[a.on("mudplaster",tint).ball((x*s,.655*s,z*s),r*s,0,(1,.55,1),8) for x,z,r in ((.10,.08,.05),(-.12,-.05,.04),(.02,-.16,.035))];a.on("gear")
 def orc_net(a):
     """Fish and herbs drying on a long line between forked poles."""
     for x in (-1.7,0,1.7):a.on("timber","#97816a").pole((x,-.3,0),(x*.99,1.95,0),.05,.04,n=7)
@@ -342,4 +347,4 @@ def orc_net(a):
 LIST={"orc_tent_1":lambda a:tent(a,0),"orc_tent_2":lambda a:tent(a,1),"orc_tent_3":lambda a:tent(a,2),"orc_hall_tent":hall_tent,
  "orc_lodge_1":lambda a:lodge(a,0),"orc_lodge_2":lambda a:lodge(a,1),"orc_lodge_3":lambda a:lodge(a,2),"orc_lodge_iron_1":lambda a:lodge(a,0,1),"orc_lodge_iron_2":lambda a:lodge(a,1,1),"orc_lodge_iron_3":lambda a:lodge(a,2,1),
  "orc_hall_bronze":lambda a:clan_hall(a,0),"orc_hall_iron":lambda a:clan_hall(a,1),"orc_food":orc_food,"orc_materials":orc_materials,"orc_craft_stone":lambda a:orc_craft(a,0),"orc_craft_metal":lambda a:orc_craft(a,1),"orc_water":orc_water,
- "orc_fire":orc_fire,"orc_seat":orc_seat,"orc_wood":orc_wood,"orc_block":orc_block,"orc_totem":orc_totem,"orc_hideframe":orc_hideframe,"orc_drum":orc_drum,"orc_dummy":orc_dummy,"orc_palisade_1":lambda a:orc_palisade(a,0),"orc_palisade_2":lambda a:orc_palisade(a,1),"orc_palisade_3":lambda a:orc_palisade(a,2),"orc_bones":orc_bones,"orc_shrine":orc_shrine,"orc_tower":orc_tower,"orc_gate":orc_gate,"orc_dryline":orc_net,"orc_banner":lambda a:banner(a,(0,0,0),4.2,.85,1.8)}
+ "orc_fire":orc_fire,"orc_seat":orc_seat,"orc_wood":orc_wood,"orc_block":orc_block,"orc_totem":orc_totem,"orc_hideframe":orc_hideframe,"orc_drum":orc_drum,"orc_dummy":orc_dummy,"orc_palisade_1":lambda a:orc_palisade(a,0),"orc_palisade_2":lambda a:orc_palisade(a,1),"orc_palisade_3":lambda a:orc_palisade(a,2),"orc_bones":orc_bones,"orc_shrine":orc_shrine,"orc_tower":orc_tower,"orc_gate":orc_gate,"orc_dryline":orc_net,"orc_kettle":kettle,"orc_banner":lambda a:banner(a,(0,0,0),4.2,.85,1.8)}

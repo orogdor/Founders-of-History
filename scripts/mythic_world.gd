@@ -15,6 +15,7 @@ const DetailLandscape=preload("res://scripts/detail_landscape.gd")
 const VillageTrails=preload("res://scripts/mythic_village_trails.gd")
 const FolkCamp=preload("res://scripts/folk_camp.gd")
 const FolkGround=preload("res://scripts/folk_ground.gd")
+const Manners=preload("res://scripts/folk_manners.gd")
 const WorkPose=preload("res://scripts/mythic_work_pose.gd")
 const Defence=preload("res://scripts/mythic_village_defence.gd")
 const Jobs=preload("res://scripts/mythic_village_jobs.gd")
@@ -306,11 +307,15 @@ func set_clip(model: Node3D,clip: String,paused: bool,rate:=1.0) -> void:
 	var player: AnimationPlayer=model.get_meta("player",null)
 	if not is_instance_valid(player):return
 	if not player.has_animation(clip):clip="idle"
-	if model.get_meta("clip","")!=clip:
-		player.play(clip,0. if paused else .18 if clip in ["idle","walk","run","prowl"] else .3);model.set_meta("clip",clip)
+	var armed:=bool(model.get_meta("armed",false))
+	if model.get_meta("clip","")!=clip or model.get_meta("clip_armed",false)!=armed:
+		model.set_meta("stroke",int(model.get_meta("stroke",0))+1)
+		player.play(Manners.shown(model,clip,player),0. if paused else .18 if clip in ["idle","walk","run","prowl","march","run_armed","skulk"] else .3);model.set_meta("clip",clip);model.set_meta("clip_armed",armed)
 		Motion.show_tool(model,clip)
 	player.speed_scale=0.0 if paused else rate
-	if not paused and clip!="death" and not player.is_playing():player.play()
+	if not paused and clip!="death" and not player.is_playing():
+		# The next stroke of a bout differs from the last.
+		model.set_meta("stroke",int(model.get_meta("stroke",0))+1);player.play(Manners.shown(model,clip,player))
 
 func _process(delta: float) -> void:
 	if not is_instance_valid(host) or host.game.is_empty() or not host.game.has("mythicWorld") or host.camera==null:return
@@ -770,13 +775,16 @@ func update_models(stopped: bool,delta:=1.0/60.0) -> void:
 					model.set_meta("defending",true)
 				if not intruders.has(site.id):intruders[site.id]=Defence.bearing(host.game,site)
 				var stand:Vector2=Vector2(model.position.x,model.position.z)-origin if model.has_meta("motion_started") else Vector2(places.fire)+Vector2.from_angle(2.4*member)*float(places.seat)
-				life=Defence.respond(site,member,float(host.game.time),intruders[site.id],stand)
+				life=Defence.respond(site,member,float(host.game.time),intruders[site.id],stand,places)
+				if survey!=null and life.goal!=stand and not survey.walkable(origin+Vector2(life.goal)):life.goal=stand;life.face=stand+Vector2(intruders[site.id])*6.
 			else:
 				if model.has_meta("defending"):
 					model.remove_meta("defending")
 					Jobs.clear(model)
 				life=Village.plan(site,member,float(host.game.time),places)
-			Equipment.show_gear(model,bool(life.get("armed",false)))
+				Manners.refine(model,site,member,life,places,float(host.game.time))
+			model.set_meta("armed",bool(life.get("armed",false)));Manners.rank_of(model,site,member)
+			Equipment.show_gear(model,bool(life.get("armed",false)));Manners.torch(model,bool(life.get("torch",false)))
 			var finish_trip:=false
 			if survey!=null and survey.layout.get("bank_valid",false) and model.has_meta("fetch_leg") and life.act not in ["fetch","guard","eat","sleep","sit"]:
 				var at_home:=Vector2(model.position.x,model.position.z).distance_squared_to(survey.paths.bank[0])<.20
@@ -797,7 +805,7 @@ func update_models(stopped: bool,delta:=1.0/60.0) -> void:
 			# Shared destinations (especially beds) are intentional. Never
 			# displace a surveyed station into a wall to separate two actors.
 			var ring:Array=circle_before.get(key,[])
-			if life.act=="sit" and ring.size()>=2 and int(ring[posmod(floori(visual_time/5.5)+int(site.id),ring.size())].member)==member:
+			if life.act=="sit" and str(site.kind)!="orc" and ring.size()>=2 and int(ring[posmod(floori(visual_time/5.5)+int(site.id),ring.size())].member)==member:
 				life.clip="tell"
 			var here:Vector2=Vector2(model.position.x,model.position.z) if model.has_meta("motion_started") else (survey.paths.bank[0] if survey!=null and life.act=="fetch" and survey.paths.has("bank") else goal)
 			var target:=goal
@@ -808,13 +816,18 @@ func update_models(stopped: bool,delta:=1.0/60.0) -> void:
 			# loomulik liikumine: oma tempo, kiirendus ja pidurdus, vahe teistega, seisatamine (mythic_villager_motion.gd)
 			var base_speed:=float(Village.SPEED.get(str(site.kind),1.4))
 			var pause:=str(model.get_meta("pause_state",""))
-			if not stopped:pause=VillagerMotion.pause_state(model,away>.3,str(life.act),visual_time,member);model.set_meta("pause_state",pause)
+			if not stopped:
+				pause=VillagerMotion.pause_state(model,away>.3,str(life.act),visual_time,member)
+				# Nobody dusts off his knees or looks about first when the horn sounds.
+				if defending:pause=""
+				model.set_meta("pause_state",pause)
 			var others: Array=[]
 			var site_spots: Dictionary=spots_before.get(key,{})
 			for m in site_spots:
 				if int(m)!=member:others.append(site_spots[m])
 			if away>.3 and not stopped and pause!="rise" and target!=here:
-				var step:=VillagerMotion.move(model,here,target,goal,base_speed*VillagerMotion.pace(int(site.id),member),delta,others)
+				var top:=0. if life.get("hold",false) else base_speed*VillagerMotion.pace(int(site.id),member)*float(life.get("speed",1.))
+				var step:=VillagerMotion.move(model,here,target,goal,top,delta,others)
 				if survey==null or survey.walkable(step):here=step
 				else:
 					# Sidestepping is optional at a narrow ford.
@@ -824,7 +837,7 @@ func update_models(stopped: bool,delta:=1.0/60.0) -> void:
 			elif not stopped:model.set_meta("walk_speed",0.0)
 			var stranded:=here.distance_squared_to(target)<.00001 and here.distance_to(goal)>.3
 			var walking:=here.distance_to(goal)>.3 and not stranded and pause!="rise"
-			if away>.3 and not walking and not stranded and pause=="" and not stopped:
+			if away>.3 and not walking and not stranded and pause=="" and not stopped and not defending:
 				# Crossing the arrival threshold this frame must not start
 				# a single frame of work before the settling animation.
 				pause=VillagerMotion.pause_state(model,false,str(life.act),visual_time,member)
@@ -838,6 +851,7 @@ func update_models(stopped: bool,delta:=1.0/60.0) -> void:
 			var face:Vector2=origin+Vector2(life.face)
 			heading=atan2(target.x-here.x,target.y-here.y) if walking else atan2(face.x-here.x,face.y-here.y)
 			clip=Jobs.stride(str(site.kind),life) if walking else ("idle" if stranded or pause!="" else str(life.clip))
+			if walking and life.get("hold",false) and float(model.get_meta("walk_speed",0.))<.12:clip="listen";life.rate=1.
 			if pause=="settle" and (life.act=="fetch" or (life.act=="carry" and life.loaded)):
 				# Keep the pail or load in hand while orienting at the station.
 				clip=Jobs.stride(str(site.kind),life)
@@ -850,8 +864,8 @@ func update_models(stopped: bool,delta:=1.0/60.0) -> void:
 			if not model.has_meta("manual_anim"):
 				var own: AnimationPlayer=model.get_meta("player",null)
 				if is_instance_valid(own):own.callback_mode_process=AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL;model.set_meta("manual_anim",true)
-			var stride_rate:=clampf(float(model.get_meta("walk_speed",base_speed))/base_speed,0.3,1.25)
-			set_clip(model,clip,stopped,stride_rate if walking else float(life.rate))
+			var stride_rate:=Manners.steps(str(site.kind),clip,bool(life.get("armed",false)),float(model.get_meta("walk_speed",base_speed)))
+			set_clip(model,clip,stopped,stride_rate if walking and clip!="listen" else float(life.rate))
 			model.set_meta("village_act",str(life.act))
 			model.set_meta("loaded",bool(life.get("loaded",false)))
 			if stopped and is_instance_valid(model.get_meta("player",null)):model.get_meta("player").advance(0.)
@@ -862,7 +876,7 @@ func update_models(stopped: bool,delta:=1.0/60.0) -> void:
 				var head_at:=model.global_position+Vector3.UP*eye
 				if not village_spots.has(key):village_spots[key]={};village_heads[key]={};village_circle[key]=[]
 				village_spots[key][member]=here;village_heads[key][member]=head_at
-				if str(life.act) in VillagerMotion.SITTING and not walking:village_circle[key].append({"member":member,"head":head_at})
+				if str(life.act) in VillagerMotion.SITTING and not walking:village_circle[key].append({"member":member,"head":head_at,"tells":clip=="tell"})
 				var look: Variant=VillagerMotion.look_target(member,str(life.act),pause,walking,visual_time,int(site.id),model.global_position,heading,eye,circle_before.get(key,[]),heads_before.get(key,{}))
 				VillagerMotion.turn_head(model,look,eye,delta)
 			var playing:AnimationPlayer=model.get_meta("player",null)

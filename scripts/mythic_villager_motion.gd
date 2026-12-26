@@ -42,7 +42,7 @@ static func move(model: Node3D,here: Vector2,target: Vector2,goal: Vector2,top: 
 	var speed:=float(model.get_meta("walk_speed",0.0))
 	var left:=here.distance_to(goal)
 	var want:=top*clampf(left/1.4,0.3,1.0) if left>0.3 else 0.0
-	speed=move_toward(speed,want,ACCEL*delta)
+	speed=move_toward(speed,want,ACCEL*(2.2 if top>2.5 or speed>2.5 else 1.)*delta)
 	model.set_meta("walk_speed",speed)
 	var next:=here.move_toward(target,speed*delta)
 	if speed>0.05:
@@ -58,6 +58,8 @@ static func move(model: Node3D,here: Vector2,target: Vector2,goal: Vector2,top: 
 static func look_target(member: int,act: String,state: String,walking: bool,now: float,site_id: int,me: Vector3,heading: float,eye: float,circle: Array,heads: Dictionary) -> Variant:
 	if act in SITTING and not walking and state=="" and circle.size()>=2:
 		var speaker: int=int(circle[posmod(floori(now/5.5)+site_id,circle.size())].member)
+		for c: Dictionary in circle:
+			if c.get("tells",false):speaker=int(c.member)
 		if speaker==member:
 			# rääkija vaatab kordamööda kuulajaid
 			var listeners: Array=circle.filter(func(c):return int(c.member)!=member)

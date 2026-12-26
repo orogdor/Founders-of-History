@@ -28,6 +28,7 @@ static func raid_clip(raid:Dictionary,now:float=-1.)->String:
 static func stride(kind:String,life:Dictionary)->String:
 	if life.act=="fetch" and not life.get("dry",false):return "water_walk"
 	if life.act=="carry" and life.get("loaded",false):return "shoulder" if kind=="troll" else "haul"
+	if life.has("stride") and life.act not in ["fetch","carry"]:return life.stride
 	if kind=="goblin":
 		return "skulk" if life.act in ["sneak","trap","loot"] else "prowl"
 	return "walk"
