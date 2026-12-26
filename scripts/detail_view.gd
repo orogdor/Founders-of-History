@@ -493,6 +493,7 @@ static func building_design_id(type: String,age: int,design: Dictionary,tier:=1)
 	return "palisade-tier2" if id=="palisade" and tier==2 else id
 
 const Waterfront:=preload("res://scripts/waterfront.gd")
+const GreatWorks:=preload("res://scripts/great_works.gd")
 const WaterfrontModels:=preload("res://scripts/waterfront_models.gd")
 
 ## The landing stage, with the movable fittings a player has set on its deck.
@@ -515,6 +516,7 @@ func create_designed_building(type: String,age: int,design: Dictionary={},tier:=
 		var post:=create_designed_building("barracks",age,{},1,variation,inland_coast,for_footprint)
 		post.scale=Vector3(0.78,0.86,0.78)
 		return post
+	if type in GreatWorks.TYPES:return GreatWorks.create(type,age,variation)
 	if type in ["story_circle","theater"]:
 		var venue:=CultureVenues.create(type,age)
 		if type=="story_circle" and age<=1 and not OS.get_cmdline_user_args().has("--classic-homes"):
@@ -1212,7 +1214,7 @@ func finish_raising() -> void:
 ## Houses whose shape does not depend on their neighbours are built beside the picture.
 var hurry:=false
 static func made_beside(b: Dictionary) -> bool:
-	return b.type not in ["hall","bridge","dock"] and not b.type in Waterfront.TYPES and not preload("res://scripts/fortification_profile.gd").uses_model(b)
+	return b.type not in ["hall","bridge","dock"] and not b.type in Waterfront.TYPES+GreatWorks.TYPES and not preload("res://scripts/fortification_profile.gd").uses_model(b)
 
 func make_house(made: Dictionary,index: int,b: Dictionary,plan: Dictionary,age: int) -> void:
 	if made.has(index):return
@@ -1449,6 +1451,8 @@ func sync_buildings(city: Dictionary,age:=0,slowly:=false) -> void:
 				model=preload("res://scripts/fortification_models.gd").create(b,age,fort_neighbors)
 			elif b.type in Waterfront.TYPES:
 				model=WaterfrontModels.create(b,age,variation,city.economy.buildings)
+			elif b.type in GreatWorks.TYPES:
+				model=GreatWorks.create(b.type,age,variation,b.get("ready",false))
 			elif b.type=="dock":
 				model=dock_model(age,plan,variation,b.get("ready",false),false,WaterfrontModels.jetty_reach(b,city.economy.buildings))
 			elif ready_made!=null:model=ready_made
@@ -1471,7 +1475,7 @@ func sync_buildings(city: Dictionary,age:=0,slowly:=false) -> void:
 		known[keys[building_index]]=model
 		if not kept and b.get("ready",false) and b.type in Fortifications.TYPES:walls_stand=false
 		if b.type=="dock" and not kept:WaterfrontModels.add_approach(model,b,age,display_height)
-		var design:=placed_design(model,plan) if b.type not in ["field","bridge","dock"]+Waterfront.TYPES else {}
+		var design:=placed_design(model,plan) if b.type not in ["field","bridge","dock"]+Waterfront.TYPES+GreatWorks.TYPES else {}
 		if not kept and not b.has("baseY"):Foundation.fit(model,design,display_height,foundation_sites)
 		var trace:Array=house_traces.get(keys[building_index],[]) if kept else []
 		if trace.is_empty():trace=trace_house(model,b,design)

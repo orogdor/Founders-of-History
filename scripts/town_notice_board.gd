@@ -22,6 +22,7 @@ static func post(state:Dictionary,key:String,kind:String,city:Dictionary,message
 	if where.has("envoy"):
 		board.items[0].envoy=int(where.envoy)
 		board.items[0].until=float(where.until)
+	if where.has("raid_id"):board.items[0].raid_id=str(where.raid_id)
 	if where.has("hero_id"):
 		board.items[0].hero_id=int(where.hero_id)
 		board.items[0].hero_raid=str(where.hero_raid)
@@ -56,7 +57,7 @@ static func scarcity(city:Dictionary,kind:String)->bool:
 	var realm:Dictionary=city.economy.realms[0]
 	match kind:
 		"food":return bool(realm.get("foodShortage",false))
-		"water":return bool(realm.get("waterShortage",false))
+		"water":return bool(realm.get("waterShortage",false)) or preload("res://scripts/water_supply.gd").stage(city)>0
 		"housing":
 			var capacity:=float(realm.get("housingCapacity",0))
 			return capacity>0. and float(realm.pop)>=capacity and not realm.get("foodShortage",false) and not realm.get("waterShortage",false)
@@ -142,11 +143,13 @@ static func observe(state:Dictionary)->void:
 				continue
 			if not board.pressures.has(key):board.pressures[key]=time
 			var since:=float(board.pressures[key])
-			if time-since<SUPPLY_WAIT:continue
+			# The strain itself has already lasted for minutes, and each stage is news.
+			var strain:=preload("res://scripts/water_supply.gd").stage(city) if kind=="water" else 0
+			if strain==0 and time-since<SUPPLY_WAIT:continue
 			var message:String=TranslationServer.translate("Housing is full. See where the next home will fit.")
 			if kind=="food":message=TranslationServer.translate("The food shortage continues. Check the town's stocks, order more from the market or favour food production.")
-			elif kind=="water":message=TranslationServer.translate("Water is short. Check the water stock and where a well can be built.")
-			post(state,key+":"+str(floori(since)),kind,city,message)
+			elif kind=="water":message=preload("res://scripts/water_supply.gd").message(city) if preload("res://scripts/water_supply.gd").stage(city)>0 else TranslationServer.translate("Water is short. Check the water stock and where a well can be built.")
+			post(state,key+":"+str(floori(since))+(":%d"%strain if strain>0 else ""),kind,city,message)
 	era_wait(state,own[0])
 
 # A finished era discovery can wait silently on its material payment. Tell

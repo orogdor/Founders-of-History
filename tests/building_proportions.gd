@@ -7,7 +7,7 @@ const Parcel=preload("res://scripts/urban_building_parcels.gd")
 const World=preload("res://scripts/world_city_layout.gd")
 const Geo=preload("res://scripts/house_plan_geometry.gd")
 # Harbour works are built from their own parts (quay_works.gd), not from a plan.
-const HARBOUR:=["quay","breakwater","harborcrane","lighthouse"]
+const HARBOUR:=["quay","breakwater","harborcrane","lighthouse","standing_stones","great_fountain","triumphal_arch"]
 const SPECIAL=["story_circle","theater","dock","bridge","field","palisade","woodgate","watchtower","stonewall","stonetower","gatehouse","reinforced_wall"]
 var failures:=0
 var checks:=0

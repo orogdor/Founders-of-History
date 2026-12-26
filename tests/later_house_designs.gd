@@ -34,7 +34,7 @@ func run() -> void:
 				checked+=1
 				continue
 			# Harbour works are built from their own parts and have no sheet in the designer.
-			if kind in ["quay","breakwater","harborcrane","lighthouse"]:continue
+			if kind in ["quay","breakwater","harborcrane","lighthouse","standing_stones","great_fountain","triumphal_arch"]:continue
 			var id := Detail.designer_id(kind,age)
 			var template:String={"trading_post":"market","taberna":"inn"}.get(kind,kind)
 			if kind=="dye_garden" and age<4:template="field"

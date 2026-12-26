@@ -1639,7 +1639,9 @@ func select_landmark_at(tile: Vector2i) -> bool:
 		if landmark.get("destroyedV276",false):continue
 		if landmark.kind=="village" and Discoveries.village_type(landmark)=="traders":
 			game_hud.dock_menu.open_village(str(landmark.id))
-		elif landmark.kind=="village":update_status("Bandit village.")
+		elif landmark.kind=="village":
+			var hoard:=roundi(float(landmark.get("booty",{}).get("gold",0)))
+			update_status(tr("Bandit camp · about %d men · %d gold hoarded. Send an army here to destroy it.")%[preload("res://scripts/raid_kinds.gd").garrison(game,landmark)*Raids.MEN_PER_POINT,hoard]+("" if not city_created or merchant_land_path(game.cities[active_city_index],landmark,0)!=null else " "+tr("It lies across the water, so the army needs a ship.")),false)
 		else:game_hud.dock_menu.open_ruins(str(landmark.id))
 		return true
 	return false
@@ -2594,7 +2596,7 @@ func build_ui() -> void:
 	build_row.add_child(build_primary)
 	build_select = OptionButton.new()
 	build_select.custom_minimum_size.x = 220
-	for type in ["story_circle","theater","lumber","house","quarry","hunter","fisher","dock","quay","harborcrane","breakwater","lighthouse","well","study","farm","field","saw","mill","bakery","warehouse","cellar","forester","claypit","coppermine","tinmine","mine","gem_mine","pottery_kiln","mason","bronze_foundry","cartwright","road_depot","coal","smelter","smith","scriptorium","library","academy","vegetable_garden","orchard","dairy","spice_garden","coffee_farm","flax_farm","silk_farm","dye_garden","cocoa_farm","rubber_farm","weaver","tailor","tannery","jeweler","silk_weaver","perfumery","chocolatier","electronics_factory","civic_watch_house","barracks","archery","harbor","market","merchant_house","pasture","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory","printer","nitrate","powdermill","steelworks","engineworks","oilwell","refinery","powerplant","autofactory","watermill","windmill","guildhall","master_workshop","armor_workshop","infirmary","trade_yard","trading_post","taberna","inn","railstation","airfield","stable","crossbow_range","siegeworkshop","bridge","palisade","stonewall","reinforced_wall","woodgate","gatehouse","watchtower","stonetower","keep"]:
+	for type in ["story_circle","theater","standing_stones","great_fountain","triumphal_arch","lumber","house","quarry","hunter","fisher","dock","quay","harborcrane","breakwater","lighthouse","well","study","farm","field","saw","mill","bakery","warehouse","cellar","forester","claypit","coppermine","tinmine","mine","gem_mine","pottery_kiln","mason","bronze_foundry","cartwright","road_depot","coal","smelter","smith","scriptorium","library","academy","vegetable_garden","orchard","dairy","spice_garden","coffee_farm","flax_farm","silk_farm","dye_garden","cocoa_farm","rubber_farm","weaver","tailor","tannery","jeweler","silk_weaver","perfumery","chocolatier","electronics_factory","civic_watch_house","barracks","archery","harbor","market","merchant_house","pasture","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory","printer","nitrate","powdermill","steelworks","engineworks","oilwell","refinery","powerplant","autofactory","watermill","windmill","guildhall","master_workshop","armor_workshop","infirmary","trade_yard","trading_post","taberna","inn","railstation","airfield","stable","crossbow_range","siegeworkshop","bridge","palisade","stonewall","reinforced_wall","woodgate","gatehouse","watchtower","stonetower","keep"]:
 		var label: String=Economy.DATA.data.buildings[type].name
 		build_select.add_item(Research.translated(label))
 		build_select.set_item_metadata(build_select.item_count-1,type)
@@ -3227,7 +3229,7 @@ func building_site_check(city: Dictionary,type: String,requested: Vector2, offer
 	var shape:=int(house_choice.get("shape",-1))
 	var site_age:=int(game.ages[int(city.team)])
 	var design:Dictionary={}
-	var needs_plan:=type not in FortProfile.TYPES and type not in ["field","bridge","dock","harborcrane","lighthouse"]
+	var needs_plan:=type not in FortProfile.TYPES and type not in ["field","bridge","dock","harborcrane","lighthouse","standing_stones","great_fountain","triumphal_arch"]
 	if needs_plan:
 		design=offer.get("design",{}) if not offer.is_empty() else game.get("houseDesignTemplatesV354",{}).get(type,{})
 		if house_choice.has("design"):design=house_choice.design
@@ -4106,6 +4108,9 @@ func step_town(city:Dictionary,plan:Lumber.Batch,max_step:float) -> void:
 	if trained.has("completedShip") and active:update_status("Ship finished: "+str(Naval.SHIPS.data[trained.completedShip].name))
 	if detail_mode and active and not Aside.inside():detail_root.play_deliveries(production.delivery_points)
 	elif detail_mode:Aside.settled(show_town_step.bind(city,changed,production.delivery_points.duplicate()))
+	if rival and elapsed>=float(runtime.get("nextExtraHands",0.)):
+		runtime.nextExtraHands=elapsed+120.
+		preload("res://scripts/extra_hands.gd").rival(game,city,DistrictContexts.all_buildings(city))
 	if city.erase("ruralPlanDue") and rival and not city.get("reservePendingV168",false):
 		if not city.has("economicRole") or int(city.get("specialtyEra",-1))!=int(game.ages[city.team]):
 			AISettlement.specialize(game,city,city.get("resourceSpecialization",[]),city_cell_data(city),is_coast(city.c,city.r))
@@ -4281,6 +4286,10 @@ func process_game(delta: float) -> void:
 	for message in Raids.tick(game,delta,peace,start_raid_battle):
 		TownNotices.world_message(game,message)
 		update_status(message.text)
+	for message in preload("res://scripts/army_pay.gd").tick(game,delta):
+		TownNotices.world_message(game,message)
+		update_status(message.text)
+	start_camp_assault()
 	mythic_world.simulation_step(delta)
 	TownNotices.observe(game)
 	resident_simulation.tick(game,delta,peace,city_runtimes)
@@ -8671,6 +8680,21 @@ func start_raid_battle(raid:Dictionary,town:Dictionary,site:Dictionary,guard:Dic
 	game.battle=battle
 	battle_sim=BattleSimulation.new();battle_sim.game_state=game
 	return true
+
+# An army that has reached a bandit camp attacks it. The fight runs like the defence
+# of a town: beside ordinary life, with a button to watch or lead it.
+var camp_watch:=0.
+func start_camp_assault()->void:
+	if float(game.time)<camp_watch and camp_watch-float(game.time)<=2.:return
+	camp_watch=float(game.time)+2.
+	if game.get("battle")!=null:return
+	var battle:Variant=RaidBattle.assault(game,grid,create_field_battle_navigation)
+	if battle==null:
+		if game.get("battle")==null:battle_nav=null
+		return
+	game.battle=battle
+	battle_sim=BattleSimulation.new();battle_sim.game_state=game
+	update_status("Your army attacks the bandit camp.")
 
 # A raid does not pull the player out of the town. The button opens the
 # field, and the same button in the battle panel leads back.

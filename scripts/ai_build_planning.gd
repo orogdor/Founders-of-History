@@ -8,6 +8,8 @@ const Era=preload("res://scripts/era_economy.gd")
 const Needs=preload("res://scripts/city_needs.gd")
 const Availability=preload("res://scripts/era_availability.gd")
 const BuildData=preload("res://data/build_rules.json")
+const Water=preload("res://scripts/water_supply.gd")
+const Works=preload("res://scripts/great_works.gd")
 const Growth=preload("res://scripts/ai_growth_policy.gd")
 const Regional=preload("res://scripts/regional_architecture.gd")
 
@@ -111,7 +113,7 @@ static func resource_priorities(state: Dictionary,team: int,city: Dictionary) ->
 
 const CHAINS={"wood":["lumber"],"stone":["quarry"],"bread":["hunter","fisher","farm","mill","bakery"],"water":["well"],"grain":["farm"],"plank":["lumber","saw"],"ore":["mine"],"coal":["coal"],"iron":["mine","coal","smelter"],"weapons":["smith"],"paper":["printer"],"saltpeter":["nitrate"],"gunpowder":["nitrate","coal","powdermill"],"steel":["mine","coal","smelter","steelworks"],"machines":["steelworks","engineworks"],"oil":["oilwell"],"fuel":["oilwell","refinery"],"clay":["claypit"],"pottery":["claypit","pottery_kiln"],"cutstone":["quarry","mason"],"copper":["coppermine"],"tin":["tinmine"],"bronze":["coppermine","tinmine","bronze_foundry"],"carts":["cartwright"]}
 const DEFENSE=["palisade","woodgate","stonewall","reinforced_wall","gatehouse","watchtower","stonetower"]
-const SUPPORTED=["civic_watch_house","house","merchant_house","taberna","trading_post","tannery","lumber","quarry","well","hunter","fisher","farm","saw","mill","bakery","warehouse","cellar","forester","claypit","pottery_kiln","mason","coppermine","tinmine","bronze_foundry","cartwright","road_depot","coal","mine","smelter","smith","study","scriptorium","library","academy","barracks","archery","vegetable_garden","orchard","flax_farm","weaver","jeweler","dock","harbor","market","pasture","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory","printer","nitrate","powdermill","steelworks","engineworks","oilwell","refinery","powerplant","autofactory","watermill","windmill","guildhall","master_workshop","armor_workshop","infirmary","trade_yard","inn","railstation","airfield","stable","crossbow_range","siegeworkshop","gem_mine","dairy","spice_garden","coffee_farm","silk_farm","dye_garden","cocoa_farm","rubber_farm","silk_weaver","perfumery","chocolatier","electronics_factory"]
+const SUPPORTED=["standing_stones","great_fountain","triumphal_arch","civic_watch_house","house","merchant_house","taberna","trading_post","tannery","lumber","quarry","well","hunter","fisher","farm","saw","mill","bakery","warehouse","cellar","forester","claypit","pottery_kiln","mason","coppermine","tinmine","bronze_foundry","cartwright","road_depot","coal","mine","smelter","smith","study","scriptorium","library","academy","barracks","archery","vegetable_garden","orchard","flax_farm","weaver","jeweler","dock","harbor","market","pasture","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory","printer","nitrate","powdermill","steelworks","engineworks","oilwell","refinery","powerplant","autofactory","watermill","windmill","guildhall","master_workshop","armor_workshop","infirmary","trade_yard","inn","railstation","airfield","stable","crossbow_range","siegeworkshop","gem_mine","dairy","spice_garden","coffee_farm","silk_farm","dye_garden","cocoa_farm","rubber_farm","silk_weaver","perfumery","chocolatier","electronics_factory"]
 # Direct producers can feed households without waiting for a processing chain.
 const PRIMARY_FOOD=["farm","hunter","fisher","vegetable_garden","orchard","pasture"]
 const FOOD_WORK=["field","farm","hunter","fisher","vegetable_garden","orchard","pasture","mill","bakery","watermill","windmill"]
@@ -172,10 +174,11 @@ func add_candidate(type: String,priority: float,reason: String,essential_supply:
   var food_expand: bool=type in ["hunter","fisher","farm"] and float(realm.pop)>=(3 if age==0 else 5) and Era.edible_supply(stock)<float(realm.pop)*(4 if age==1 else 3) and not unfinished
   var wood_expand: bool=type=="lumber" and age>=1 and float(realm.pop)>=16 and float(stock.get("wood",0))<float(realm.pop)*2 and not unfinished
   var quarry_expand: bool=type=="quarry" and age>=1 and float(realm.pop)>=18 and float(stock.get("stone",0))<float(realm.pop)*2 and not unfinished
+  var more_wells:bool=type=="well" and not unfinished and Water.stage(plan_city)>0 and count<1+ceili(float(realm.pop)/Water.WELL)
   var more_storage:=type=="cellar" and not unfinished and needs_cellar(plan_city)
-  if not food_expand and not wood_expand and not quarry_expand and not more_storage:return
-  if not Growth.source_staffed(type,buildings):return
- if type in ["quarry","lumber","hunter","fisher","well","farm"] and count>=(3 if type in ["hunter","fisher","farm"] and float(realm.pop)>=18 else 2):return
+  if not food_expand and not wood_expand and not quarry_expand and not more_storage and not more_wells:return
+  if not more_wells and not Growth.source_staffed(type,buildings):return
+ if type in ["quarry","lumber","hunter","fisher","well","farm"] and count>=(9 if type=="well" and Water.stage(plan_city)>0 else 3 if type in ["hunter","fisher","farm"] and float(realm.pop)>=18 else 2):return
  if type in ["harbor","dock"] and count>0:return
  var rule:=str(plan_rule.call(type))
  var cost: Dictionary=Economy.DATA.data.buildings[type].cost
@@ -320,6 +323,21 @@ func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Ar
    add_candidate(metal,309,TranslationServer.translate("Metal for the army"),true)
    for candidate:Dictionary in candidates:
     if candidate.type==metal:return candidate
+ # A full treasury buys something the whole town can be proud of.
+ if pending<4 and pop>=24 and homes>=4 and pressure!="food" and not science.get("ageWait") is Dictionary and not realm.get("needsShortage",false):
+  for work:String in Works.TYPES:
+   var price:Dictionary=Economy.DATA.data.buildings[work].cost
+   if work in excluded or float(stock.get("gold",0))<float(price.gold)+240. or buildings.any(func(b):return b.type==work and float(b.get("hp",0))>0):continue
+   plan_foundation=[work]
+   add_candidate(work,240.,TranslationServer.translate("A great work for the town"),true)
+   for candidate:Dictionary in candidates:
+    if candidate.type==work:return candidate
+   if not str(build_rule.call(work)).is_empty():continue
+   # Ask for the dressed stone it lacks instead of forgetting the plan.
+   if not city.has("aiImportRequestsV128"):city.aiImportRequestsV128={}
+   for key:String in price:
+    if key!="gold":city.aiImportRequestsV128[key]=maxf(float(city.aiImportRequestsV128.get(key,0)),float(price[key])+4.)
+   break
  if pending>=3 and deferred==pending:pending=2
  # Long cross-district hauls can occupy the queue for many game minutes.
  # Keep one municipal outlet possible, without allowing another wave of
@@ -400,6 +418,7 @@ func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Ar
   for item in military:
    var muster:bool=age==1 and pop>=12 and item[0] in ["barracks","bronze_foundry","tinmine","coppermine"]
    add_candidate(item[0],item[1]+(96 if muster else 0),"Equipping an army suited to the era",muster)
+ if Water.stage(city)>0 and pop>=12:add_candidate("well",287.+Water.stage(city)*4.,TranslationServer.translate("Another well for the growing town"),true)
  if Growth.needs_masonry(state,city):
   add_candidate("quarry",302,"Building stone for the town wall")
   add_candidate("mason",301,"Stonecutter for the wall builders")

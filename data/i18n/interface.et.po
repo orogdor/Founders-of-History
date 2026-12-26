@@ -1274,3 +1274,159 @@ msgstr "naftamaardla"
 
 msgid "Metal for the army"
 msgstr "Metall sõjaväele"
+
+msgid "Another well for the growing town"
+msgstr "Kasvavale linnale veel üks kaev"
+
+msgid "A great work for the town"
+msgstr "Linnale suur ehitis"
+
+msgid "Extra hands hired for %d gold."
+msgstr "Lisakäed palgatud %d kulla eest."
+
+msgid "Extra hands at work"
+msgstr "Lisakäed on tööl"
+
+msgid "Hire extra hands · %d gold"
+msgstr "Palka lisakäed · %d kulda"
+
+msgid "Paid labourers build three times as fast. They start when the materials are on the site."
+msgstr "Palgalised ehitavad kolm korda kiiremini. Nad alustavad siis, kui materjal on kohal."
+
+msgid "Serves 30 residents."
+msgstr "Annab vett 30 elanikule."
+
+msgid "The bandits took %d gold and turned back."
+msgstr "Röövlid võtsid %d kulda ja pöördusid tagasi."
+
+msgid "Pay %d gold"
+msgstr "Maksa %d kulda"
+
+msgid "The band turns back, but it will be bolder next time."
+msgstr "Jõuk pöördub tagasi, kuid on järgmine kord julgem."
+
+msgid "Refuse and fight"
+msgstr "Keeldu ja võitle"
+
+msgid "%d × %s · %d gold now, then %.1f gold a minute"
+msgstr "%d × %s · %d kulda kohe, seejärel %.1f kulda minutis"
+
+msgid "Army pay: %.1f gold a minute"
+msgstr "Sõjaväe palk: %.1f kulda minutis"
+
+msgid "%d min unpaid"
+msgstr "%d min maksmata"
+
+msgid "Hired companies"
+msgstr "Palgasõdurid"
+
+msgid "Hire"
+msgstr "Palka"
+
+msgid "A hired company joins you: %d × %s."
+msgstr "Sinuga liitusid palgasõdurid: %d × %s."
+
+msgid "Bandit camp · about %d men · %d gold hoarded. Send an army here to destroy it."
+msgstr "Röövlilaager · umbes %d meest · varutud %d kulda. Saada siia vägi, et laager hävitada."
+
+msgid "It lies across the water, so the army needs a ship."
+msgstr "See asub teisel pool vett, seega vajab vägi laeva."
+
+msgid "Water is short. Check the water stock and where a well can be built."
+msgstr "Vett napib. Vaata veevaru ja seda, kuhu saab kaevu ehitada."
+
+msgid "Residents gather here on feast days. Happiness +3."
+msgstr "Pidupäevadel kogunevad elanikud siia. Rahulolu +3."
+
+msgid "Serves 70 residents with water. Happiness +3."
+msgstr "Annab vett 70 elanikule. Rahulolu +3."
+
+msgid "Soldiers serve for 20% less pay. Happiness +4."
+msgstr "Sõdurid teenivad 20% väiksema palgaga. Rahulolu +4."
+
+msgid "%d cattle thieves are heading for the herds of %s. Arriving in ~%d s. A manned tower or soldiers will turn them back."
+msgstr "%d karjavarast läheneb: %s. Kohal umbes %d sekundi pärast. Mehitatud torn või sõdurid löövad nad tagasi."
+
+msgid "%d raiders will strike %s in the dark. Arriving in ~%d s. The town watch is only half as strong at night."
+msgstr "%d röövlit ründab pimedas: %s. Kohal umbes %d sekundi pärast. Öösel on linnavaht poole nõrgem."
+
+msgid "%d bandits demand %d gold from %s. Pay, or fight them in ~%d s."
+msgstr "%d röövlit nõuab %d kulda. Linn: %s. Maksa või võitle nendega umbes %d sekundi pärast."
+
+msgid "%d bandits approaching: %s. Arriving in ~%d s."
+msgstr "%d röövlit läheneb: %s. Kohal umbes %d sekundi pärast."
+
+msgid "The bandits are no longer waiting for an answer."
+msgstr "Röövlid ei oota enam vastust."
+
+msgid "The town needs %d gold."
+msgstr "Linnal on vaja %d kulda."
+
+msgid "%d animals"
+msgstr "%d looma"
+
+msgid "The attack on the bandit camp failed."
+msgstr "Rünnak röövlilaagrile ebaõnnestus."
+
+msgid "The bandit camp is burned down. Its raids stop for %d minutes. Brought back to %s: %s."
+msgstr "Röövlilaager on maha põletatud. Selle rüüsted lõpevad %d minutiks. Tagasi toodi linna %s: %s."
+
+msgid "Bandits have gathered in their old camp again."
+msgstr "Röövlid on oma vanasse laagrisse tagasi kogunenud."
+
+msgid "Wells serve %d of %d residents."
+msgstr "Kaevudest jätkub %d elanikule %d-st."
+
+msgid "Families spend hours fetching water."
+msgstr "Pered kulutavad tunde vee toomisele."
+
+msgid "People are tired of queueing for water and happiness is falling."
+msgstr "Inimesed on veejärjekordadest väsinud ja rahulolu langeb."
+
+msgid "Newcomers stay away because of the water shortage."
+msgstr "Uued elanikud ei tule veepuuduse tõttu."
+
+msgid "Families are leaving because of the water shortage."
+msgstr "Pered lahkuvad veepuuduse tõttu."
+
+msgid "Wells needed: %d."
+msgstr "Kaeve on juurde vaja: %d."
+
+msgid "The army is short of pay: it costs %.1f gold a minute. Unpaid soldiers go home after %d minutes."
+msgstr "Sõjaväe palgaks ei jätku kulda: vaja on %.1f kulda minutis. Maksmata sõdurid lähevad %d minuti pärast koju."
+
+msgid "A hired company left because it was not paid."
+msgstr "Palgasõdurid lahkusid, sest neile ei makstud."
+
+msgid "Unpaid soldiers went home: %s."
+msgstr "Maksmata sõdurid läksid koju: %s."
+
+msgid "Companies for hire appear in the Bronze Age."
+msgstr "Palgasõdureid saab alates pronksiajast."
+
+msgid "Companies look for work at a market or trading post."
+msgstr "Palgasõdurid otsivad tööd turul või kaubapunktis."
+
+msgid "The company in town is already hired. The next one arrives in %d min."
+msgstr "Linnas olnud salk on juba palgatud. Järgmine saabub %d min pärast."
+
+msgid "This building is already finished."
+msgstr "See hoone on juba valmis."
+
+msgid "Extra hands are already at work here."
+msgstr "Lisakäed juba töötavad siin."
+
+msgid "Standing Stones"
+msgstr "Püstkivid"
+
+msgid "Great Fountain"
+msgstr "Suur purskkaev"
+
+msgid "Triumphal Arch"
+msgstr "Triumfikaar"
+
+msgid "Each town raises only one of these."
+msgstr "Igasse linna ehitatakse ainult üks selline."
+
+msgid "Your army attacks the bandit camp."
+msgstr "Sinu vägi ründab röövlilaagrit."

@@ -1,5 +1,6 @@
 class_name EconomyRules
 extends RefCounted
+const Water=preload("res://scripts/water_supply.gd")
 const Aside=preload("res://scripts/aside.gd")
 const Compute=preload("res://scripts/economy_compute.gd")
 const DATA := preload("res://data/economy.json")
@@ -184,7 +185,9 @@ static func place_building(state: Dictionary, team: int, type: String, at: Vecto
 	else:
 		spend_resources(stock, cost)
 	var total := 0.0
-	for value in cost.values(): total += float(value)
+	# Gold pays the masters on the spot. Only goods are carted to the site.
+	for key in cost:
+		if key!="gold":total += float(cost[key])
 	var building := {"type":type,"x":at.x,"z":at.y,"team":team,"hp":350,"ready":false,"progress":0,"parent":check.parent,"timer":0,"materialsRemaining":total,"materialsTotal":total,"constructionReservation":reservation}
 	state.buildings.append(building)
 	var logs: Array = state.realms[team].log
@@ -333,6 +336,7 @@ static func demographics_turn(city: Dictionary, economy: Dictionary, buildings: 
 	realm.foodNeed = food_need
 	realm.waterNeed = water_need
 	var supplied := consume_households(city,realm,buildings,near_water,households,needs)
+	Water.review(city,realm,buildings,near_water,now)
 	realm.housingShortage=float(realm.pop)>cap
 	realm.needsShortage=not supplied
 	if not realm.has("growthProgress"): realm.growthProgress = 0.0
@@ -355,6 +359,10 @@ static func demographics_turn(city: Dictionary, economy: Dictionary, buildings: 
 	if realm.pop>=8 and cap-realm.pop>=2 and float(wellbeing.food_minutes)>=2. and (float(wellbeing.water_minutes)>=1. or (city.get("waterFetchV267",false) and not city.get("waterFetchFarV280",false))):
 		var appeal:=clampf((float(wellbeing.happiness)-45.)/30.,0.,1.)
 		happiness_growth*=1.+1.45*appeal
+	happiness_growth*=Water.growth(city)
+	if Water.leaves(city) and float(realm.pop)>6.:
+		realm.pop-=1.
+		realm.log.append({"time":floori(economy.time),"text":"A resident left because of the water shortage"})
 	var free_cap:=floorf(cap)-maxi(0,int(city.get("incomingPeople",0)))
 	if supplied:
 		realm.shortageTurns = 0

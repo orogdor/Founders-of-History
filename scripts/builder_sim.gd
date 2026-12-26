@@ -197,7 +197,7 @@ static func tick_worker(state: Dictionary,city: Dictionary,worker: Dictionary,jo
 	worker.heading=atan2(float(job.x)-float(worker.x),float(job.z)-float(worker.z));worker.buildSite={"x":float(job.x),"z":float(job.z)}
 	var age: int=clampi(int(state.ages[city.team]),0,6);var strength: float=[1.0,1.2,1.4,1.7,1.95,2.25,2.6][age]
 	var rate:=Shifts.RECIPE_RATE if city.get("residentLife",{}).has("workPhases") else 1.
-	var work:=dt*share*rate*Bonuses.national(state,city.team)*strength
+	var work:=dt*share*rate*Bonuses.national(state,city.team)*strength*preload("res://scripts/extra_hands.gd").speed(job)
 	work*=ResearchEffects.building_rate(state.research[city.team].known,job)
 	if work>0.:record_masonry_work(city,job,owner,float(state.get("time",0)))
 	job.workThisTick=float(job.workThisTick)+work;job.progress=float(job.get("progress",0))+work

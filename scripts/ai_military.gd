@@ -129,6 +129,8 @@ static func tick(state: Dictionary,city: Dictionary) -> void:
  if float(state.time)<float(state.aiRecruitAt[key]) or city.get("training",[]).size()>=2:return
  if float(realm.pop)<(12 if age==1 else 9 if warlike else 10) or (warlike and age==0 and units.size()>=4):return
  if realm.get("foodShortage",false) or realm.get("waterShortage",false):return
+ # A realm that cannot pay the soldiers it has raises no more.
+ if preload("res://scripts/army_pay.gd").unpaid(state,team)>0. and not war:return
  if Needs.food_total(stock)<maxf(24,float(realm.pop)*(1.35 if age==1 else 2.)):return
  if not war and age>=1 and own>=2 and not city.get("besieged",false) and float(stock.get("wood",0))>=30. and float(state.time)>=float(state.get("scoutReplacement",{}).get(key,0)):
   var lost:=false

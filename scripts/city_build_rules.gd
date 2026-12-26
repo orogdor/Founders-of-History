@@ -16,6 +16,8 @@ static func urban_rule(state: Dictionary, city: Dictionary, cell: Dictionary, ty
 	if not definitions.has(type): return "This building cannot be built."
 	if type=="civic_watch_house" and city.economy.buildings.any(func(b):return b.type==type and float(b.get("hp",0))>0 and not b.get("virtual",false)):
 		return "There is already a watch house on this tile."
+	if type in ["standing_stones","great_fountain","triumphal_arch"] and city.economy.buildings.any(func(b):return b.type==type and float(b.get("hp",0))>0):
+		return "Each town raises only one of these."
 	if cell.mountain: return "Mountains are impassable and cannot be built on."
 	var replacement: Variant=Availability.building_successor(state,city.team,type)
 	if replacement!=null and not options.get("outerRingV184",false):return "Replaced: "+str(definitions[replacement].name)

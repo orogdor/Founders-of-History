@@ -564,6 +564,8 @@ func refresh() -> void:
  if pop>capacity:warnings.append("Housing is short")
  if float(needs.food_minutes)<2:warnings.append("Food stock is low")
  if float(needs.water_minutes)<2 and not needs.waterFetch:warnings.append("Water is short")
+ var dry:=preload("res://scripts/water_supply.gd").message(city)
+ if not dry.is_empty():warnings.append(dry)
  if float(needs.happiness)<50:warnings.append("Residents are dissatisfied")
  for b in buildings:
   var status:=str(b.get("status",""))

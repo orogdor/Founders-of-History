@@ -28,7 +28,7 @@ const CATEGORY_TYPES:={
 	"military":"barracks archery crossbow_range stable armorer armor_workshop palisade watchtower stonewall stonetower reinforced_wall gatehouse castle keep siegeworkshop",
 	"harbor":"dock quay harborcrane breakwater lighthouse harbor",
 	"science":"library school public_school high_school study scriptorium academy university printer observatory monastery chapel polytechnic laboratory",
-	"services":"story_circle theater bridge road_depot cartwright guildhall merchant_house trade_yard trading_post taberna inn infirmary railstation powerplant autofactory airfield"
+	"services":"standing_stones great_fountain triumphal_arch story_circle theater bridge road_depot cartwright guildhall merchant_house trade_yard trading_post taberna inn infirmary railstation powerplant autofactory airfield"
 }
 var host: Node
 var hud: Control
@@ -585,6 +585,13 @@ func notice_done(id:int)->void:
 	TownNotices.mark_read(host.game,id)
 	rebuild()
 
+const RaidKinds=preload("res://scripts/raid_kinds.gd")
+func pay_ransom(entry:Dictionary)->void:
+	var made:=RaidKinds.pay(host.game,str(entry.get("raid_id","")))
+	host.update_status(str(made.error) if made.has("error") else tr("The bandits took %d gold and turned back.")%int(made.paid))
+	TownNotices.mark_read(host.game,int(entry.id))
+	rebuild()
+
 func notice_action(entry:Dictionary,mode:String)->void:
 	if mode=="treaty":
 		TownNotices.mark_read(host.game,int(entry.id))
@@ -672,6 +679,17 @@ func populate_notice_items(feed:VBoxContainer)->void:
 				"hero_request":populate_hero_actions(entry,actions,column)
 				"hero_quest_help":actions.add_child(notice_button("See the call for help",func():close_menu();host.open_hero_commissions(int(entry.city))))
 				"hero_result":pass
+				"ransom":
+					var band:=RaidKinds.find(host.game,str(entry.get("raid_id","")))
+					if band.has("ransom"):
+						var pay:=notice_button(tr("Pay %d gold")%int(band.ransom),pay_ransom.bind(entry))
+						pay.disabled=float(TownNotices.city_for(host.game,int(entry.city)).get("economy",{}).get("realms",[{"resources":{}}])[0].resources.get("gold",0))<float(band.ransom)
+						pay.tooltip_text=tr("The band turns back, but it will be bolder next time.")
+						actions.add_child(pay)
+						actions.add_child(notice_button(tr("Refuse and fight"),notice_done.bind(int(entry.id))))
+				"army_pay":
+					actions.add_child(notice_button(tr("Armies"),func():open_menu("armies")))
+					actions.add_child(notice_button(tr("Market, orders and taxes"),notice_action.bind(entry,"market")))
 				"fever","siege","payroll","ambush":
 					actions.add_child(notice_button(tr("Town overview"),notice_action.bind(entry,"overview")))
 					if entry.kind=="siege":actions.add_child(notice_button(tr("Stocks"),notice_action.bind(entry,"stocks")))
@@ -890,7 +908,7 @@ const SCENES := {
 func building_art(type: String, city: Dictionary) -> String:
 	var age: int = host.DetailView.Period.campaign_age(host.game,int(city.team))
 	var painted := UI+"buildings/"+type+".webp"
-	if (age>=3 or type in ["mine","smelter","smith","forester","quarry","lumber","quay","harborcrane","breakwater","lighthouse"]) and ResourceLoader.exists(painted):
+	if (age>=3 or type in ["mine","smelter","smith","forester","quarry","lumber","quay","harborcrane","breakwater","lighthouse","standing_stones","great_fountain","triumphal_arch"]) and ResourceLoader.exists(painted):
 		return painted
 	# A card shows what will stand in the town. Land and water without a house on it says
 	# more as a painted scene.
@@ -1246,6 +1264,18 @@ func populate_armies(filter: String) -> void:
 	host.refresh_army_options()
 	if not filter.is_empty() or host.army_select.item_count>SEARCH_FROM:add_search_card(filter)
 	add_tile(tr("Recruit warriors"),"cmd_army",tr("Train warriors, scouts and siege crews in the active town.") if host.city_created else tr("Found a town first."),func():host.show_training(),[[tr("Recruit"),func():host.show_training(),true]] if host.city_created else [],false,host.city_created)
+	var Pay:=preload("res://scripts/army_pay.gd")
+	var Hire:=preload("res://scripts/mercenaries.gd")
+	if host.city_created and int(host.game.ages[0])>=1:
+		var home:Dictionary=host.game.cities[host.active_city_index]
+		var deal:=Hire.offer(host.game,home)
+		var why:=Hire.reason(host.game,home)
+		var words:=why if not why.is_empty() else tr("%d × %s · %d gold now, then %.1f gold a minute")%[int(deal.units),tr(str(Economy.DATA.data.troops[deal.kind].name)),int(deal.price),float(deal.pay)]
+		var due:=Pay.bill(host.game,0)
+		words+="\n"+tr("Army pay: %.1f gold a minute")%due
+		var late:=Pay.unpaid(host.game,0)
+		if late>=1.:words+=" · "+tr("%d min unpaid")%int(late)
+		add_tile(tr("Hired companies"),"res_gold",words,hire_company,[[tr("Hire"),hire_company]] if why.is_empty() else [])
 	var current: Variant=host.selected_army()
 	for i in host.army_select.item_count:
 		if not filter.strip_edges().is_empty() and not str(host.army_select.get_item_text(i)).to_lower().contains(filter.strip_edges().to_lower()):continue
@@ -1258,6 +1288,12 @@ func populate_armies(filter: String) -> void:
 		var name: String=tr(NavalRules.SHIPS.data.get(ship.kind,{}).get("name","Ship"))
 		if not filter.strip_edges().is_empty() and not name.to_lower().contains(filter.strip_edges().to_lower()):continue
 		add_tile(name,UI+"fleet/"+str(ship.kind)+".webp","\n".join(hud.ship_facts(ship)),choose_ship.bind(int(ship.id)),[[tr("Select"),choose_ship.bind(int(ship.id))]],host.selected_entity=="ship" and host.selected_ship()==ship)
+
+func hire_company()->void:
+	var made:=preload("res://scripts/mercenaries.gd").hire(host.game,host.game.cities[host.active_city_index])
+	host.update_status(str(made.error) if made.has("error") else tr("A hired company joins you: %d × %s.")%[int(made.deal.units),tr(str(Economy.DATA.data.troops[made.deal.kind].name))])
+	host.refresh_army_options();host.update_army_markers()
+	rebuild()
 
 func army_action(action: String) -> void:
 	match action:

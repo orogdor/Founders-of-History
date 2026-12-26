@@ -16,7 +16,7 @@ const Nav=preload("res://scripts/local_navigation.gd")
 const Housing=preload("res://scripts/housing_rules.gd")
 const COSTS:={"bed":{"wood":2},"table":{"wood":3},"shelf":{"wood":2},"bench":{"wood":2},"fence":{"wood":2},"vegBed":{"wood":1,"water":2},"periodYardBench":{"wood":3},"bronzeQuenchTrough":{"wood":3,"water":2},"anvil":{"iron":2},"workbench":{"wood":4},"tools":{"stone":2,"wood":1},"rack":{"wood":2}}
 const GRADE_VERSION:=2
-const COMMONS:=["hall","field","bridge","dock","quay","breakwater","harborcrane","lighthouse","palisade","woodgate","stonewall","reinforced_wall","watchtower","stonetower","gatehouse","keep"]
+const COMMONS:=["hall","field","bridge","dock","quay","breakwater","harborcrane","lighthouse","standing_stones","great_fountain","triumphal_arch","palisade","woodgate","stonewall","reinforced_wall","watchtower","stonetower","gatehouse","keep"]
 
 static func actual_plan(b:Dictionary,age:int)->Dictionary:
 	var plan:Dictionary=b.get("houseDesignV354",{})

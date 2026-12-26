@@ -413,7 +413,7 @@ static func fit(model:Node3D,design:Dictionary,sample:Callable,sites:Dictionary=
 	model.remove_meta("terraced_yard")
 	if design.is_empty() or model.get_child_count()==0:return
 	var kind:=str(design.get("id","")).get_slice("@",0)
-	if kind in ["quay","breakwater","harborcrane","lighthouse","field","bridge","dock","harbor","fisher","shipyard","watermill","theater","story_circle"] or kind in preload("res://scripts/fortification_profile.gd").TYPES:return
+	if kind in ["quay","breakwater","harborcrane","lighthouse","field","bridge","dock","harbor","fisher","shipyard","watermill","theater","story_circle","standing_stones","great_fountain","triumphal_arch"] or kind in preload("res://scripts/fortification_profile.gd").TYPES:return
 	var raw:Node3D=model.get_child(0)
 	var pose:=model.transform*raw.transform
 	var origin:=Collision.origin(design)

@@ -1,5 +1,6 @@
 extends Node
 
+const GreatWorks=preload("res://scripts/great_works.gd")
 const Ui=preload("res://scripts/ui_theme.gd")
 const Human=preload("res://assets/people/human_far.glb")
 const Motion=preload("res://scripts/human_motion.gd")
@@ -419,6 +420,10 @@ func blocked(x: float,z: float) -> bool:
 			if b.type in ["harborcrane","lighthouse"]:
 				var away:=Vector2(x-dc*225.,z-dr*195.).distance_to(Vector2(b.x,b.z))
 				if float(b.get("hp",0))>0 and away<(1.25 if b.type=="harborcrane" else 2.75):return true
+				continue
+			if b.type in GreatWorks.TYPES:
+				var turned:=Vector2(x-dc*225.-float(b.x),z-dr*195.-float(b.z)).rotated(float(b.get("buildingRotationV228",0.)))
+				if float(b.get("hp",0))>0 and GreatWorks.solid(b.type,turned):return true
 				continue
 			if b.type=="dock":
 				var local:=Vector2(x-dc*225.,z-dr*195.)

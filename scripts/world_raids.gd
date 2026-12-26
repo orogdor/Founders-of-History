@@ -3,6 +3,7 @@ extends RefCounted
 const Aside=preload("res://scripts/aside.gd")
 const Discoveries=preload("res://scripts/world_discoveries.gd")
 const Watch=preload("res://scripts/civic_watch.gd")
+const Kinds=preload("res://scripts/raid_kinds.gd")
 const INTERVAL:=420.0
 const LONGEST_RESPITE:=3600.0
 # Men in the field for each point of a band's strength.
@@ -74,6 +75,7 @@ static func defence(state: Dictionary,town: Dictionary,age: int,raid: Dictionary
 		elif present.has(int(unit.get("armyId",0))):men+=1
 	var ring: bool=town.get("civicWallClosedV2",town.get("perimeterIntegrity",{}).get("closed",false))
 	var civic:=Watch.patrol_strength(owner,town)
+	if raid.get("kind","")=="night":civic=floori(civic*.5)
 	var pressure:=int(raid.get("pressure",Watch.raid_pressure(state,owner,age)))
 	# Trained field units are stronger than civic patrols, but civilian
 	# watch alone can only fully repel small bands.
@@ -116,6 +118,7 @@ static func tick(state: Dictionary,dt: float,peace: bool,fight:=Callable()) -> A
 		while not tail.is_empty() and float(tail[0].get("retired",0))+6 < float(state.time):
 			tail.pop_front()
 	if peace:return messages
+	messages.append_array(Kinds.return_camps(state))
 	for city:Dictionary in state.get("cities",[]):
 		if int(city.team)!=0 or not Watch.capital_alarm(state,city) or city.get("civicWallClosedV2",false) or city.get("civicWallNoticeV2",false):continue
 		if float(city.get("civicWallNoticeCheckAtV2",0.0))>float(state.time):continue
@@ -153,12 +156,13 @@ static func tick(state: Dictionary,dt: float,peace: bool,fight:=Callable()) -> A
 		var organized:=Watch.capital_assault(state,target,site)
 		var pressure:=maxi(6,Watch.raid_pressure(state,target,age)) if organized else Watch.raid_pressure(state,target,age)
 		var raid:Dictionary={"id":str(landmark.id)+"@"+str(floori(float(state.time)+0.5)),"from":landmark.id,"to":target.id,"start":state.time,"eta":eta,"fc":landmark.c,"fr":landmark.r,"age":age,"men":pressure,"pressure":pressure,"capital_assault":organized,"target_c":site.c,"target_r":site.r}
+		Kinds.shape(state,raid,landmark,target,Kinds.choose(state,landmark,target,float(eta)))
 		state.raidsV276.append(raid)
 		Watch.remember(target,raid,float(state.time))
 		if int(target.team)==0:
-			var alert:="%d bandits approaching: %s. Arriving in ~%d s." % [pressure*MEN_PER_POINT,raid_label(target,site),eta]
+			var alert:=Kinds.alert(raid,raid_label(target,site),int(raid.pressure)*MEN_PER_POINT)
 			if organized and not target.get("civicWallClosedV2",false):alert+=" The capital's wall ring is open."
-			messages.append({"warn":true,"text":alert,"city":int(target.id),"notice_id":"raider:"+str(raid.id)+":warn","notice_kind":"raid","c":int(site.c),"r":int(site.r)})
+			messages.append({"warn":true,"text":alert,"city":int(target.id),"notice_id":"raider:"+str(raid.id)+":warn","notice_kind":"ransom" if raid.has("ransom") else "raid","raid_id":str(raid.id),"c":int(site.c),"r":int(site.r)})
 	for raid in state.raidsV276.duplicate():
 		if float(state.time)-float(raid.start)<float(raid.eta):continue
 		state.raidsV276.erase(raid)
@@ -215,9 +219,15 @@ static func settle(state:Dictionary,raid:Dictionary,town:Dictionary,site:Diction
 	if age>=1:keys.append_array(["bronze","copper"])
 	if age>=2:keys.append_array(["iron","weapons"])
 	var taken:=PackedStringArray()
+	var camp:=Kinds.camp_of(state,raid)
+	if Kinds.kind(raid)=="cattle":
+		taken=Kinds.drive_off(town,camp,share)
+		keys=[]
+	var booty:={}
 	for key in keys:
-		var amount:=mini(60+age*30,floori(float(resources.get(key,0))*share))
-		if amount>0:resources[key]=float(resources[key])-amount;taken.append("%d %s" % [amount,key])
+		var amount:=mini((60+age*30)*(3 if key=="gold" else 1),floori(float(resources.get(key,0))*share))
+		if amount>0:resources[key]=float(resources[key])-amount;booty[key]=amount;taken.append("%d %s" % [amount,TranslationServer.translate(str(preload("res://data/economy.json").data.resource_names.get(key,key)))])
+	Kinds.store(camp,booty)
 	var captive: bool=not guard.some and not small
 	if captive:realm.pop-=1
 	if int(town.team)==0:

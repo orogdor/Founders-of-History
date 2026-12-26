@@ -163,6 +163,7 @@ func _ready() -> void:
 	repair_wall=Button.new();repair_wall.pressed.connect(func():host.repair_selected_wall();refresh());actions.add_child(repair_wall)
 	repair_all=Button.new();repair_all.text="Repair all walls";repair_all.pressed.connect(func():host.repair_selected_wall(true);refresh());actions.add_child(repair_all)
 	show_opening=Button.new();show_opening.text="Show the opening";show_opening.pressed.connect(func():host.show_next_wall_opening());actions.add_child(show_opening)
+	hands_button=Button.new();hands_button.pressed.connect(hire_hands);actions.add_child(hands_button);ActionArt.decorate(hands_button,"medallions/coins",26)
 	upgrade=Button.new();upgrade.pressed.connect(upgrade_house);actions.add_child(upgrade)
 	restock_herd=Button.new();restock_herd.text="+2 livestock";restock_herd.tooltip_text="Restock the herd · 12 gold, 5 food"
 	restock_herd.pressed.connect(func():
@@ -260,6 +261,8 @@ var sheet_style:=Ui.sheet()
 func _draw() -> void:
 	draw_style_box(sheet_style,Rect2(Vector2.ZERO,size))
 
+const Hands=preload("res://scripts/extra_hands.gd")
+var hands_button:Button
 func layout() -> void:
 	var viewport:=get_viewport_rect().size
 	var scale: float=host.game_hud.ui_scale if host!=null and host.game_hud!=null else 1.0
@@ -467,11 +470,26 @@ func refresh_topics(kind:String,team:int)->void:
 		b.pressed.connect(open_topic.bind(id))
 		topics_row.add_child(b)
 
+## Day labourers for gold: the work goes three times as fast once the materials are there.
+func hire_hands()->void:
+	var b:Variant=selected()
+	if not b is Dictionary:return
+	var made:=Hands.hire(host.game,host.game.cities[host.active_city_index],b)
+	host.update_status(str(made.error) if made.has("error") else tr("Extra hands hired for %d gold.")%int(made.paid))
+	refresh()
+
 func refresh() -> void:
 	var b: Variant=selected()
 	if not b is Dictionary:return
 	var city: Dictionary=host.current_build_context()
 	var owning_city:Dictionary=host.game.cities[host.active_city_index]
+	hands_button.visible=int(owning_city.team)==0 and not b.get("ready",false) and not b.get("virtual",false)
+	if hands_button.visible:
+		var paid:bool=b.get("extraHands",false)
+		var cost:=Hands.price(host.game,0,b)
+		hands_button.text=tr("Extra hands at work") if paid else tr("Hire extra hands · %d gold")%cost
+		hands_button.disabled=paid or float(owning_city.economy.realms[0].resources.get("gold",0))<cost
+		hands_button.tooltip_text=tr("Paid labourers build three times as fast. They start when the materials are on the site.")
 	refresh_topics(b.type,int(owning_city.team))
 	var sale:Dictionary=b.get("houseSaleOffer",{})
 	sale_button.visible=Housing.rental(owning_city,b) and not str(b.get("ownerFamily","")).is_empty()
@@ -541,6 +559,9 @@ func refresh() -> void:
 			caption.tooltip_text+=" · "+TranslationServer.translate("Wall material: %s")%wall_label
 	if b.type=="house" and int(b.get("housingUnitsV1",1))>1 and b.get("houseDesignV354",{}).get("upper") is Dictionary:
 		caption.text+=" · "+TranslationServer.translate("Dwellings")+": "+str(int(b.housingUnitsV1))
+	var use:=preload("res://scripts/great_works.gd").note(str(b.type))
+	if not use.is_empty():caption.text+="\n"+use
+	if b.type=="well":caption.text+="\n"+tr("Serves 30 residents.")
 	if b.type in host.FortProfile.TYPES:caption.text=host.FortProfile.ERA_NAMES[era]+" · "+host.FortProfile.finishes(b,era)[posmod(int(b.get("fortificationFinish",0)),3)]
 	if b.type=="palisade":caption.text=host.FortProfile.timber_tier_label(int(b.get("woodFortTierV1757",1)))+" timber rampart · "+host.FortProfile.finishes(b,era)[posmod(int(b.get("fortificationFinish",0)),3)]
 	var points:Array=b.get("designPoints",[])

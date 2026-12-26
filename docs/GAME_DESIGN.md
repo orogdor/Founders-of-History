@@ -274,6 +274,19 @@ Algne staatus (17.12.2026): plaan, mida ei pidanud veel rakendama.
 - **Võõra linna tänavad on näha ainult siis, kui linn ise on silma all.** Maju ja tänavaid näidatakse koos.
 - **Hall ehituskaart vastab klõpsule** ja ütleb, mida ehitis ootab.
 
+### Kuld, vesi ja röövlid (kasutaja soov 26.12.2026)
+
+Põhimõte: mängijal peab olema põhjust valida ja riskida. **Kõik arvud on katseväärtused ja vajavad mängus tasakaalustamist.**
+
+- **Sõjaväe palk.** Alates pronksiajast saavad sõdurid iga minut kulda (pronks 0,25, raud 0,4; eliit rohkem). Kiviaja sõdalased on tasuta. Kui palka ei maksta, hoiatab linn ja 8 minuti pärast hakkavad salgad koju minema; lahkuja saab uuesti elanikuks. Maksab kogu riik, rikkaim linn ees. Sama kehtib vastastele.
+- **Palgasõdurid.** Turuga linnas on iga 10 minuti tagant uus salk (3 üksust). Nad maksavad kulda, mitte elanikke, on kohe valmis, tahavad 2,5-kordset palka ja lahkuvad maksmata jäädes 2 minuti pärast.
+- **Lisakäed.** Pooleliolevale hoonele saab palgata tööjõudu: ehitamine käib kolm korda kiiremini. Materjali vedu see ei kiirenda. Ka rikas vastane teeb seda.
+- **Suured ehitised.** Püstkivid, suur purskkaev ja triumfikaar maksavad peamiselt kulda. Igas linnas on igaühte üks ja igaühel on kasu: rahulolu, vesi 70 elanikule või 20% väiksem sõjaväe palk. Kulda ei veeta ehitusplatsile.
+- **Vesi.** Üks kaev teenib 30 elanikku, jõgi või meri 30, allikas 22. Kui varu on otsas ja kaeve on vähe, kasvab puudus astmete kaupa: hoiatus, rahulolu langus, aeglasem kasv, lahkumine. Teade ütleb, mitu kaevu puudub. Öö puudust ei suurenda. Vastased ehitavad kaeve juurde.
+- **Röövlid.** Linna kaks esimest rünnakut on tavalised. Hiljem tulevad vaheldumisi rüüstajad, karjavargad (ainult loomad ja liha), öised ründajad (linnavaht on poole nõrgem) ja lunaraha nõudjad. Lunaraha saab maksta teadetetahvlilt; makstes pöördub jõuk tagasi, aga tuleb järgmine kord suuremana.
+- **Röövlilaager.** Varastatud kaup läheb laagrisse. Kui mängija vägi laagrisse jõuab, algab päris lahing. Võidu korral tuuakse saak koju ja laager vaikib 45 minutit, siis koguneb sinna uus jõuk. Veetagusesse laagrisse jõudmiseks on vaja laeva.
+- **Lahtine:** kas ka vastased hakkavad röövlilaagreid põletama; kas veetaguse laagri röövlid peaksid kaardil paadiga liikuma.
+
 ### Maailmakaardi välimus ja juhtimine (23.12.2026)
 
 Eeskujuks on Civilization ja Humankind, aga maailmakaart ja detailkaart on sama maailma kaks vaadet. Tehniline kirjeldus: [WORLD_MAP.md](WORLD_MAP.md).

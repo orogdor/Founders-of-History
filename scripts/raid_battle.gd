@@ -27,6 +27,17 @@ static func bandits(age:int,men:int)->Array:
 		left-=count
 	return units
 
+## An army that stands in a bandit camp fights its garrison on the same field rules.
+static func assault(state:Dictionary,cells:Array,factory:Callable)->Variant:
+	if state.get("battle")!=null or state.get("winner")!=null:return null
+	var kinds:=preload("res://scripts/raid_kinds.gd")
+	var found:Dictionary=kinds.attackers(state)
+	if found.is_empty():return null
+	var camp:Dictionary=found.camp
+	var strength:int=kinds.garrison(state,camp)
+	var age:=int(state.ages[0])
+	return create(state,cells,factory,{"id":"camp","camp":camp.id,"age":age},{"id":-1,"team":0},{"c":camp.c,"r":camp.r},{"pressure":strength,"support":0,"full":false})
+
 static func create(state:Dictionary,cells:Array,factory:Callable,raid:Dictionary,town:Dictionary,site:Dictionary,guard:Dictionary)->Variant:
 	if state.get("battle")!=null or state.get("winner")!=null:return null
 	var present:Array=[]
@@ -76,12 +87,19 @@ static func expire(battle:Dictionary,team:int)->void:
 	if standing.has(TEAM):
 		if not standing.has(team):winner=TEAM
 		elif float(battle.get("elapsed",0))<LONGEST:return
+		# A camp that still stands at the end has held.
+		elif battle.get("raid",{}).get("raid",{}).has("camp"):winner=TEAM
 	battle.winnerTeam=winner
 	battle.result="victory" if winner==0 else "defeat"
 
 static func outcome(state:Dictionary,battle:Dictionary)->Array:
 	if not battle.has("raid") or battle.raid.get("settled",false):return []
 	battle.raid.settled=true
+	if battle.raid.raid.has("camp"):
+		var won:bool=battle.get("winnerTeam")!=null and int(battle.winnerTeam)==0
+		for camp:Dictionary in state.get("landmarks",[]):
+			if str(camp.id)==str(battle.raid.raid.camp):return preload("res://scripts/raid_kinds.gd").settle_camp(state,camp,won)
+		return []
 	for town:Dictionary in state.cities:
 		if int(town.id)!=int(battle.raid.town):continue
 		var guard:Dictionary=battle.raid.guard
