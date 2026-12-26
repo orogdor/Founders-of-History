@@ -90,8 +90,18 @@ static func outlook(state:Dictionary,team:int)->String:
 	if not state.has("rulers"):state.rulers={}
 	var id:=str(team)
 	if not state.rulers.has(id):
-		state.rulers[id]=OUTLOOKS[posmod(int(state.get("seed",0))+team*3,OUTLOOKS.size())]
+		state.rulers[id]=temperament(int(state.get("seed",0)),team,state.get("ages",[]).size()-1)
 	return str(state.rulers[id])
+
+# Peaceful rulers all befriend each other and no war could ever begin. A world
+# with several rivals therefore always has one conqueror among them.
+static func temperament(world_seed:int,team:int,rivals:int)->String:
+	if rivals>=2:
+		var warlike:=false
+		for other in range(1,rivals+1):
+			if OUTLOOKS[posmod(world_seed+other*3,OUTLOOKS.size())]=="Conqueror":warlike=true
+		if not warlike and team==1+posmod(world_seed/OUTLOOKS.size(),rivals):return "Conqueror"
+	return OUTLOOKS[posmod(world_seed+team*3,OUTLOOKS.size())]
 
 static func terms(state:Dictionary,a:int,b:int)->Dictionary:
 	return state.get("relations",{}).get(pair(a,b),{})

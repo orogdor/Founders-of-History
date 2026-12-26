@@ -91,6 +91,8 @@ static func demand(state: Dictionary,city: Dictionary) -> Dictionary:
 	var requests: Array=[city.get("aiImportRequestsV128",{}),city.get("importRequests",{})]
 	if team>0 and city.has("navalSupply"):requests.append(city.navalSupply)
 	if int(city.team)>0 and preload("res://scripts/ai_growth_policy.gd").needs_masonry(state,city):requests.append(preload("res://scripts/ai_growth_policy.gd").MASONRY_STOCK)
+	# Metal goes to the towns that train the soldiers, from any town or friend with some to spare.
+	if team>0 and team<state.get("ages",[]).size():requests.append(preload("res://scripts/ai_growth_policy.gd").arms_metal(city,int(state.ages[team])))
 	for request in requests:
 		for key in request:need[key]=maxf(float(need.get(key,0)),float(request[key]))
 	# Do not immediately export a reserve that the player just contracted.

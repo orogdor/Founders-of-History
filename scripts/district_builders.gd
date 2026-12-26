@@ -18,22 +18,49 @@ const LAID_OFF_RETURN:=30.
 # A virtual district hall is only an accounting anchor. For an adjacent
 # district, survey the same continuous edge lane used by travel() before
 # reserving materials. More distant sites still use the multi-tile planner.
-static func can_supply_site(parent:Dictionary,ctx:Dictionary,nav:LocalNavigation,entry:Dictionary,runtime_for:Callable)->bool:
+static func can_supply_site(parent:Dictionary,ctx:Dictionary,nav:LocalNavigation,entry:Dictionary,runtime_for:Callable,path_for:Callable=Callable(),land_at:Callable=Callable())->bool:
  Aside.breathe()
+ if float(ctx.get("noDeliveryUntil",0))>float(parent.economy.get("time",0)):return false
  var buildings:Array=ctx.economy.buildings
  if is_same(ctx,parent):return nav.can_supply_home(entry,buildings)
  var direction:=Vector2i(int(ctx.c)-int(parent.c),int(ctx.r)-int(parent.r))
- if absi(direction.x)+absi(direction.y)!=1:return nav.can_supply_home(entry,buildings)
+ var near:bool=absi(direction.x)+absi(direction.y)==1
+ if not near and (not path_for.is_valid() or not nav.can_supply_home(entry,buildings)):return nav.can_supply_home(entry,buildings)
  var goal:Variant=nav.nearest(entry)
  if goal==null:return false
  for store:Dictionary in buildings:
   if store.type!="warehouse" or store.get("virtual",false) or not store.get("ready",false) or float(store.get("hp",0))<=0:continue
   if nav.loading_bay(store,goal)!=null:return true
+ if not near:return passable_route(parent,ctx,nav,entry,runtime_for,path_for,land_at)
  var home:LocalNavigation=runtime_for.call(parent).nav
  for depot:Dictionary in parent.economy.buildings:
   if depot.type not in ["hall","warehouse"] or depot.get("virtual",false) or not depot.get("ready",false) or float(depot.get("hp",0))<=0:continue
   var start:Variant=home.nearest(Nav.door(depot))
   if start!=null and Commutes.crossing(home,nav,start,direction,goal).has("exit"):return true
+ return false
+
+# A river can cut a tile in two although the world route leads across it.
+# Follow the whole route over the borders before any material is sent out.
+static func passable_route(parent:Dictionary,ctx:Dictionary,nav:LocalNavigation,entry:Dictionary,runtime_for:Callable,path_for:Callable,land_at:Callable)->bool:
+ Aside.breathe()
+ var goal:Variant=nav.nearest(entry)
+ var path:Variant=path_for.call(parent,ctx,int(parent.team))
+ if goal==null or path==null or path.is_empty():return false
+ var home:LocalNavigation=runtime_for.call(parent).nav
+ for depot:Dictionary in parent.economy.buildings:
+  if depot.type not in ["hall","warehouse"] or depot.get("virtual",false) or not depot.get("ready",false) or float(depot.get("hp",0))<=0:continue
+  var from_nav:=home;var at:Variant=home.nearest(Nav.door(depot))
+  var tile:=Vector2i(int(parent.c),int(parent.r));var open:=at!=null
+  for i in path.size():
+   if not open:break
+   var next:=Vector2i(int(path[i].c),int(path[i].r));var last:bool=i==path.size()-1
+   var land:Variant=ctx if last else land_at.call(next) if land_at.is_valid() else District.existing(parent,next)
+   if land==null:return false
+   var to_nav:LocalNavigation=nav if last else runtime_for.call(land).nav
+   var passage:=Commutes.crossing(from_nav,to_nav,at,next-tile,goal if last else {})
+   open=passage.has("exit")
+   if open:from_nav=to_nav;at=passage.entry;tile=next
+  if open:return true
  return false
 
 static func travel(state: Dictionary,worker: Dictionary,target: Dictionary,dt: float,context_at: Callable,nav_for: Callable,path_for: Callable,goal:Dictionary={},depot:Dictionary={}) -> bool:
@@ -295,6 +322,17 @@ static func return_masonry_cart(parent:Dictionary,w:Dictionary,dt:float,nav_for:
   w.job=w.returnForMasonry;w.erase("returnForMasonry")
  return true
 
+# A rival does not keep materials tied up for ever at a site that no cart can
+# reach. After several failed trips the order is dropped and refunded.
+const DELIVERY_ATTEMPTS:=3
+static func hopeless_site(parent:Dictionary)->Dictionary:
+ Aside.breathe()
+ if int(parent.team)<=0:return {}
+ for ctx:Dictionary in District.contexts(parent):
+  for b:Dictionary in ctx.economy.buildings:
+   if int(b.get("deliveryFailures",0))>=DELIVERY_ATTEMPTS and not b.get("ready",false) and not b.get("floodDelayed",false) and float(b.get("progress",0))<=0.:return {"ctx":ctx,"building":b}
+ return {}
+
 # A remote site can become unreachable after a border or street changes.
 # Keep the order and all reserved materials. Return the load even when the
 # last site is blocked, otherwise it gets reassigned on every single tick.
@@ -314,6 +352,7 @@ static func defer_blocked(parent:Dictionary,jobs:Array,now:float,dt:float)->Arra
    if BuilderSim.site_key(task.ctx,int(task.index),task.has("owner"))!=key:continue
    if is_same(task.ctx,parent) and worker.status!="No reachable store":continue
    task.building.deliveryRetryAfter=now+300.
+   task.building.deliveryFailures=int(task.building.get("deliveryFailures",0))+1
    worker.erase("deliveryWait")
    if float(worker.get("materialLoad",0))>0.:worker.recallLoad=true
    else:worker.job=null
@@ -331,6 +370,44 @@ static func defer_blocked(parent:Dictionary,jobs:Array,now:float,dt:float)->Arra
  for worker:Dictionary in parent.builderAgents:
   if float(worker.get("materialLoad",0))>0. and deferred.has(str(worker.get("materialJob",""))):worker.recallLoad=true
  return available
+
+# A gang that is short of hands keeps the crews already out on a long way, the
+# loaded ones first. Otherwise a shrinking gang would turn back every long trip.
+static func keep_far_crews(parent:Dictionary,workers:Array,count:int)->void:
+ Aside.breathe()
+ if count<=0 or count>=workers.size():return
+ var value:=func(w:Dictionary)->int:
+  if w.has("returnForMasonry") or w.get("working",false):return 3
+  if w.get("recallLoad",false):return 0
+  var home:bool=int(w.get("c",parent.c))==int(parent.c) and int(w.get("r",parent.r))==int(parent.r)
+  if float(w.get("materialLoad",0))>0.:return 1 if home else 2
+  return 0 if home or w.get("job")==null else 1
+ for i in range(count,workers.size()):
+  var worth:int=value.call(workers[i])
+  if worth==0 or int(workers[i].get("c",parent.c))==int(parent.c) and int(workers[i].get("r",parent.r))==int(parent.r):continue
+  var spare:=-1
+  for j in count:
+   if value.call(workers[j])<worth and (spare<0 or value.call(workers[j])<value.call(workers[spare])):spare=j
+  if spare<0:continue
+  var crew:Dictionary=workers[i];workers[i]=workers[spare];workers[spare]=crew
+
+# Past the town's own tile the way home is as long as the way on. A crew that
+# is let go there still unloads at the site it was sent to.
+static func deliver_on(state:Dictionary,parent:Dictionary,jobs:Array,worker:Dictionary,dt:float,context_at:Callable,nav_for:Callable,path_for:Callable)->bool:
+ Aside.breathe()
+ if int(worker.c)==int(parent.c) and int(worker.r)==int(parent.r):return false
+ for task:Dictionary in jobs:
+  if BuilderSim.site_key(task.ctx,int(task.index),task.has("owner"))!=str(worker.get("materialJob","")):continue
+  var job:Dictionary=task.building
+  if job.get("floodDelayed",false) or float(job.get("materialsRemaining",0))<=0. or task.has("owner") and not task.owner.has("wallUpgradeV184"):return false
+  worker.status="Taking material to the building site"
+  if not travel(state,worker,task.ctx,dt,context_at,nav_for,path_for,Nav.door(job)):return true
+  var nav:LocalNavigation=nav_for.call(task.ctx,worker)
+  if nav.move(worker,Nav.door(job),dt,3.,true):
+   job.materialsRemaining=maxf(0.,float(job.materialsRemaining)-float(worker.materialLoad))
+   worker.materialLoad=0.;worker.carried=0.;worker.erase("laidOffWait")
+  return true
+ return false
 
 static func return_load(state:Dictionary,parent:Dictionary,hall:Dictionary,worker:Dictionary,dt:float,context_at:Callable,nav_for:Callable,path_for:Callable)->void:
  Aside.breathe()
@@ -372,8 +449,9 @@ static func tick(state: Dictionary,parent: Dictionary,dt: float,context_at: Call
   parent.nextLocalCrewCheck=float(state.get("time",0))+30.
   local_masonry_shift(parent,jobs,count)
  var completed:=[]
+ keep_far_crews(parent,parent.builderAgents,count)
  jobs=defer_blocked(parent,jobs,float(state.get("time",0)),dt)
- var available:=BuilderSim.unladen_materials(parent,jobs,parent.builderAgents,count)
+ var available:=BuilderSim.unladen_materials(parent,jobs,parent.builderAgents,parent.builderAgents.size())
  var assignments:=schedule(parent,jobs,parent.builderAgents,count,flood_wait,path_for,available)
  for i in parent.builderAgents.size():
   var worker:Dictionary=parent.builderAgents[i];worker.team=parent.team;worker.moving=false;worker.working=false;worker.action=null;worker.visible=true
@@ -387,6 +465,8 @@ static func tick(state: Dictionary,parent: Dictionary,dt: float,context_at: Call
   if share<=0 or jobs.is_empty():
    if jobs.is_empty():worker.materialLoad=0.0;worker.carried=0.0
    elif float(worker.get("materialLoad",0))>0.:
+    if deliver_on(state,parent,jobs,worker,dt,context_at,nav_for,path_for):
+     attach(parent,worker,context_at);continue
     # A short gap in the allocation keeps the load. A builder who is not
     # needed any more takes it back so the material can be used elsewhere.
     worker.laidOffWait=float(worker.get("laidOffWait",0))+dt
@@ -396,6 +476,10 @@ static func tick(state: Dictionary,parent: Dictionary,dt: float,context_at: Call
      worker.status="Returning unused materials"
     attach(parent,worker,context_at);continue
    if hall.is_empty():worker.visible=false;attach(parent,worker,context_at);continue
+   if not jobs.is_empty() and worker.get("job")!=null and (int(worker.c)!=int(parent.c) or int(worker.r)!=int(parent.r)):
+    worker.laidOffWait=float(worker.get("laidOffWait",0))+dt
+    if worker.laidOffWait<LAID_OFF_RETURN:worker.status="Waiting for the next building job";attach(parent,worker,context_at);continue
+    worker.job=null
    worker.status="Returning to the town centre"
    if travel(state,worker,parent,dt,context_at,nav_for,path_for,Nav.door(hall),hall):
     var idle_nav:Variant=nav_for.call(parent,worker)

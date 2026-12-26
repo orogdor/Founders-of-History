@@ -32,7 +32,8 @@ static func foundation_needs(state: Dictionary,city: Dictionary,build_rule: Call
   add.call("house")
  if age==1 and float(city.economy.realms[team].pop)>=12 and food:
   add.call("barracks")
-  if has.call("coppermine") and has.call("tinmine"):add.call("bronze_foundry")
+  var metal:Dictionary=preload("res://scripts/ai_rural.gd").realm_works(state,team)
+  if (has.call("coppermine") and has.call("tinmine")) or (metal.has("coppermine") and metal.has("tinmine") and not metal.has("bronze_foundry")):add.call("bronze_foundry")
  if "woodworking" in known:add.call("saw")
  var study: Variant=Availability.building_successor(state,team,"study")
  if float(city.economy.realms[team].pop)>=6:add.call(study if study!=null else "study")
@@ -303,6 +304,18 @@ func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Ar
    add_candidate("barracks",310,TranslationServer.translate("Establish a field army"),true)
    for candidate:Dictionary in candidates:
     if candidate.type=="barracks":return candidate
+ # Once the realm digs copper and tin or iron ore, one garrison town turns it
+ # into metal. Without this the army would carry stone axes in every era.
+ if age in [1,2] and pending<5 and pop>=14 and homes>=4 and not realm.get("foodShortage",false) and not realm.get("waterShortage",false) and Economy.ready(city.economy,team,"barracks"):
+  var works:Dictionary=preload("res://scripts/ai_rural.gd").realm_works(state,team)
+  var metal:=""
+  if works.has("coppermine") and works.has("tinmine") and not works.has("bronze_foundry"):metal="bronze_foundry"
+  elif age==2 and works.has("mine") and not works.has("smelter"):metal="smelter" if Economy.ready(city.economy,team,"coal") else "coal"
+  if not metal.is_empty() and metal not in excluded and not buildings.any(func(b):return b.type==metal and float(b.get("hp",0))>0):
+   plan_foundation=[metal]
+   add_candidate(metal,309,TranslationServer.translate("Metal for the army"),true)
+   for candidate:Dictionary in candidates:
+    if candidate.type==metal:return candidate
  if pending>=3 and deferred==pending:pending=2
  # Long cross-district hauls can occupy the queue for many game minutes.
  # Keep one municipal outlet possible, without allowing another wave of

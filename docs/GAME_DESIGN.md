@@ -264,6 +264,16 @@ Algne staatus (17.12.2026): plaan, mida ei pidanud veel rakendama.
 - **Hoone koht on metsas alati näha:** põhiplaani joon ja sissepääs paistavad läbi võrade.
 - **Keegi ei istu keset tänavat;** sööja või puhkaja otsib lähima vaba koha tee kõrval.
 
+### Testimängu parandused (26.12.2026)
+
+- **Pikk materjalivedu jõuab alati lõpule.** Kui ehitajaid jääb vähemaks, jäävad tööle need, kes on juba kaugel koormaga teel. Linna ruudult väljas viib ehitaja koorma kohale ka siis, kui teda enam vaja ei ole; oma linna ruudul viib ta selle lattu tagasi.
+- **Teispoole jõge, kuhu käru ei pääse, vastane ehitust ei telli.** Kogu tee kontrollitakse ruutude piiridel enne tellimist. Kui koht jääb siiski kolm korda kättesaamatuks, tühistab vastane tellimuse ja saab materjali tagasi. Mängija tellimust ei tühistata kunagi.
+- **Kahe või enama vastasega maailmas on alati vähemalt üks vallutaja.** Muidu saaksid kõik vastased sõpradeks ja ühtki sõda ei tekiks. Käimasoleva mängu valitsejaid see ei muuda.
+- **Vastase riik rajab endale metalliahela.** Alates pronksiajast rajab ta esimesena puuduva vase- ja tinakaevanduse, rauaajal ka rauakaevanduse, ja teeb ühes kasarmuga linnas pronksivalukoja või rauasulatuse. Ta maksab ja veab kõik ise. Kui riigi maal mõnda maaki ei ole, jääb see ahel tegemata.
+- **Vastase sõjalinnad tellivad metalli.** Kasarmu või vibulaskjate väljakuga linn küsib pronksiajal pronksi ja rauaajal ka rauda; kaup liigub tavaliste kaubakärudega oma riigi linnadest ja sõpradelt, tasuta ei teki midagi.
+- **Võõra linna tänavad on näha ainult siis, kui linn ise on silma all.** Maju ja tänavaid näidatakse koos.
+- **Hall ehituskaart vastab klõpsule** ja ütleb, mida ehitis ootab.
+
 ### Maailmakaardi välimus ja juhtimine (23.12.2026)
 
 Eeskujuks on Civilization ja Humankind, aga maailmakaart ja detailkaart on sama maailma kaks vaadet. Tehniline kirjeldus: [WORLD_MAP.md](WORLD_MAP.md).

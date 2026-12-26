@@ -8,6 +8,28 @@ const Minerals=preload("res://scripts/mineral_sites.gd")
 const Growth=preload("res://scripts/ai_growth_policy.gd")
 const SITES={"claypit":"clay","coppermine":"copper","tinmine":"tin","lumber":"wood","quarry":"stone","hunter":"game","fisher":"coast","well":"water","farm":"grain","mine":"ore","oilwell":"oil"}
 const CHAINS={"wood":["lumber"],"stone":["quarry"],"bread":["hunter","fisher","farm","mill","bakery"],"water":["well"],"grain":["farm"],"plank":["lumber","saw"],"ore":["mine"],"coal":["coal"],"iron":["mine","coal","smelter"],"weapons":["smith"],"paper":["printer"],"saltpeter":["nitrate"],"gunpowder":["nitrate","coal","powdermill"],"steel":["mine","coal","smelter","steelworks"],"machines":["steelworks","engineworks"],"oil":["oilwell"],"fuel":["oilwell","refinery"],"clay":["claypit"],"pottery":["claypit","pottery_kiln"],"cutstone":["quarry","mason"],"copper":["coppermine"],"tin":["tinmine"],"bronze":["coppermine","tinmine","bronze_foundry"],"carts":["cartwright"]}
+# The works that make soldiers' metal, in the order they are needed. One of each
+# serves a whole realm, because its carts carry the ore to the foundry.
+const METAL:=[["coppermine","tinmine"],["mine"]]
+static func missing_metal(state:Dictionary,city:Dictionary)->Array:
+ Aside.breathe()
+ var team:=int(city.team);var age:=int(state.ages[team])
+ if team<=0 or age<1 or age>2 or float(city.economy.realms[team].pop)<14.:return []
+ var present:=realm_works(state,team)
+ var result:=[]
+ for era in range(age-1,-1,-1):
+  for type:String in METAL[era]:
+   if not present.has(type):result.append(type)
+ return result
+
+static func realm_works(state:Dictionary,team:int)->Dictionary:
+ var present:={}
+ for town:Dictionary in state.get("cities",[]):
+  if int(town.team)!=team or town.get("districtOf")!=null:continue
+  for b:Dictionary in District.all_buildings(town):
+   if b.type in ["coppermine","tinmine","mine","bronze_foundry","smelter"] and float(b.get("hp",0))>0. and not b.get("disabled",false) and not exhausted(town,b):present[b.type]=true
+ return present
+
 # A shortage normally defers staffed buildings. An unstaffed timber
 # landing can still receive supplies from another town in the same realm.
 static func supply_landing(state:Dictionary,city:Dictionary)->bool:

@@ -178,6 +178,9 @@ func run()->void:
 	check(trails.find_nav()==nav and trails.local_age()==2,"Inspected districts resolve their own runtime and era")
 	trails.center=Vector2i(2,2)
 	trails._process(.01)
+	check(trails.get_child_count()==0,"A rival town nobody sees shows no streets without houses")
+	host.game.settlers=[{"team":0,"c":2,"r":3}]
+	trails._process(.01)
 	check(trails.get_child_count()>0 and trails.last_change>=0,"Saved streets render on the first frame even while inspecting a paused city")
 	check(not cover.local_trail_index.is_empty(),"Rendered local streets immediately clear grass through the spatial index")
 	var paved_spots: Array=[]

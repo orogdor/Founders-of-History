@@ -5,7 +5,7 @@ const Economy = preload("res://scripts/economy_rules.gd")
 const Availability = preload("res://scripts/era_availability.gd")
 const Research = preload("res://scripts/research_rules.gd")
 const DATA := preload("res://data/build_rules.json")
-const DEPOSIT_NAMES := {"clay":"savi","copper":"vasemaak","tin":"tinamaak","wood":"mets","stone":"kivi","ore":"rauamaak","grain":"fertile farmland","water":"mageveeallikas","game":"ulukid","fish":"fishing spot","oil":"naftamaardla"}
+const DEPOSIT_NAMES := {"clay":"clay","copper":"copper ore","tin":"tin ore","wood":"forest","stone":"stone","ore":"iron ore","grain":"fertile farmland","water":"spring","game":"game animals","fish":"fishing spot","oil":"oil field"}
 const DEPOSIT_TYPES := {"claypit":"clay","coppermine":"copper","tinmine":"tin","lumber":"wood","quarry":"stone","mine":"ore","oilwell":"oil","well":"water","hunter":"game"}
 
 # City-specific checks for an ordinary urban tile. County rules, obsolescence,

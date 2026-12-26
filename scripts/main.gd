@@ -4054,6 +4054,11 @@ func step_town(city:Dictionary,plan:Lumber.Batch,max_step:float) -> void:
 	else:
 		var parent:Dictionary=city
 		build_event=DistrictBuilders.tick(game,city,production_dt,func(tile):return district_context_at(parent,tile,true),district_nav_for,district_land_path.bind(parent),construction_flood_wait if ford_flood_active or city.get("hadFloodedWork",false) else Callable())
+		var hopeless:=DistrictBuilders.hopeless_site(city)
+		if not hopeless.is_empty():
+			hopeless.building.deliveryFailures=0
+			hopeless.ctx.noDeliveryUntil=float(city.economy.get("time",0))+3600.
+			retire_civic_site(hopeless.ctx,hopeless.building)
 		for finished in build_event.get("district_completed",[]):
 			var updated:Dictionary=finished.ctx;ensure_city_runtime(updated).nav.rebuild(updated.economy.buildings,updated.world.resources)
 			if finished.building.get("type","")=="bridge" and finished.building.get("ready",false):activate_city_bridge(updated)
@@ -8081,7 +8086,7 @@ func place_ai_building(city: Dictionary,runtime: Dictionary,type: String,parent:
 		if not nav.preserves_access(proposed,city.economy.buildings,city.world.get("workers",{}),city.economy.get("cargo",[])):continue
 		var entry: Variant=nav.nearest(LocalNav.door(proposed),9)
 		if entry==null or not nav.reachable(depot,entry):continue
-		if city.has("districtOf") and not DistrictBuilders.can_supply_site(parent,city,nav,entry,ensure_city_runtime):continue
+		if city.has("districtOf") and not DistrictBuilders.can_supply_site(parent,city,nav,entry,ensure_city_runtime,district_land_path.bind(parent),func(tile):return district_context_at(parent,tile,true)):continue
 		if type=="farm" and ai_field_site(city,runtime,proposed,parent)==null:continue
 		if type in ["lumber","hunter"]:
 			var kind: String="tree" if type=="lumber" else "game";var accessible:=false
@@ -9718,12 +9723,18 @@ func plan_ai_rural(parent: Dictionary) -> void:
 		if float(b.get("hp",0))>0 and not b.get("ready",false):pending+=1
 	if pending<6 and plan_district_home(parent):return
 	if pending<6 and plan_village_workplace(parent):return
-	if pending>=2:return
-	if support_village(parent):return
+	# Works in progress elsewhere must not keep a realm from its first copper, tin and iron.
+	var metal:=AIRural.missing_metal(game,parent)
+	var metal_only:=pending>=2
+	if metal_only and (metal.is_empty() or pending>=6):return
+	if not metal_only and support_village(parent):return
 	var needed:=AIRural.useful(game,parent)
 	var types: Array=["dock","harbor","hunter","well","quarry","lumber","coppermine","tinmine","farm","fisher","claypit","mine","oilwell"]
 	for type in CityRules.DATA.data.good_buildings:
 		if CityRules.DATA.data.good_buildings[type].get("deposit")!=null:types.append(type)
+	if not metal.is_empty():
+		types=metal if metal_only else metal+types.filter(func(type):return type not in metal)
+		for type:String in metal:needed[type]=true
 	var tiles:=[]
 	for key in territory_allocation.get("territory",{}):
 		var owner:Dictionary=territory_allocation.territory[key]
@@ -9820,6 +9831,7 @@ func plan_ai_rural(parent: Dictionary) -> void:
 				var offer_only:bool=LandMarket.should_offer(type,all.size(),all.any(func(b):return b.type==type and float(b.get("hp",0))>0))
 				if not place_ai_building(ctx,ensure_city_runtime(ctx),type,parent,false,0,-1,false,null,{},offer_only):continue
 			pending+=1
+			if metal_only:return
 			all=DistrictContexts.all_buildings(parent)
 			break
 		if pending>=2:break

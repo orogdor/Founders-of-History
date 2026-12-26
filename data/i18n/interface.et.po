@@ -1181,3 +1181,96 @@ msgstr "Naase koju"
 
 msgid "Focus on the selection"
 msgstr "Näita valitut kaardil"
+
+msgid "This town's tile has no clay."
+msgstr "Selle linna ruudul ei ole savi."
+
+msgid "This town's tile has no copper ore."
+msgstr "Selle linna ruudul ei ole vasemaaki."
+
+msgid "This town's tile has no tin ore."
+msgstr "Selle linna ruudul ei ole tinamaaki."
+
+msgid "This town's tile has no forest."
+msgstr "Selle linna ruudul ei ole metsa."
+
+msgid "This town's tile has no stone."
+msgstr "Selle linna ruudul ei ole kivi."
+
+msgid "This town's tile has no iron ore."
+msgstr "Selle linna ruudul ei ole rauamaaki."
+
+msgid "This town's tile has no fertile farmland."
+msgstr "Selle linna ruudul ei ole viljakat põllumaad."
+
+msgid "This town's tile has no spring."
+msgstr "Selle linna ruudul ei ole allikat."
+
+msgid "This town's tile has no game animals."
+msgstr "Selle linna ruudul ei ole ulukeid."
+
+msgid "This town's tile has no fishing spot."
+msgstr "Selle linna ruudul ei ole kalastuskohta."
+
+msgid "This town's tile has no oil field."
+msgstr "Selle linna ruudul ei ole naftamaardlat."
+
+msgid "This town's tile has no Fruit."
+msgstr "Selle linna ruudul ei ole puuvilju."
+
+msgid "This town's tile has no Spices."
+msgstr "Selle linna ruudul ei ole vürtse."
+
+msgid "This town's tile has no Coffee."
+msgstr "Selle linna ruudul ei ole kohvi."
+
+msgid "This town's tile has no Flax."
+msgstr "Selle linna ruudul ei ole lina."
+
+msgid "This town's tile has no Gems."
+msgstr "Selle linna ruudul ei ole vääriskive."
+
+msgid "This town's tile has no Silk."
+msgstr "Selle linna ruudul ei ole siidi."
+
+msgid "This town's tile has no Dyes."
+msgstr "Selle linna ruudul ei ole värvaineid."
+
+msgid "This town's tile has no Cocoa."
+msgstr "Selle linna ruudul ei ole kakaod."
+
+msgid "This town's tile has no Rubber."
+msgstr "Selle linna ruudul ei ole kautšukit."
+
+msgid "clay"
+msgstr "savi"
+
+msgid "copper ore"
+msgstr "vasemaak"
+
+msgid "tin ore"
+msgstr "tinamaak"
+
+msgid "forest"
+msgstr "mets"
+
+msgid "iron ore"
+msgstr "rauamaak"
+
+msgid "fertile farmland"
+msgstr "viljakas põllumaa"
+
+msgid "spring"
+msgstr "allikas"
+
+msgid "game animals"
+msgstr "ulukid"
+
+msgid "fishing spot"
+msgstr "kalastuskoht"
+
+msgid "oil field"
+msgstr "naftamaardla"
+
+msgid "Metal for the army"
+msgstr "Metall sõjaväele"

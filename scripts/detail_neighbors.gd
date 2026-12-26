@@ -122,6 +122,15 @@ func _process(_delta: float) -> void:
 	var motion:=target-last_target
 	if motion.length_squared()>0.005:heading=motion.normalized()
 	last_target=target
+	# While the loading notice is up nobody is moving about, so the land around the town
+	# arrives as fast as it can. Afterwards each frame takes only one small step.
+	var until:=Time.get_ticks_usec()+LOADING_USEC
+	while advance(target) and host_node.detail_loading_initial and Time.get_ticks_usec()<until:pass
+
+const LOADING_USEC:=22000
+
+## One step towards a whole neighbourhood. True when the next one can follow at once.
+func advance(target: Vector2) -> bool:
 	if not pending_ground.is_empty():
 		var lead:=target+heading*65.0
 		var gap:=func(at: Vector2i) -> float:
@@ -133,18 +142,18 @@ func _process(_delta: float) -> void:
 			# Land that is still being worked out comes a moment later; the game does not wait.
 			if not host_node.prepare_tile(at):continue
 			pending_ground.erase(at);add_ground(at)
-			return
-	if raise_towns(target):return
+			return true
+	if raise_towns(target):return true
 	prewarm_edge(target)
 	if worker!=null:
-		if worker.is_alive():return
+		if worker.is_alive():return false
 		var generated: Dictionary=worker.wait_to_finish();worker=null
 		if not active_item.is_empty() and is_instance_valid(active_item.tile) and active_item.tile.get_parent()==self:
 			host_node.keep_detail_preview(active_item.preview_key,generated)
 			add_known_nature(host_node,active_item.tile,active_item.at,active_item.heights,int(active_item.index),generated)
 		active_item={}
-		return
-	if pending.is_empty():return
+		return true
+	if pending.is_empty():return false
 	var lead:=target+heading*65.0
 	var best:=0
 	for i in range(1,pending.size()):
@@ -156,8 +165,8 @@ func _process(_delta: float) -> void:
 	var preview: Dictionary=host_node.detail_world_previews.get(active_item.preview_key,{})
 	if add_known_nature(host_node,active_item.tile,at,active_item.heights,active_item.index,preview):
 		active_item={}
-		return
-	if not is_instance_valid(active_item.tile):active_item={};return
+		return true
+	if not is_instance_valid(active_item.tile):active_item={};return true
 	var cell: Dictionary=host_node.city_cell_data({"c":at.x,"r":at.y}).duplicate(true)
 	# The worker only samples the nearby terrain; snapshot those dictionaries so
 	# generation never reads cells while the main thread updates their deposits.
@@ -168,6 +177,7 @@ func _process(_delta: float) -> void:
 	worker=Thread.new()
 	var error:=worker.start(func():return DetailWorld.create(cells,cell,biome,seed))
 	if error!=OK:worker=null;add_known_nature(host_node,active_item.tile,at,active_item.heights,int(active_item.index),DetailWorld.create(cells,cell,biome,seed));active_item={}
+	return false
 
 ## The towns in sight that are not whole yet, the one ahead of the camera first.
 func raise_towns(target: Vector2) -> bool:

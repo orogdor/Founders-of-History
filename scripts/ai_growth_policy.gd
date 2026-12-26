@@ -117,3 +117,11 @@ static func source_staffed(type:String,buildings:Array)->bool:
 			if "accessible raw materials" in status or "deposit is exhausted" in status:continue
 			if float(b.get("assigned",required))<required*.65:return false
 	return true
+
+# The metal a rival's barracks need for soldiers of its own era.
+static func arms_metal(city:Dictionary,age:int)->Dictionary:
+	if age<1 or age>2:return {}
+	for b:Dictionary in city.economy.buildings:
+		if b.type in ["barracks","archery"] and b.get("ready",false) and not b.get("disabled",false) and float(b.get("hp",0))>0.:
+			return {"bronze":12.} if age==1 else {"bronze":6.,"iron":12.}
+	return {}

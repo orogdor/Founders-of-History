@@ -836,6 +836,8 @@ func refresh_build_card(city: Dictionary, entry: Dictionary) -> void:
 	var card: Button = entry.card
 	var detail: Label = entry.detail
 	card.disabled = not rule.is_empty()
+	card.modulate = Color(.62,.60,.57) if card.disabled else Color.WHITE
+	entry.rule = rule
 	var tooltip: String = entry.name + " · " + subtitle + extra
 	if Research.EDUCATION.has(entry.type):
 		tooltip+="\n"+Research.education_label(entry.type)+"\n"+tr("Only the strongest building of each kind of education counts in a city.")
@@ -976,6 +978,10 @@ func populate_buildings(filter: String) -> void:
 		card.add_child(costs)
 		entry.cost_icons=costs
 		build_card_entries.append(entry)
+		# A greyed card still answers a click: it says what the building is waiting for.
+		card.gui_input.connect(func(event:InputEvent):
+			if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and card.disabled:
+				host.update_status(entry.get("rule",""),false))
 		refresh_build_card(city, entry)
 		visible_count+=1
 	if visible_count==0:

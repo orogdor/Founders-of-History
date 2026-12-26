@@ -10,6 +10,7 @@ const Grid=preload("res://scripts/campaign_grid.gd")
 const SettlementGround=preload("res://scripts/settlement_ground.gd")
 const Paving=preload("res://scripts/detail_street_paving.gd")
 const Aside=preload("res://scripts/aside.gd")
+const Campaign=preload("res://scripts/campaign_state.gd")
 const HALF_WIDTHS := [0.0, 0.60, 0.70, 0.98, 1.43]
 const DIRECTIONS:=[Vector2i(1,0),Vector2i(0,1),Vector2i(1,1),Vector2i(-1,1)]
 var host: Node
@@ -60,6 +61,19 @@ func village_context() -> Dictionary:
 ## Streets belong to their own tile and lie there before the camera arrives.
 func in_middle() -> bool:
 	return is_instance_valid(host.detail_root) and host.detail_root==get_parent()
+
+func out_of_sight() -> bool:
+	var city:=city_context()
+	return not city.is_empty() and int(city.team)!=0 and not Campaign.visible_now(host.game,0,city)
+
+func clear() -> void:
+	for child in get_children():child.queue_free()
+	paved_surface=null;paved_layout=PackedInt32Array();paved_age=-1;paved_coverage={}
+	last_change=-1;last_nav=null;last_revision=-1;last_layout=PackedByteArray()
+	var roads:Node=host.detail_root.get_node_or_null("DetailRoads") if is_instance_valid(host.detail_root) else null
+	if roads!=null:roads.set_paving_exclusion(center,{})
+	var cover:Node=get_parent().ground_cover
+	if is_instance_valid(cover):cover.set_local_trails([])
 
 func find_nav() -> Variant:
 	if not is_instance_valid(host.detail_root):return null
@@ -118,6 +132,10 @@ func _process(delta: float) -> void:
 	if in_middle():pass
 	elif clock<(8.0 if last_change>=0 else .5) or not host.detail_mode or host.battle_view!=null or not host.claim_visual_slot():return
 	clock=0
+	# The houses of a rival town show only while somebody sees it. Its streets go with them.
+	if out_of_sight():
+		if last_change>=0:clear()
+		return
 	var nav: LocalNavigation=find_nav()
 	if nav==null:return
 	var now:=float(host.elapsed)
