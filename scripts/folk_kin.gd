@@ -92,7 +92,7 @@ static func plan(site: Dictionary,i: int,who: Dictionary,now: float,place: Dicti
 		if who.child and not meal and posmod(beat+id,3)==0:return child(site,life,i,who,now,place,spots,"chase")
 		var k: int=[4,1,2,0,3][i%5]
 		life.act="fireside";life.goal=gap(place,kind,k,.62 if who.child else .70);life.face=fire;life.clip="warm";life.rate=.9
-		var tune:=Village.evening(site,3,now) if kind=="orc" and not meal else ""
+		var tune:=Village.evening(site,4,now) if kind=="orc" and not meal else ""
 		if tune=="dance":
 			life.clip="dance" if who.child else "clap" if who.role!="elder" else "warm";life.rate=1.05 if who.child else .95
 			if who.child:life.goal=gap(place,kind,k,1.42)

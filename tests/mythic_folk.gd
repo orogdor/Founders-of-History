@@ -78,6 +78,7 @@ func run() -> void:
 				site.phase="idle";check(JSON.stringify(site)==before,"pere muudab mängu seisu: "+kind)
 				var figure: Node3D=Kin.make(world,site,0);root.add_child(figure);var player: AnimationPlayer=figure.get_meta("player")
 				for clip: String in clips:check(player.has_animation(clip),"liigutus puudub: %s %s"%[kind,clip])
+				if kind=="orc":check(clips.has("dance") and clips.has("clap"),"lapsed ei tantsi õhtul trummi järgi")
 				if id==3 and settled:print("PERE ",kind," ",folk.size()," tegevused ",acts.keys())
 				figure.free()
 	world.free()
