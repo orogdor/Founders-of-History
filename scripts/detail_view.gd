@@ -1435,7 +1435,10 @@ func sync_buildings(city: Dictionary,age:=0,slowly:=false) -> void:
 		var kept:=model!=null
 		var ready_made:Node3D=null
 		if beside and not kept and made_beside(b):
-			while not made.has(building_index) and not hurry and main_scene().aside.dropped==dropped:await go_on
+			var asked:=Time.get_ticks_msec()
+			while not made.has(building_index) and not hurry and main_scene().aside.dropped==dropped:
+				if Time.get_ticks_msec()-asked>4000:dropped=-1;break
+				await go_on
 			ready_made=made.get(building_index);made[building_index]=null
 		if not kept:
 			clear_area(b.x,b.z,LocalNavigation.clearance(b))
