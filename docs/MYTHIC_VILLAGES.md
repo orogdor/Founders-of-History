@@ -25,7 +25,7 @@ The plaza, seven doorways, direct store-to-workshop lane and waterside path
 share the same entrance geometry as the residents. The hearth, the kettle and
 everything that has been put up stand in the way of feet: residents walk round
 them (`block()` in `scripts/mythic_village_trails.gd`). The route and buildings
-avoid existing resource trunks, solid deposits, cliff faces, steep steps and
+avoid existing resource trunks, solid deposits, boulders, cliff faces, steep steps and
 wet ground. A gently sloping freshwater beach may have a short terminal
 footway on the **exposed** foreshore between the ordinary +5 cm navigation
 margin and the visible waterline. The actor stops on dry terrain; the visual

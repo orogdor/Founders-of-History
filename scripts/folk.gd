@@ -194,6 +194,29 @@ static func dress(skeleton: Skeleton3D,kind: String,age: int,rank: String,seed_:
 const WAR:=["backbanner"]
 
 # ------------------------------------------------------------------ whole figures
+## Bodies, movements and the buildings of the camps are large. They are read in the background while the player is on the
+## campaign map, one after another, so that opening a tile with a camp does not stop the picture. Call once a frame.
+static var ahead: Array=[]
+static var reading:=""
+static var kept: Dictionary={}
+static func read_ahead() -> void:
+	if ahead.is_empty() and reading=="":
+		if not kept.is_empty():return
+		kept.start=true
+		for kind: String in DRESS:
+			for path: String in [DIR+kind+"_body.glb",DIR+"moves_%s.res"%kind,DIR+kind+"woman_body.glb"]:
+				if ResourceLoader.exists(path):ahead.append(path)
+		for name: String in ["orc_hall_tent","orc_tent_1","orc_tent_2","orc_tent_3","orc_hall_bronze","orc_lodge_1","orc_lodge_2","orc_lodge_3","goblin_hall_burrow","goblin_burrow_1","goblin_burrow_2","goblin_burrow_3","goblin_hall_stilt","goblin_stilt_1","goblin_stilt_2","goblin_stilt_3","troll_den_rock","troll_den_root"]:
+			var path:="res://assets/mythic/village/%s.glb"%name
+			if ResourceLoader.exists(path):ahead.append(path)
+	if reading=="":
+		reading=ahead.pop_front()
+		if ResourceLoader.has_cached(reading) or ResourceLoader.load_threaded_request(reading)!=OK:reading=""
+		return
+	var state:=ResourceLoader.load_threaded_get_status(reading)
+	if state==ResourceLoader.THREAD_LOAD_IN_PROGRESS:return
+	if state==ResourceLoader.THREAD_LOAD_LOADED:kept[reading]=ResourceLoader.load_threaded_get(reading)
+	reading=""
 static var libraries: Dictionary={}
 static func moves(kind: String) -> AnimationLibrary:
 	if not libraries.has(kind):libraries[kind]=load(DIR+"moves_%s.res"%kind) if ResourceLoader.exists(DIR+"moves_%s.res"%kind) else null

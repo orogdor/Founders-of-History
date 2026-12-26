@@ -122,7 +122,26 @@ func glades(p: Vector2i,overview:=false) -> Array:
 	return result
 
 ## Trodden earth of a camp, and the grass that no longer grows there.
+## Where no better place was to be found, the loose rocks among the huts make way. Looks only.
+func clear_rocks(parent:Node3D,site:Dictionary,survey:VillageTrails) -> void:
+	var land:=parent.get_parent()
+	if land==null:return
+	var fire:Vector2=survey.base+survey.layout.fire;var plaza:=float(survey.layout.seat)+(2.6 if site.kind!="troll" else 4.)
+	var spots:Array=[[fire,plaza]]
+	for plot:Dictionary in survey.layout.get("plots",[]):spots.append([survey.base+plot.at,2.6 if plot.role in ["home","hall"] else 1.8]);spots.append([survey.base+plot.entry,.9])
+	if site.kind=="troll":spots.append([survey.base,3.5])
+	for node:Node in land.get_children():
+		if not node is MultiMeshInstance3D or not node.has_meta("landform_key"):continue
+		if str(node.get_meta("landform_key")).get_slice("/",0) not in ["rock","talus"]:continue
+		var stones:MultiMesh=node.multimesh
+		for i in stones.instance_count:
+			var frame:=stones.get_instance_transform(i);var at:=Vector2(frame.origin.x,frame.origin.z);var size:=frame.basis.get_scale();var radius:=maxf(size.x,size.z)*.72
+			if radius<.05:continue
+			for spot:Array in spots:
+				if at.distance_to(spot[0])<radius+float(spot[1]):stones.set_instance_transform(i,Transform3D(Basis.from_scale(Vector3.ONE*.001),frame.origin-Vector3.UP*20.));break
+
 func trample(record:Dictionary,parent:Node3D,lair:Node3D,site:Dictionary,survey:VillageTrails) -> void:
+	clear_rocks(parent,site,survey)
 	var ground=FolkGround.of(site,survey.layout,survey)
 	ground.surface(lair,survey.altitude,Vector3(survey.base.x,survey.altitude(survey.base),survey.base.y))
 	if not record.has("camps"):record.camps={}
@@ -324,6 +343,7 @@ func _process(delta: float) -> void:
 	if not is_instance_valid(host) or host.game.is_empty() or not host.game.has("mythicWorld") or host.camera==null:return
 	var stopped: bool=host.paused or host.simulation_paused or host.menu_open
 	if not stopped:visual_time+=delta
+	if DisplayServer.get_name()!="headless":Folk.read_ahead()
 	if last_detail_mode!=host.detail_mode:
 		last_detail_mode=host.detail_mode;refresh_clock=.4
 	refresh_clock+=delta
@@ -488,6 +508,7 @@ func survey_village(record:Dictionary,site:Dictionary,parent:Node3D) -> VillageT
 			survey.record_resources(world.get("resources",[]),Vector2(offset)*VillageTrails.SIZE)
 	var view:=parent.get_parent()
 	if view!=null and "resources" in view:survey.record_resources(view.resources)
+	if host.world_vegetation!=null:survey.record_rocks(host.world_vegetation.visible_parts(survey.tile.x,survey.tile.y))
 	if site.kind=="troll":
 		# There are no tents to parcel here. Use the same dry-land and cliff
 		# checks as a village, retaining the actual cave mouth as the anchor.

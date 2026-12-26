@@ -76,6 +76,21 @@ func record_resources(resources:Array,offset:=Vector2.ZERO) -> void:
 		obstacles[k].append(Vector3(p.x,radius,p.y))
 		if kind=="tree":trees.append(p)
 
+## Boulders and outcrops of the land itself, as wide as they are drawn. A camp looks for a place clear of them.
+func record_rocks(items:Array,offset:=Vector2.ZERO) -> void:
+	for item:Dictionary in items:
+		if str(item.kind) not in ["rock","talus","outcrop"]:continue
+		var at:Vector2=(Vector2(item.at)-atlas_center)*Vector2(4.5,3.9)+offset;var radius:=rock_radius(item.size)
+		# Wide things are entered in every square they reach into.
+		var low:=Vector2i(((at-Vector2.ONE*radius)/8.).floor());var high:=Vector2i(((at+Vector2.ONE*radius)/8.).floor())
+		for z in range(low.y,high.y+1):
+			for x in range(low.x,high.x+1):
+				var k:=Vector2i(x,z)
+				if not obstacles.has(k):obstacles[k]=[]
+				obstacles[k].append(Vector3(at.x,radius,at.y))
+
+static func rock_radius(size:Vector3) -> float:return maxf(size.x*4.5,size.z*3.9)*.72
+
 ## Something the villagers have put up: nobody walks through it.
 func block(p:Vector2,radius:float) -> void:
 	var k:=Vector2i((p/8.).floor())
@@ -109,11 +124,21 @@ func path_clear(a:Vector2,b:Vector2) -> bool:
 	var n:=maxi(1,ceili(a.distance_to(b)/1.2));var prev:=altitude(a)
 	for i in range(1,n+1):
 		var q:=a.lerp(b,float(i)/n)
-		if not walkable(q):return false
+		# Posts and kettles are thinner than a stride.
+		if not walkable(q) or obstacles_at(a.lerp(b,(i-.5)/n),.42):return false
 		var h:=altitude(q)
 		if absf(h-prev)>.66*maxf(.15,a.distance_to(b)/n):return false
 		prev=h
 	return true
+
+## A step that would end in something goes round it instead.
+func step_round(here:Vector2,next:Vector2,to:Vector2) -> Vector2:
+	if walkable(next) or not walkable(here):return next
+	var way:=here.direction_to(to);var reach:=here.distance_to(next)
+	for turn:float in [.55,-.55,1.05,-1.05,1.55,-1.55]:
+		var q:=here+way.rotated(turn)*reach
+		if walkable(q):return q
+	return here
 
 func footprint(p:Vector2,r:float) -> bool:
 	if point_tile(p)!=Vector2i.ZERO or obstacles_at(p,r+.2):return false
