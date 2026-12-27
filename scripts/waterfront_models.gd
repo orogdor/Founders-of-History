@@ -44,13 +44,12 @@ static func breakwater(kit:Kit,root:Node3D,b:Dictionary,buildings:Array)->void:
 	var from:=1. if turned else 0.
 	var foot:=neighbour(b,from,buildings).is_empty()
 	var head:=neighbour(b,1.-from,buildings).is_empty()
-	var arm:=Node3D.new()
-	arm.name="Arm"
-	if turned:arm.rotation.y=PI
 	kit.mole(Vector2(-half,0),Vector2(half,0),Vector2(e.b if turned else e.a,1.),Vector2(e.a if turned else e.b,1.),foot,head)
 	if not turned:
 		kit.install(root,"Breakwater")
 		return
+	# Only the reversed section needs a temporary parent for its parts.
+	var arm:=Node3D.new()
 	kit.install(arm,"Breakwater")
 	for part:Node in arm.get_children():
 		arm.remove_child(part)

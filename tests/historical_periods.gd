@@ -1,6 +1,7 @@
 extends SceneTree
 const Period=preload("res://scripts/house_period_styles.gd")
 const Detail=preload("res://scripts/detail_view.gd")
+const Dedicated=preload("res://tests/dedicated_works.gd")
 const Model=preload("res://scripts/house_plan_model.gd")
 const Painted=preload("res://scripts/painted_building_materials.gd")
 const Plan=preload("res://scripts/house_plan_geometry.gd")
@@ -85,11 +86,17 @@ func run() -> void:
 	assert(Contacts.pier_surface(detail,harbour_object,4,at.x,at.y)!=null)
 	assert(transformed.rotated(-rotated).dot(Vector2(sin(coast_angle),cos(coast_angle)))<0.0)
 	native.free()
-	detail.free()
+	var dedicated:=0
 	var templates:=0
 	for age in range(1,7):
 		for kind in Economy.data.buildings:
 			if int(Rules.data.age.get(kind,0))>age or kind in ["bridge","dock"]:
+				continue
+			# Shoreline sections and civic monuments use their own mesh
+			# builders. Verify both render paths in every available era.
+			if kind in Dedicated.PARTS:
+				assert(Dedicated.preview(detail,kind,age),"%s dedicated model in era %d"%[kind,age])
+				dedicated+=1
 				continue
 			var id:=Period.designer_id(kind,age)
 			# Ühe ajastu kujundusega hoone (nt kaupmehemaja, ainult Rooma/rauaaja plaan) kasutab sama plaani ka hiljem.
@@ -109,6 +116,7 @@ func run() -> void:
 			var ship:=Ships.visual(kind,0,age,0.04,3)
 			assert(ship!=null and ship.get_child_count()>3)
 			ship.free()
+	detail.free()
 	for age in 7:
 		var street := Paths.finish(age, 4, 3)
 		for channel in ["albedo_map", "height_map", "shoulder_map", "shoulder_height_map"]:
@@ -175,6 +183,6 @@ func run() -> void:
 			assert(ResourceLoader.exists(folder+"_normal.png"),folder)
 			covered+=1
 	Model.clear_cache()
-	print("HISTORICAL_PERIODS_OK ",templates," editable plans / ",covered," color-height pairs")
+	print("HISTORICAL_PERIODS_OK ",templates," editable plans / ",dedicated," dedicated models / ",covered," color-height pairs")
 	quit()
 
