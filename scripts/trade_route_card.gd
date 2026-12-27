@@ -1,5 +1,6 @@
 extends PanelContainer
 ## Read-only shipment details for the city market. The simulation owns the clock.
+const Flight=preload("res://scripts/freight_motion.gd")
 const Goods=preload("res://scripts/market_art.gd")
 const Ports=preload("res://scripts/port_operations.gd")
 const Art=preload("res://scripts/ui_action_art.gd")
@@ -19,10 +20,26 @@ var cargo:Dictionary
 var last_second:=-1
 var heading_text:=""
 
+static func interchanges(item:Dictionary)->Array[int]:
+	var stops:Array[int]=[]
+	if item.get("mode")!="rail":return stops
+	for leg:Dictionary in item.get("railStops",[]):
+		var id:=int(leg.get("to",-1))
+		if id>=0 and id!=int(item.to):stops.append(id)
+	return stops
+
 static func progress(item:Dictionary)->float:
 	var mass:=float(item.get("unloadBatch",0.))
 	if mass>0.:
 		return 1.-Ports.remaining_fraction(item,item.goods)
+	if item.get("mode")=="air" and item.has("flightDuration"):return Flight.progress(item)
+	if item.get("mode")=="rail":
+		if item.get("blocked",false):return -1.
+		var done:=int(item.get("railSteps",0))
+		var count:=int(item.get("path",[]).size())
+		if done+count==0:return -1.
+		var partial:=clampf(float(item.get("travelClock",0.)),0.,1.) if count>0 else 0.
+		return (done+partial)/(done+count)
 	var legs:Array=item.get("legs",[])
 	var leg:=int(item.get("leg",0))
 	if leg<0 or leg>=legs.size():return -1.
@@ -35,6 +52,8 @@ static func progress(item:Dictionary)->float:
 	return clampf((length-remaining+fraction)/length,0.,1.)
 
 static func artwork(mode:String,age:int)->Texture2D:
+	if mode=="rail":return Art.texture("tech/railways" if age==5 else "tech/rail_freight")
+	if mode=="air":return Art.texture("tech/aviation")
 	if mode not in ["sea","road"]:return Art.texture("trade")
 	var key:="%s_%d"%[mode,clampi(age,0,6)]
 	if not portraits.has(key):
@@ -110,6 +129,12 @@ func add_follow(action:Callable)->void:
 
 func status(amount:float)->String:
 	if cargo.get("blocked",false):return tr(str(cargo.get("status","Route closed")))
+	if cargo.get("mode") in ["air","rail"] and amount>=0.:
+		if amount>=1.:return tr("Waiting for free storage") if cargo.get("status","")=="Waiting for free storage" else tr("Arrived")
+		if cargo.mode=="air":
+			return tr("Flight %d%% · %d s to landing")%[floori(amount*100.),ceili(float(cargo.flightLeft))]
+		var seconds_left:=ceili(cargo.path.size()-float(cargo.get("travelClock",0.)))
+		return tr("Train %d%% · %d s to arrival")%[floori(amount*100.),seconds_left]
 	match cargo.get("portStage",""):
 		"storage":return tr("Waiting for free storage")
 		"missing":return tr("Waiting for a dock")

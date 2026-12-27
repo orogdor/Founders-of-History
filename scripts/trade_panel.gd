@@ -47,7 +47,7 @@ func refresh(game_host:Node,town:Dictionary)->void:
 		var journeys:=[]
 		for cargo:Dictionary in host.game.get("shipments",[]):
 			if shows_shipment(cargo):
-				journeys.append([cargo.id,cargo.from,cargo.to,cargo.get("mode","road"),cargo.goods.keys(),cargo.get("leg",0),can_follow(cargo)])
+				journeys.append([cargo.id,cargo.from,cargo.to,cargo.get("mode","road"),cargo.goods.keys(),cargo.get("leg",0),RouteCard.interchanges(cargo),can_follow(cargo)])
 		current+=str(journeys)
 		if current==signature:
 			for card in route_cards:card.update_state(host.game.time)
@@ -458,6 +458,7 @@ func show_taxes()->void:
 func shows_shipment(cargo:Dictionary)->bool:
 	if not cargo.has("goods") or not cargo.has("to") or not cargo.has("from"):return false
 	if cargo.to==city.id or cargo.from==city.id or cargo.get("lastDutyCity",-1)==city.id:return true
+	if int(city.id) in RouteCard.interchanges(cargo):return true
 	var leg:=int(cargo.get("leg",-1))
 	return cargo.has("portStage") and leg>=0 and leg<cargo.get("legs",[]).size() and cargo.legs[leg].stop.cityId==city.id
 
@@ -492,7 +493,9 @@ func show_routes()->void:
 		var transit:bool=cargo.to!=city.id and cargo.from!=city.id
 		var route:=PackedStringArray([partner_name(cargo.from)])
 		var previous:=int(cargo.from)
-		if transit:route.append(str(city.name))
+		if cargo.get("mode")=="rail":
+			for stop:int in RouteCard.interchanges(cargo):route.append(partner_name(stop))
+		elif transit:route.append(str(city.name))
 		else:
 			for leg:Dictionary in cargo.get("legs",[]):
 				var stop:=int(leg.stop.cityId)

@@ -1,5 +1,6 @@
 extends SceneTree
 
+const PanelRoutes=preload("res://scripts/trade_panel.gd")
 const Freight=preload("res://scripts/modern_freight.gd")
 const Econ=preload("res://scripts/economy_rules.gd")
 var checks:=0
@@ -319,9 +320,19 @@ func compete()->void:
  if game.shipments.size()!=1:return
  var train:Dictionary=game.shipments[0]
  check(train.mode=="rail" and train.path.size()==7 and train.railStops.size()==2,"A road does not pre-empt the transfer train")
+ var panel:=PanelRoutes.new()
+ panel.city=b
+ var card:=PanelRoutes.RouteCard.new()
+ card.cargo=train
+ var progress:=PanelRoutes.RouteCard.progress(train)
+ check(is_equal_approx(progress,.25/7.) and "7" in card.status(progress),"The rail card shows fractional progress and time remaining")
+ check(panel.shows_shipment(train) and PanelRoutes.RouteCard.interchanges(train)==[b.id],"List active transfers on the interchange panel")
  check(src.wood==89. and train.goods.wood==11. and not c.has("preferredImport"),"One-time market quantity dispatched exactly once")
  check(src.gold==80. and dst.gold==80.,"Domestic rail movement does not reserve a road purse")
  for i in 9:market_tick(game,1.)
+ check(not panel.shows_shipment(train) and PanelRoutes.RouteCard.progress(train)==1.,"No stale interchange after arrival")
+ card.free()
+ panel.free()
  check(game.shipments.is_empty() and dst.wood==11. and src.wood==89.,"Receive once at the normal three-second market interval")
  check(c.lastFreight.incoming and c.lastFreight.key=="wood" and a.lastFreight.amount==11.,"Trade history records both ends of a rail shipment")
  b.economy.buildings.back().disabled=true
@@ -353,6 +364,12 @@ func air_market()->void:
   if game.shipments.size()!=1:continue
   var cargo:Dictionary=game.shipments[0]
   check(cargo.mode==("air" if enough else "road"),"Air freight needs fuel above the protected reserve")
+  if enough:
+   var card:=PanelRoutes.RouteCard.new()
+   card.cargo=cargo
+   var progress:=PanelRoutes.RouteCard.progress(cargo)
+   check(is_equal_approx(progress,.25/cargo.flightDuration) and str(ceili(cargo.flightLeft)) in card.status(progress),"Flight progress and ETA follow the actual clock")
+   card.free()
   check(src.fuel==(20. if enough else 19.+cost),"Only an accepted flight burns fuel")
   check(src.wood+cargo.goods.wood==100. and src.gold==80. and dst.gold==80.,"Single cargo debit, no double payment on fallback")
 
