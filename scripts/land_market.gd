@@ -480,11 +480,25 @@ static func family_workyard(plan:Dictionary,kind:String,lot:Dictionary,family:St
 	if posmod(hash([str(family),roundi(lot.x),roundi(lot.z)]),2)==0:return {"first":mirrored,"second":plan}
 	return {"first":plan,"second":mirrored}
 
+const ERA_INPUTS:=["plank","iron","steel","machines"]
+
+# Only the rival treasury sets aside manufactured goods for an imminent
+# era. The reserved share is local to this town. A household may still draw
+# on its own stores and buy from neighbours without taking the public share.
+static func workshop_stock(city:Dictionary,town:Dictionary,key:String)->float:
+	var amount:=float(town.get(key,0.))
+	if int(city.team)>0 and key in ERA_INPUTS:
+		amount-=float(city.get("transitionReserve",{}).get(key,0.))
+	return maxf(0.,amount)
+
 # Use the operator's own stock first, buying only the missing inputs.
 static func supply(city: Dictionary, building: Dictionary, inputs: Dictionary, commit: bool) -> bool:
 	Aside.breathe()
 	var town: Dictionary=city.economy.realms[city.team].resources
 	if not building.has("tenure"):
+		if int(city.team)>0 and city.has("transitionReserve"):
+			for good:String in inputs:
+				if good in ERA_INPUTS and workshop_stock(city,town,good)<float(inputs[good]):return false
 		if not Economy.can_afford(town,inputs):return false
 		if commit:Economy.spend_resources(town,inputs)
 		return true
@@ -507,7 +521,7 @@ static func supply(city: Dictionary, building: Dictionary, inputs: Dictionary, c
 	var orders:Array=[]
 	for good:String in purchase.keys():
 		if good not in ["ore","coal","iron","steel","plank","copper","tin","oil","rubber","machines"]:continue
-		var in_store:=maxf(0.,float(town.get(good,0.)))
+		var in_store:=workshop_stock(city,town,good)
 		var missing:=float(purchase[good])-in_store
 		if missing<=0.:continue
 		var price:=unit_price(city,good)

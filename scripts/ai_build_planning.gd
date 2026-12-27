@@ -58,7 +58,11 @@ static func reserves_needed_foundation(state: Dictionary,city: Dictionary,type: 
  var cost: Dictionary=quoted if not quoted.is_empty() else Economy.DATA.data.buildings.get(type,{}).get("cost",{})
  # Keep the transition stock for research, but never block basic needs,
  # defence or a producer required to remedy the shortage itself.
- if team>0 and type not in missing and type in ["inn","taberna","guildhall","great_fountain","theater","market","trade_yard","merchant_house","master_workshop","triumphal_arch","trading_post"]:
+ # The planner may temporarily mark a discretionary investment as its
+ # sole foundation. The steelworks and engine works remain eligible.
+ var investment:=type in ["printer","observatory","polytechnic","railstation","laboratory","chocolatier","autofactory","oilwell","refinery","powerplant","airfield"]
+ var elective:=type not in missing and type in ["inn","taberna","guildhall","great_fountain","theater","market","trade_yard","merchant_house","master_workshop","triumphal_arch","trading_post"]
+ if team>0 and (investment or elective):
   for key in city.get("transitionReserve",{}):
    if float(cost.get(key,0))>0. and float(stock.get(key,0))-float(cost[key])<float(city.transitionReserve[key]):return true
  # A functioning lumber yard can replenish the house reserve before the

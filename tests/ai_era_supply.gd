@@ -4,6 +4,7 @@ extends SceneTree
 ## offering a plot, and its treasury buys the material from a merchant
 ## village when one is near.
 const Labor=preload("res://scripts/labor_allocation.gd")
+const Market=preload("res://scripts/land_market.gd")
 const AI=preload("res://scripts/ai_research.gd")
 const Science=preload("res://scripts/research_rules.gd")
 const Planner=preload("res://scripts/ai_build_planning.gd")
@@ -107,6 +108,8 @@ func industrial_deliveries()->void:
 	check(Science.start_research(game,1,"modernity").has("ok"),"A prepared industrial realm may research Modernity")
 	Science.tick_research(game,60000.)
 	check(study.get("ageWait") is Dictionary and game.ages[1]==5,"Research alone cannot advance without steel and machines")
+	Treasury.prepare_transition(game,1,[city])
+	check(city.transitionReserve=={"steel":35.,"machines":17.5},"The working town sets the full final payment aside")
 	var moved:={}
 	for step in 3200:
 		game.time+=.5
@@ -122,7 +125,47 @@ func industrial_deliveries()->void:
 	check(stock.get("steel",0.)==1. and stock.get("machines",0.)==.5,"Fifteen batches of iron, nine of steel and six of machines pay the final transition exactly")
 
 
+func competing_workshops()->void:
+	var city:={"id":1,"team":1,"economy":Economy.initial_state(31,"tectonic",2)}
+	var other:={"id":2,"team":1,"economy":Economy.initial_state(32,"tectonic",2)}
+	var realm:Dictionary=city.economy.realms[1]
+	realm.pop=35.
+	realm.resources={"iron":12.,"plank":51.,"bread":120.,"water":120.,"gold":52.}
+	other.economy.realms[1].resources={"iron":8.,"plank":24.}
+	var stock:Dictionary=realm.resources
+	var study:={"ageWait":{"id":"civics","missing":{"iron":20.}},"active":"civics"}
+	var game:={"ages":[0,2],"research":[{},study],"cities":[city,other],"time":100.}
+	Treasury.prepare_transition(game,1,game.cities)
+	check(city.transitionReserve.iron==12. and other.transitionReserve.iron==8. and city.transitionReserve.plank==51.,"The real era bill is shared across stores")
+	var smith:=building("smith")
+	var recipe:Dictionary=Economy.DATA.data.buildings.smith.input
+	city.economy.buildings=[building("hall"),smith]
+	Labor.allocate(game,city)
+	check(smith.assigned==0. and not Market.supply(city,smith,recipe,true) and stock.iron==12. and stock.plank==51.,"A public smith neither takes the reserve nor ties up a worker")
+	stock.iron+=2.
+	stock.plank+=1.
+	check(Market.supply(city,smith,recipe,true) and stock.iron==12. and stock.plank==51.,"A public smith may spend all surplus over the local share")
+	var private_smith:=smith.merged({"tenure":"rented","ownerFamily":10})
+	city.localQuotes={"iron":3.,"plank":1.}
+	city.familyAccounts={"10":{"gold":5.,"goods":{"iron":1.}},"11":{"gold":0.,"goods":{"iron":1.,"plank":1.}}}
+	check(Market.supply(city,private_smith,recipe,true) and stock.iron==12. and stock.plank==51. and stock.gold==52.,"A private smith uses its own iron and pays another household, leaving civic supplies intact")
+	check(city.familyAccounts["10"].gold==1. and city.familyAccounts["11"].gold==4. and Market.available(city,"iron")==0.,"Private supply is debited and paid exactly once")
+	check(not Market.supply(city,private_smith,recipe,true),"Municipal credit does not grant access to an earmarked ingot")
+	check(Era.pay_era_cost(game,1,"civics").paid and stock.iron==0. and other.economy.realms[1].resources.iron==0.,"The shared era payment remains possible")
+	city.team=0
+	city.economy.realms[0].resources={"iron":2.,"plank":1.}
+	check(Market.supply(city,smith,recipe,true) and city.economy.realms[0].resources.iron==0.,"A player-controlled town ignores a former ruler's reserve")
+	city.team=1
+	game.ages[1]=5
+	study.ageWait={"id":"modernity","missing":{"machines":17.5}}
+	stock.steel=40.
+	stock.machines=17.5
+	Treasury.prepare_transition(game,1,game.cities)
+	check(Planner.reserves_needed_foundation(game,city,"railstation",["railstation"]),"A competing rail project cannot spend the Modernity payment")
+	check(not Planner.reserves_needed_foundation(game,city,"engineworks",["engineworks"]),"A required machine producer is still buildable")
+
 func run()->void:
+	competing_workshops()
 	industrial_deliveries()
 	late_transition_jobs()
 	research_through_modernity()

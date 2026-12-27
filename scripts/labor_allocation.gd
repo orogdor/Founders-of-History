@@ -184,7 +184,7 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 			if not b.has("tenure") or not Econ.can_afford(private_stock,inputs):continue
 		# Match the production job's quote so a household that already has
 		# wheat or flour can employ workers without using the city pantry.
-		var supplied:=LandMarket.supply(city,b,inputs,false) if b.has("tenure") and not inputs.is_empty() else Econ.can_afford(stock,inputs)
+		var supplied:=inputs.is_empty() or LandMarket.supply(city,b,inputs,false)
 		var want:=0.0 if full or idle or not supplied else maxf(0,minf(need,limit))
 		if want<=0:continue
 		var job_priority:=priority(b,food_critical,water_critical,shortages,scarce_wood,stock)
