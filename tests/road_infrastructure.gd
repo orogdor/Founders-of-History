@@ -95,8 +95,15 @@ func crossings(city:Dictionary,ctx:Dictionary,stock:Dictionary)->void:
  game.research[1].known=[]
  check(not Bridges.can_invest(game,city,"bridge"),"No work without a bridge technology")
  game.research[1].known=["bridges"]
+ stock.wood=48.
+ Bridges.plan_infrastructure(self,city)
+ check(city.get("bridgeSupply",{}).get("wood",0.)==79. and stock.wood==48.,"Request wood including the safety stock without minting it")
+ check(city.get("bridgeSupplyUntil",0.)==game.time+120.,"Bridge orders expire at the next survey")
+ game.time+=121.
  connected=false
  check(not Bridges.plan_infrastructure(self,city),"No world route means no work")
+ check(not city.has("bridgeSupply"),"Drop demand when a route is cut")
+ stock.wood=100.
  connected=true
  game.time+=121.
  district_nav=Nav.new(-14,-14,29,29,func(x,_z):return x> -10)
@@ -130,6 +137,9 @@ func crossings(city:Dictionary,ctx:Dictionary,stock:Dictionary)->void:
  lane.buildings[2].shopClosed=true
  check(not economy.requirement(lane,1,"taberna").is_empty(),"A closed exchange cannot supply a tavern")
  stock.clay=24.
+ # The extra bridge survey has outlived the original convoy. Resume freight.
+ Roads.record_step(game,city,ctx,"caravan",game.time)
+ Roads.record_step(game,ctx,end,"caravan",game.time)
  check(Bridges.plan_infrastructure(self,city) and planned=="taberna","Iron Age roadside meal stop")
  var tavern:=site("taberna")
  ctx.economy.buildings.append(tavern)

@@ -92,6 +92,8 @@ static func demand(state: Dictionary,city: Dictionary) -> Dictionary:
 				need[key]=maxf(float(need.get(key,0)),target)
 	var requests: Array=[city.get("aiImportRequestsV128",{}),city.get("importRequests",{})]
 	if team>0:requests.append(city.get("transitionReserve",{}))
+	if team>0 and float(state.get("time",0.))<float(city.get("bridgeSupplyUntil",0.)) and not city.get("besieged",false):
+		requests.append(city.get("bridgeSupply",{}))
 	if team>0 and city.has("navalSupply"):requests.append(city.navalSupply)
 	if int(city.team)>0 and preload("res://scripts/ai_growth_policy.gd").needs_masonry(state,city):requests.append(preload("res://scripts/ai_growth_policy.gd").MASONRY_STOCK)
 	# Metal goes to the towns that train the soldiers, from any town or friend with some to spare.

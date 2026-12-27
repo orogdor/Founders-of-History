@@ -7549,6 +7549,9 @@ func buy_planner_supplies(city:Dictionary)->void:
 	# The planner already requests missing construction goods from merchants.
 	# Fill those orders locally first, while keeping everyday wages available.
 	var requests:Dictionary=city.get("aiImportRequestsV128",{}).duplicate()
+	if int(city.team)>0 and float(game.time)<float(city.get("bridgeSupplyUntil",0.)) and not city.get("besieged",false):
+		for key:String in city.get("bridgeSupply",{}):
+			requests[key]=maxf(requests.get(key,0),city.bridgeSupply[key])
 	for key:String in city.get("transitionReserve",{}):
 		requests[key]=maxf(requests.get(key,0),city.transitionReserve[key])
 	if int(city.team)>0 and int(game.ages[city.team])==1 and pop>=12 and Economy.ready(city.economy,int(city.team),"barracks"):

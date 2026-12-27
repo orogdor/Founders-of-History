@@ -52,6 +52,10 @@ static func restore(cells: Array,cities: Array) -> int:
 
 # Public works compete with homes for labour and stock. Keep supplies for
 # essential buildings and for any technology already being saved for.
+static func material_target(parent:Dictionary,key:String,cost:float)->float:
+ var reserve:=float(parent.get("transitionReserve",{}).get(key,0.))
+ return cost+maxf(reserve,float({"wood":25.,"stone":15.}.get(key,0.)))
+
 static func can_invest(state:Dictionary,parent:Dictionary,kind:String)->bool:
  var team:=int(parent.team)
  if int(state.ages[team])<int(Limits.data.age[kind]):return false
@@ -62,10 +66,8 @@ static func can_invest(state:Dictionary,parent:Dictionary,kind:String)->bool:
  var cost:Dictionary=Econ.DATA.data.buildings[kind].cost
  if not Econ.can_afford(stock,cost):return false
  if Econ.Needs.food_total(stock)-float(cost.get("bread",0))<float(realm.pop)*Econ.MEAL*4.:return false
- var reserve:Dictionary=parent.get("transitionReserve",{})
  for key:String in cost:
-  var minimum:=maxf(float(reserve.get(key,0)),float({"wood":25.,"stone":15.}.get(key,0)))
-  if key!="bread" and float(stock.get(key,0))-float(cost[key])<minimum:return false
+  if key!="bread" and float(stock.get(key,0))<material_target(parent,key,cost[key]):return false
  return true
 
 # Survey owned open fords on actual routes within the county. New detail
@@ -114,12 +116,28 @@ static func plan_infrastructure(host,parent:Dictionary)->bool:
  var now:=float(host.game.time)
  if now<float(parent.get("roadSurveyAt",0)):return false
  parent.roadSurveyAt=now+120.
+ parent.erase("bridgeSupply")
  var realm:Dictionary=parent.economy.realms[team]
  if float(realm.pop)<12. or realm.get("foodShortage",false) or realm.get("waterShortage",false) or realm.get("needsShortage",false):return false
  if host.game.get("worldRoads",{}).is_empty():return false
  if can_invest(host.game,parent,"bridge"):
   for site:Dictionary in ford_sites(host,parent).slice(0,2):
    if queue_crossing(host,parent,site):return true
+ elif int(host.game.ages[team])>=int(Limits.data.age.bridge) and Research.DATA.data.build_tech.bridge in host.game.research[team].known:
+  # Ask the normal paid markets for one crossing, only until the next survey.
+  # Pending work, foreign territory and disconnected banks create no demand.
+  for site:Dictionary in ford_sites(host,parent).slice(0,2):
+   var district:Variant=District.existing(parent,site.at)
+   if district!=null and district.economy.buildings.any(func(b):return b.type=="bridge" and float(b.hp)>0.):continue
+   if host.district_land_path(parent,site.point,team,parent)==null:continue
+   var target:={}
+   for key:String in Econ.DATA.data.buildings.bridge.cost:
+    var amount:=material_target(parent,key,Econ.DATA.data.buildings.bridge.cost[key])
+    if float(realm.resources.get(key,0))<amount:target[key]=amount
+   if not target.is_empty():
+    parent.bridgeSupply=target
+    parent.bridgeSupplyUntil=parent.roadSurveyAt
+   break
  var options:=[]
  for ctx:Dictionary in parent.get("districts",{}).values():
   var key:=District.key(Vector2i(ctx.c,ctx.r))
