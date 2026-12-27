@@ -113,7 +113,32 @@ func cargo()->void:
 	var wanted:=Merchants.demand(state,buyer)
 	check(wanted.has("electronics") and not wanted.has("power"),"The modern trade network never ships electricity")
 
+func local_inputs()->void:
+	var city:=town(1)
+	var stock:=Merchants.city_stock(city)
+	stock.ore=1.
+	stock.coal=1.
+	city.localQuotes={"ore":2.,"coal":1.5}
+	city.familyAccounts={"10":{"gold":12.,"debt":2.,"goods":{"ore":.5}},"11":{"gold":0.,"goods":{"ore":1.}},"12":{"gold":3.,"goods":{"ore":2.,"coal":2.,"bread":10.}}}
+	var forge:={"type":"smelter","tenure":"rented","ownerFamily":10}
+	var recipe:={"ore":3.,"coal":2.}
+	var before:=city.duplicate(true)
+	check(Land.supply(city,forge,recipe,false) and city==before,"A paid ore quote does not move household or civic stock")
+	check(not Land.supply(city,forge,{"ore":3.,"coal":4.},true) and city==before,"A partially available recipe cannot move cash, settle debt or consume ore")
+	check(Land.supply(city,forge,recipe,true),"A smelter can combine its own stock with public and family ore")
+	var accounts:Dictionary=city.familyAccounts
+	check(stock.ore==0. and stock.coal==0. and Land.available(city,"ore")==1.5 and Land.available(city,"coal")==1.,"One full recipe is consumed")
+	check(stock.gold==205.5 and accounts["10"].gold==2. and accounts["11"].gold==2. and accounts["12"].gold==5.5 and not accounts["10"].has("debt"),"The treasury receives repayments and public sales, households are paid for their own goods")
+	check(Land.recent_purchases(city,"ore")=={"quantity":1.5,"gold":3.},"Only purchased household stock enters local turnover")
+	accounts["10"].gold=0.
+	before=city.duplicate(true)
+	check(not Land.supply(city,forge,{"ore":1.},true) and city==before,"Only public inputs qualify for stock credit")
+	accounts["10"].gold=20.
+	stock.bread=0.
+	check(not Land.supply(city,forge,{"bread":1.},true) and Land.available(city,"bread")==10.,"Industrial trade never spends household rations")
+
 func _initialize()->void:
+	local_inputs()
 	specialities()
 	regional_freight()
 	cargo()

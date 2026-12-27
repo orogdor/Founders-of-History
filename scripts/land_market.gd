@@ -496,22 +496,51 @@ static func supply(city: Dictionary, building: Dictionary, inputs: Dictionary, c
 	for good: String in inputs:
 		own[good]=minf(float(inputs[good]),float(held.get(good,0)))
 		if inputs[good]>own[good]:purchase[good]=inputs[good]-own[good]
-	var fee:=basket(city,purchase)
-	if not Economy.can_afford(town,purchase):return false
-	if commit:settle_credit(town,wallet)
-	var gold:=float(wallet.get("gold",0))
+	# A mine or charcoal kiln can hold the whole town's supply. If the
+	# public store is short, a privately operated workshop can buy the
+	# missing industrial inputs directly. Never trade household meals or
+	# use municipal credit to pay another household.
+	var cash:=float(wallet.get("gold",0))
 	var debt:=float(wallet.get("debt",0))
+	var repayment:=minf(debt,maxf(0.,cash))
+	var available_cash:=cash-repayment
+	var orders:Array=[]
+	for good:String in purchase.keys():
+		if good not in ["ore","coal","iron","steel","plank","copper","tin","oil","rubber","machines"]:continue
+		var in_store:=maxf(0.,float(town.get(good,0.)))
+		var missing:=float(purchase[good])-in_store
+		if missing<=0.:continue
+		var price:=unit_price(city,good)
+		if missing*price>available_cash:return false
+		for seller:Dictionary in city.familyAccounts.values():
+			if is_same(seller,wallet):continue
+			var units:=minf(missing,float(seller.get("goods",{}).get(good,0)))
+			if units<=0.:continue
+			orders.append({"seller":seller,"key":good,"units":units,"price":price})
+			missing-=units
+			available_cash-=units*price
+			if missing<=0.:break
+		if missing>0.:return false
+		if in_store>0.:purchase[good]=in_store
+		else:purchase.erase(good)
+	if not Economy.can_afford(town,purchase):return false
+	var fee:=basket(city,purchase)
 	# A tenant that starts with an empty purse would otherwise never earn the
 	# money for its first inputs, while the town warehouse holds them. The
 	# town lends a limited amount of raw stock against later sales.
-	var credit:=maxf(0.,fee-gold)
-	if credit>0. and debt+credit>TENANT_CREDIT_LIMIT:return false
+	var credit:=maxf(0.,fee-available_cash)
+	if credit>0. and debt-repayment+credit>TENANT_CREDIT_LIMIT:return false
 	if commit:
+		settle_credit(town,wallet)
+		for order:Dictionary in orders:
+			order.seller.goods[order.key]-=order.units
+			order.seller.gold=float(order.seller.get("gold",0))+order.price*order.units
+			record_purchase(city,order.key,order.units,order.price)
 		for good: String in own:
 			if own[good]>0:held[good]-=own[good]
 		Economy.spend_resources(town,purchase)
-		wallet.gold=gold-(fee-credit)
-		if credit>0.:wallet.debt=debt+credit
+		wallet.gold=maxf(0.,available_cash-(fee-credit))
+		if credit>0.:wallet.debt=debt-repayment+credit
 		town.gold=float(town.get("gold",0))+fee-credit
 	return true
 

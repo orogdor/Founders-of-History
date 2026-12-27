@@ -3,6 +3,12 @@ extends RefCounted
 const Aside=preload("res://scripts/aside.gd")
 const DATA := preload("res://data/era_economy.json")
 
+# JSON numbers are floats. Dictionary.find_key compares Variant types as
+# well as values, while campaign ages are normalized to integers on load.
+static func next_gate(age:int)->String:
+	var gate:Variant=DATA.data.era_techs.find_key(float(age+1))
+	return gate if gate is String else ""
+
 static func city_stocks(state: Dictionary, team: int) -> Array:
 	var stocks: Array = []
 	for city in state.cities:

@@ -350,7 +350,7 @@ func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Ar
  # for Modernity. Reserve the workshop first or the realm can deadlock.
  if team>0 and age>=2 and pending<6 and homes>=3 and pop>=14 and pressure!="food" and not realm.get("waterShortage",false):
   var gate:Variant=science.get("ageWait")
-  var next_age:String=Era.DATA.data.era_techs.find_key(age+1) if age<6 else ""
+  var next_age:=Era.next_gate(age)
   var need:=Era.age_deficit(state,team,next_age)
   if (gate is Dictionary or age>=5) and not need.is_empty():
    var chain:=[]

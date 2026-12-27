@@ -120,6 +120,10 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 	var age:=int(ages[team]) if team<ages.size() else 0
 	var shortages: Dictionary=wait.get("missing",{}).duplicate(true) if wait is Dictionary else {}
 	if is_ai:
+		for key:String in city.get("transitionReserve",{}):
+			if key not in ["iron","steel","machines"]:continue
+			var due:=float(city.transitionReserve[key])-float(stock.get(key,0.))
+			if due>0.:shortages[key]=maxf(due,float(shortages.get(key,0.)))
 		var arms:=float(city.get("armsBronze",12.))
 		if age>=1 and float(stock.get("bronze",0))<arms:shortages.bronze=arms-float(stock.get("bronze",0))
 		if age>=2 and float(stock.get("weapons",0))<12:shortages.weapons=12-float(stock.get("weapons",0))
@@ -190,6 +194,15 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 			if not danger.is_empty() and b.type in [Watch.HOUSE,"watchtower","stonetower","gatehouse","keep"]:
 				job_priority=maxi(job_priority,151 if int(danger.pressure)>4 else 126)
 		if is_ai and b.type in FOUNDATION:job_priority+=60
+		# A supplied mill or engine works has no guaranteed starter crew.
+		# Give the next age's production chain a shift ahead of routine
+		# weapons stockpiling, without displacing food, water or builders.
+		if is_ai and not food_critical and not water_critical:
+			var machines_due:=float(shortages.get("machines",0))>0.
+			var steel_due:=machines_due or float(shortages.get("steel",0))>0.
+			if output=="machines" and machines_due:job_priority=maxi(job_priority,242)
+			elif output=="steel" and steel_due:job_priority=maxi(job_priority,239)
+			elif output=="iron" and (steel_due or float(shortages.get("iron",0))>0.):job_priority=maxi(job_priority,236)
 		if (b.type=="lumber" and logs<timber_reserve) or (b.type=="quarry" and rock<20.):
 			job_priority=maxi(job_priority,220 if is_ai else 115)
 		if wait is Dictionary and not food_critical and not water_critical:
