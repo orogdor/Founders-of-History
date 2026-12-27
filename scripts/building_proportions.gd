@@ -118,11 +118,11 @@ static func ground_samples(plan: Dictionary) -> PackedVector2Array:
 
 # The first exterior door is the civic/service entrance. A saved plot gate
 # and a shoreline landing have priority in LocalNavigation.door().
-static func entry(building:Dictionary)->Dictionary:
+static func entry(building:Dictionary,shell_scale:=Vector2.ONE)->Dictionary:
 	Aside.breathe()
 	var plan:Dictionary=building.houseDesignV354
 	for cut:Dictionary in plan.get("openings",[]):
-		if cut.group=="outer" and cut.type=="door":return approach(building,cut)
+		if cut.group=="outer" and cut.type=="door":return approach(building,cut,shell_scale)
 	# Gardens, ranges and extraction sites have a front edge instead of a door.
 	# Use the actual rotated plot, including off-centre editor geometry.
 	if plan.get("rooms",[]).is_empty() and plan.get("plot") is Array and plan.plot.size()>=3:
@@ -142,7 +142,7 @@ static func loading_entries(building:Dictionary)->Array[Dictionary]:
 			entries.append(approach(building,cut))
 	return entries
 
-static func approach(building:Dictionary,cut:Dictionary)->Dictionary:
+static func approach(building:Dictionary,cut:Dictionary,shell_scale:=Vector2.ONE)->Dictionary:
 	Aside.breathe()
 	var plan:Dictionary=building.houseDesignV354
 	var point:=Geo.point(cut.point)
@@ -158,6 +158,9 @@ static func approach(building:Dictionary,cut:Dictionary)->Dictionary:
 			if Geometry2D.is_point_in_polygon(point+outward*3.,polygon):outward=-outward
 			break
 	var angle:=-float(building.get("buildingRotationV228",building.get("shoreAngle",0.)))
+	if shell_scale!=Vector2.ONE and shell_scale.x>0. and shell_scale.y>0.:
+		local*=shell_scale
+		outward=(outward/shell_scale).normalized()
 	var at:=Vector2(building.x,building.z)+(local+outward*1.35).rotated(angle)
 	return {"x":at.x,"z":at.y}
 

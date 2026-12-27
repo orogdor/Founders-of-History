@@ -461,6 +461,43 @@ static func wall_footprint(wall: Dictionary,pad:=0.0) -> Dictionary:
 static func round_dwelling(plan:Dictionary)->bool:
 	return plan.get("id","")=="house" and plan.get("rooms",[]).size()==1 and plan.rooms[0].get("type","")=="round"
 
+# A saved editor plan may have no metric brief. Its actual front wall is
+# typically well inside the rotated site box. Use its model origin and fit,
+# while keeping the old site reservation for construction clearance.
+static func drawn_rooms(b:Dictionary,plan:Dictionary)->bool:
+	if plan.has("proportionsV1") or plan.get("rooms",[]).is_empty() or plan.get("openSite",false):return false
+	var kind:String=b.get("type","")
+	if kind in FortProfile.TYPES or kind in ["keep","story_circle","theater","field","bridge","dock","harbor","quay","breakwater","harborcrane","lighthouse"]:return false
+	if b.has("shoreAngle") or plan.get("pier") is Dictionary:return false
+	var id:=str(plan.get("id",""))
+	var info:Dictionary=FenceCollision.Catalog.data.catalog.get(id,{})
+	if int(info.get("era",0))<3 or info.get("coast",false) or info.get("base","")=="fisher":return false
+	for cut:Dictionary in plan.get("openings",[]):
+		if cut.get("group","")=="outer" and cut.get("type","")=="door":return true
+	return false
+
+static func drawn_scale(b:Dictionary)->Vector2:
+	if b.type=="house" or b.has("shellScale"):return preload("res://scripts/shared_yard_walls.gd").house_scale(b)
+	return Vector2.ONE
+
+# HousePlanCollision also considers upper floors, piers and yard fences
+# when centring a plan. Resolve that origin once per distinct design, not
+# per walking tick. A saved plan is never modified by looking for a door.
+static var drawn_entries:Dictionary={}
+static func drawn_entry(building:Dictionary,plan:Dictionary)->Dictionary:
+	var scale:=drawn_scale(building)
+	var key:=hash([plan,scale])
+	var known:Dictionary=drawn_entries.get(key,{})
+	if known.is_empty() or known.scale!=scale or known.plan!=plan:
+		var source:=plan.merged({"modelOrigin":FenceGeometry.dict_point(FenceCollision.origin(plan))},true)
+		var gate:=preload("res://scripts/building_proportions.gd").entry({"x":0.,"z":0.,"houseDesignV354":source},scale)
+		if gate.is_empty():return {}
+		known={"plan":plan.duplicate(true),"scale":scale,"step":Vector2(gate.x,gate.z)}
+		if drawn_entries.size()>=64:drawn_entries.clear()
+		drawn_entries[key]=known
+	var at:=Vector2(building.x,building.z)+(known.step as Vector2).rotated(-float(building.get("buildingRotationV228",0.)))
+	return {"x":at.x,"z":at.y}
+
 static func door(building: Dictionary) -> Dictionary:
 	if building.has("landEntry"):return building.landEntry.duplicate()
 	if building.has("accessEntry"):return building.accessEntry.duplicate()
@@ -468,6 +505,9 @@ static func door(building: Dictionary) -> Dictionary:
 	if plan.has("proportionsV1") or round_dwelling(plan):
 		var gate:=preload("res://scripts/building_proportions.gd").entry(building)
 		if not gate.is_empty():return gate
+	elif drawn_rooms(building,plan):
+		var step:=drawn_entry(building,plan)
+		if not step.is_empty():return step
 	if building.get("type","") in FortProfile.GATES:return {"x":building.x,"z":building.z}
 	var size: Variant = clearance(building)
 	if building.has("buildingRotationV228") or (building.type in FortProfile.TOWERS and building.has("wallAngleV175")):
@@ -533,11 +573,11 @@ func add_herd_fences(building: Dictionary, shared:Variant=null) -> void:
 
 # An occupied courtyard has walkable space between its house and street
 # gate. The general bounding box would block that space on diagonal plots.
-func paint_courtyard_rooms(building:Dictionary,passage_cells:Dictionary)->void:
+func paint_courtyard_rooms(building:Dictionary,passage_cells:Dictionary,shell_scale:=Vector2.ONE)->void:
 	var plan:Dictionary=building.houseDesignV354
 	var fit:Dictionary=preload("res://data/building_fits.json").data.get(plan.id,{"scale":[1,1,1],"offset":[0,0,0]})
-	var scale:=Vector2(fit.scale[0],fit.scale[2])/FenceGeometry.PX_PER_M
-	var offset:=Vector2(fit.offset[0],fit.offset[2])
+	var scale:=Vector2(fit.scale[0],fit.scale[2])*shell_scale/FenceGeometry.PX_PER_M
+	var offset:=Vector2(fit.offset[0],fit.offset[2])*shell_scale
 	var origin:=FenceCollision.origin(plan)
 	var position:=Vector2(building.x,building.z)
 	var yaw:=-float(building.get("buildingRotationV228",building.get("shoreAngle",0.)))
@@ -668,6 +708,10 @@ func rebuild(buildings: Array,resources: Array) -> void:
 		var plan:Dictionary=b.get("houseDesignV354",{})
 		var street_plan:bool=(b.type=="house" or plan.get("plotRoof",false)) and plan.get("streetLineV1",false)
 		var outdoor_plan:bool=plan.has("proportionsV1") and plan.get("plot") is Array and plan.plot.size()>=3
+		if drawn_rooms(b,plan):
+			paint_courtyard_rooms(b,passage_cells,drawn_scale(b))
+			courtyard_sites.append(b)
+			continue
 		if outdoor_plan or round_dwelling(plan) or ((plan.has("proportionsV1") or street_plan) and not plan.get("rooms",[]).is_empty()):
 			paint_courtyard_rooms(b,passage_cells)
 			if b.get("ready",true) and not b.houseDesignV354.get("fences",[]).is_empty():courtyard_sites.append(b)

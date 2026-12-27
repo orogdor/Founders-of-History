@@ -25,6 +25,19 @@ func run()->void:
 		var unit:=Plan.units_per_m(plan)
 		var sheet:=Edit.sheet_for(plan,era)
 		var center:=sheet.get_center()
+		# Preserve the old lower pixel limits, including lean-tos and tiny
+		# garden plots. Only the available sheet and upper metre caps change.
+		for minimum:Array in [["rect",35.],["yard",65.],["plot",65.]]:
+			var tool:String=minimum[0]
+			var threshold:float=minimum[1]
+			check(Edit.candidate(plan,tool,center,center+Vector2(threshold-.5,120),era,sheet).is_empty(),"Accepted undersized "+tool)
+			check(not Edit.candidate(plan,tool,center,center+Vector2(threshold,120),era,sheet).is_empty(),"Rejected minimum "+tool)
+		check(Edit.candidate(plan,"round",center,center+Vector2.RIGHT*24.5,era,sheet).is_empty(),"Round below minimum")
+		var full:=Edit.add_shape(plan,"plot",sheet.position+Vector2.ONE*30,sheet.end-Vector2.ONE*30,era,sheet)
+		check(full.has("design") and full.design.plot.size()==4 and full.design.plot[0].x<0,"Full sheet lot clipped")
+		if full.has("design"):
+			var restored:Dictionary=JSON.parse_string(JSON.stringify(full.design))
+			check(Edit.sheet_for(restored,era).encloses(sheet),"Saved plot clipped")
 		var start:=center-Vector2(limit*.5,2.)*unit
 		var end:=center+Vector2(limit*.5+1.,2.)*unit
 		var preview:=Edit.candidate(plan,"rect",start,end,era,sheet)

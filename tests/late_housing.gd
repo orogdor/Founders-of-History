@@ -7,6 +7,8 @@ const Canvas=preload("res://scripts/house_plan_canvas.gd")
 const Model=preload("res://scripts/house_plan_model.gd")
 const Climate=preload("res://scripts/regional_architecture.gd")
 const Drives=preload("res://scripts/workshop_drives.gd")
+const Nav=preload("res://scripts/local_navigation.gd")
+var roads:=Nav.new(-42,-42,85,85,func(_x,_y):return true)
 var bad:=0
 var workshops:=0
 var tested:=0
@@ -80,7 +82,10 @@ func motion(kind:String,era:int)->void:
 		model.add_child(wheel)
 	else:
 		var tool:String=Workshop.MACHINE[kind]
-		check(Model.PeriodWorkplaces.build(model,tool,Vector3.ZERO),"Missing fixture "+tool)
+		var plan:=Brief.fresh(kind,era)
+		var chosen:int=plan.items.find_custom(func(item):return item.type==tool)
+		check(chosen>=0,"Missing fixture "+tool)
+		if chosen>=0:model.add_plan_item(plan,plan.items[chosen],[],era,3.8,false)
 		check(model.find_children("*","MeshInstance3D",true,false).size()>12,"Too little geometry "+tool)
 		Model.PeriodBatches.compact(model)
 		workshops+=1
@@ -115,6 +120,28 @@ func motion(kind:String,era:int)->void:
 		camera.free()
 	sample.free();model.free()
 
+func access(kind:String,plan:Dictionary,era:int)->void:
+	var label:=kind+"@"+str(era)
+	var site:={"type":kind,"id":1,"x":0.,"z":0.,"ready":true,"hp":100.,"team":0,"houseDesignV354":plan}
+	for yaw:float in [0.,PI*.68]:
+		site.buildingRotationV228=yaw
+		roads.rebuild([site],[])
+		var gate:=Nav.door(site)
+		check(roads.is_open(gate.x,gate.z) and roads.reachable({"x":-39.,"z":-39.},gate),"Unreachable entrance "+label)
+	var doors:=0
+	var radius:=Brief.Geo.units_per_m(plan)*.33
+	for door:Dictionary in plan.openings:
+		if door.type!="door":continue
+		doors+=1
+		var point:=Brief.Geo.point(door.point)
+		for fixture:Dictionary in plan.items:
+			if fixture.type not in ["bed","bench","table","chest","norseHearth","hearthStove","norseSleepingBench","shelf","desk"] and fixture.type not in Edit.Catalog.data.machineItems:continue
+			var dims:Array=Edit.Catalog.data.itemSizes.get(fixture.type,[20,20])
+			var centre:=Brief.Geo.point(fixture.point)
+			var size:=Vector2(dims[0],dims[1])
+			check(not Rect2(centre-size*.5,size).grow(radius).has_point(point),"%s blocks doorway %s"%[fixture.type,label])
+	check(doors>0,"No door "+label)
+
 func climate(kind:String,plan:Dictionary,era:int)->void:
 	var before:=plan.duplicate(true)
 	for zone:String in ["cold","dry","temperate","wet","monsoon"]:
@@ -125,19 +152,59 @@ func climate(kind:String,plan:Dictionary,era:int)->void:
 			zones+=1
 	check(before==plan,"Regional cover mutated source")
 
+func gated_entry()->void:
+	var plan:=Brief.Period.get_plan("house@4").duplicate(true)
+	var yard:=[Vector2(70,-130),Vector2(890,-130),Vector2(890,748),Vector2(704,748),Vector2(470,748),Vector2(70,748)]
+	for i in yard.size():
+		plan.fences.append({"kind":"gateLine" if i==3 else "stoneLine","open":false,"domesticWall":true,
+			"a":Brief.Geo.dict_point(yard[i]),"b":Brief.Geo.dict_point(yard[(i+1)%yard.size()])})
+	var site:={"type":"house","x":0.,"z":0.,"ready":true,"hp":100.,"team":0,"houseDesignV354":plan,"buildingRotationV228":.28,"shellScale":[1.25,1.3,1.15]}
+	var saved:=site.duplicate(true)
+	var door:=Nav.door(site)
+	var point:=Vector2(door.x,door.z)
+	var origin:=Nav.FenceCollision.origin(plan)
+	var local:=Brief.local_point(plan.merged({"modelOrigin":Brief.Geo.dict_point(origin)},true),Brief.Geo.point(plan.openings[0].point))
+	check(point.distance_to((local*Vector2(1.25,1.15)+Vector2.DOWN*1.35).rotated(-.28))<.01,"Wrong rotation or scale on the step")
+	check(saved==site,"Computing a step altered the plan")
+	roads.rebuild([site],[])
+	var outside:={"x":0.,"z":30.}
+	check(not roads.reachable(outside,door),"Closed private yard was bypassed")
+	plan.fences[3].open=true
+	roads.rebuild([site],[])
+	check(roads.reachable(outside,door),"Open private gate blocked")
+	site.accessEntry={"x":3.,"z":16.}
+	check(Nav.door(site)==site.accessEntry,"Assigned entrance lost priority")
+	site.landEntry={"x":1.,"z":12.}
+	check(Nav.door(site)==site.landEntry,"Shoreline access lost priority")
+	for special:String in ["watchtower","stonetower","gatehouse","woodgate","dock","harbor","field","bridge","theater"]:
+		check(not Nav.drawn_rooms({"type":special},plan),"Overrode "+special)
+	const Housing=preload("res://scripts/housing_rules.gd")
+	var owner:={"team":0,"residentialGrowth":true}
+	var lot:={"type":"house","plannedByCity":true}
+	check(not Housing.may_settle_offer(owner,lot),"Loaded auto-plot granted a permit")
+	lot.plannedByCity=false
+	check(Housing.may_settle_offer(owner,lot),"Player-granted plot blocked")
+	owner.privateHomeConstruction=false
+	check(not Housing.may_settle_offer(owner,lot),"Construction ban ignored")
+
 func run()->void:
+	gated_entry()
 	for era in range(3,7):
-		for variant in 5:
+		access("house",Brief.Period.get_plan("house@"+str(era)),era)
+		for variant in range(-2,3):
 			var plan:=Brief.fresh("house",era,variant)
 			sketch(plan,era)
 			climate("house",plan,era)
+			access("house",plan,era)
 		for kind:String in Workshop.MACHINE:
 			if int(Brief.Rules.data.age.get(kind,0))>era:continue
 			var id:=Brief.Period.designer_id(kind,era)
 			placement(kind,Brief.Period.get_plan(id),kind+" "+id+" default")
+			access(kind,Brief.Period.get_plan(id),era)
 			for variant in 3:
 				var plan:=Brief.fresh(kind,era,variant)
 				placement(kind,plan,kind+" "+str(era)+" #"+str(variant))
+				if not plan.is_empty():access(kind,plan,era)
 				if variant==0 and not plan.is_empty():
 					sketch(plan,era)
 					climate(kind,plan,era)
