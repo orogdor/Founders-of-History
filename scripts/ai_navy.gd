@@ -152,9 +152,13 @@ static func plan(state: Dictionary,team: int,cells: Array,distances: PackedInt32
    city.navalSupply=Naval.Economy.DATA.data.buildings.harbor.cost.duplicate()
   for job in city.get("training",[]):
    if job.get("ship",false):queued=true;break
-  if queued:continue
+  if queued or "shipbuilding" not in state.research[team].known:continue
   var kind: String=("dispatch" if not scout_boat and not building_scout else "transport" if not transport else "warship" if not warship else "") if harbor else ""
-  if kind=="warship" and "iron" in state.research[team].known and "navigation" in state.research[team].known and float(city.economy.realms[team].resources.get("iron",0))>=12.:kind="ram_galley"
+  if kind=="warship" and "iron" in state.research[team].known and "navigation" in state.research[team].known:
+   var stores:Dictionary=city.economy.realms[team].resources
+   # A small escort can protect convoys while the fleet is short of timber.
+   if Naval.Economy.can_afford(stores,Naval.SHIPS.data.ram_galley.cost):
+    if float(stores.get("iron",0))>=12. or not Naval.Economy.can_afford(stores,Naval.SHIPS.data.warship.cost):kind="ram_galley"
   if kind.is_empty() and fisher and not fishing_towns.has(Vector2i(city.c,city.r)):kind="fishing_boat"
   if kind.is_empty():continue
   var result:=Naval.queue_ship(state,city,kind,"standard",cells,distances)

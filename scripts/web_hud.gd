@@ -1444,7 +1444,7 @@ func _process(delta: float) -> void:
 	var merchant_selected: bool=host.selected_entity=="merchant"
 	var ship_selected: bool=host.selected_entity=="ship"
 	var army: Variant=host.selected_army() if army_selected else null
-	labels.selection_name.text=str(Economy.DATA.data.troops.get(host.game.units[host.detail_unit_source].kind,{}).get("name",host.game.units[host.detail_unit_source].kind)) if local_selected else "Map tile" if host.detail_inspection and host.detail_district.is_empty() else str(Economy.DATA.data.buildings.get(building.type,{}).get("name",building.type)) if building_selected else str(host.game.cities[host.active_city_index].name) if city_selected else "Army %d" % (int(army.get("id",0))+1) if army_selected else "Merchant" if merchant_selected else str(NavalRules.SHIPS.data[host.selected_ship().kind].name) if ship_selected else "Settler"
+	labels.selection_name.text=str(Economy.DATA.data.troops.get(host.game.units[host.detail_unit_source].kind,{}).get("name",host.game.units[host.detail_unit_source].kind)) if local_selected else "Map tile" if host.detail_inspection and host.detail_district.is_empty() else str(Economy.DATA.data.buildings.get(building.type,{}).get("name",building.type)) if building_selected else str(host.game.cities[host.active_city_index].name) if city_selected else "Army %d" % (int(army.get("id",0))+1) if army_selected else "Merchant" if merchant_selected else NavalRules.vessel_title(host.selected_ship().kind,NavalRules.fleet_era(host.game,int(host.selected_ship().team))) if ship_selected else "Settler"
 	chosen_corner.show_name(tr(labels.selection_name.text))
 	var seen:=chosen_picture();chosen_corner.show_picture(seen[0],seen[1],seen[2])
 	update_context_actions()

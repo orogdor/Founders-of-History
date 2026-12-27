@@ -190,6 +190,9 @@ const KEELS={"fishing_boat":14.,"transport":26.,"warship":28.,"dispatch":19.,"ra
 static func animate_ship(parent:Node3D,ship:Dictionary,time:float)->void:
 	var model:=parent.get_node_or_null("FleetHull")
 	if model!=null:FleetModels.update(model,{},time,0.,true,not ship.get("path",[]).is_empty(),ship)
+	else:
+		var period:=parent.get_node_or_null("PeriodShip")
+		if period!=null:PeriodShips.LateFleet.animate(period,time,ship)
 
 static func add_ship(parent: Node3D,kind: String,team: int,upgrade: int,detail:=false) -> void:
 	if kind in KEELS and upgrade<=2:
@@ -202,7 +205,11 @@ static func add_ship(parent: Node3D,kind: String,team: int,upgrade: int,detail:=
 		return
 	if upgrade>0 or kind=="fishing_boat":
 		var variant:=posmod(hash([kind,team,upgrade]),PaintedMaterials.VARIANTS)
-		parent.add_child(PeriodShips.visual(kind,team,upgrade,0.04,variant))
+		var period:=PeriodShips.visual(kind,team,upgrade,0.04,variant)
+		if detail and upgrade>=5 and kind in ["dispatch","warship","ram_galley"]:
+			FleetModels.add_wake(period,upgrade)
+			if upgrade==5:FleetModels.Steam.add(period,Vector3(0,7.62,-2.74),Vector2(3.1,6.),"steam",team)
+		parent.add_child(period)
 		return
 	var hull:=MeshInstance3D.new();var cylinder:=CylinderMesh.new();cylinder.top_radius=8*0.04;cylinder.bottom_radius=5*0.04;cylinder.height=24*0.04;cylinder.radial_segments=8
 	hull.mesh=cylinder;hull.rotation.x=PI/2;hull.scale.x=0.75;hull.position.y=4*0.04

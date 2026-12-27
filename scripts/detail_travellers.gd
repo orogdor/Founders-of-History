@@ -87,16 +87,20 @@ func team_era(team: int) -> int:
  var ages: Array=host.game.get("ages",[])
  return int(ages[team]) if team>=0 and team<ages.size() else 0
 
+func boat_era(team:int,unit:Dictionary)->int:
+ if team_era(team)<5 or not unit.has("kind"):return team_era(team)
+ return Traders.Naval.fleet_era(host.game,team)
+
 func visual_stamp(kind: String,team: int,unit: Dictionary) -> String:
  if kind=="army":
   return str(unit.get("kind",""))+":"+str(Battle.living(unit))+":"+str(unit.get("kitIssue","standard"))+":"+str(unit.get("grade","standard"))+":"+str(unit.get("kitPattern",{}).hash())+(":era%d"%team_era(team) if str(unit.get("kind",""))=="scout" else "")
- if kind=="boat":return "%s:%d" % [unit.get("kind","transport"),team_era(team)]
+ if kind=="boat":return "%s:%d" % [unit.get("kind","transport"),boat_era(team,unit)]
  if kind in ["caravan","rail","air","settler"]:
   return "%s:%d" % [kind,team_era(team)]
  return kind
 
 func create_entry(key: String,kind: String,team: int,unit: Dictionary={}) -> Dictionary:
- var era:=team_era(team)
+ var era:=boat_era(team,unit) if kind=="boat" else team_era(team)
  var root:=Node3D.new();root.name="Traveller";root.set_meta("traveller_key",key);add_child(root)
  var people: Array=[]
  if kind=="army":

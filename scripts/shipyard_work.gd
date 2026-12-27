@@ -81,6 +81,14 @@ func update(view:Node3D,city:Dictionary,age:int)->void:
 		model.scale=Vector3.ONE*length/(float(marker.KEELS[job.kind])*.04)
 		marker.animate_ship(model,{},0.)
 		return
+	if stage==2 and int(job.get("hullEra",0))>=5 and job.kind in ["dispatch","warship","ram_galley"]:
+		# Use the rig paid for when the keel was laid. Older queued orders
+		# have no hullEra and continue to use their existing generic hull.
+		var vessel:=Boats.visual(job.kind,int(city.team),int(job.hullEra),1.)
+		vessel.scale=Vector3.ONE*(length/30.)
+		vessel.position=Vector3(0.,.76,-1.)*vessel.scale
+		frame.add_child(vessel)
+		return
 	if stage==2:
 		var model:=Node3D.new()
 		frame.add_child(model)

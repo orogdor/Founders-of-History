@@ -1531,7 +1531,7 @@ func select_ship_by_id(id: int) -> void:
 	selected_ship_id=id
 	if selected_ship()==null:return
 	selected_entity="ship";ship_command_mode=false;army_command_mode=false;settler_command_mode=false
-	focus_selected_entity();update_status("Selected "+str(Naval.SHIPS.data[selected_ship().kind].name)+".")
+	focus_selected_entity();update_status(tr("Selected %s.")%Naval.vessel_title(selected_ship().kind,Naval.fleet_era(game,int(selected_ship().team))))
 
 func begin_ship_order() -> void:
 	if selected_ship()==null:update_status("Choose a ship.");return
@@ -1962,10 +1962,13 @@ func update_ship_markers() -> void:
 	ship_root.visible=not detail_mode
 	if detail_mode:return
 	var active: Dictionary={}
+	var fleet_ages:Dictionary={}
 	for ship in game.get("ships",[]):
 		if float(ship.hp)<=0 or (int(ship.team)!=0 and not Campaign.visible_now(game,0,ship)):continue
 		var key:=str(int(ship.id));active[key]=true
-		var upgrade:=int(game.ages[int(ship.team)])
+		var team:=int(ship.team)
+		if not fleet_ages.has(team):fleet_ages[team]=Naval.fleet_era(game,team)
+		var upgrade:=int(fleet_ages[team])
 		if not ship_markers.has(key):
 			var icon:=Node3D.new();WorldMarkerModels.add_ship(icon,ship.kind,int(ship.team),upgrade);icon.set_meta("upgrade",upgrade);icon.set_meta("kind",ship.kind);icon.set_meta("team",int(ship.team));ship_root.add_child(icon);ship_markers[key]=icon
 		var icon: Node3D=ship_markers[key]
@@ -4110,7 +4113,7 @@ func step_town(city:Dictionary,plan:Lumber.Batch,max_step:float) -> void:
 	if changed and detail_mode and active and not Aside.inside():detail_root.refresh_resources(city.world.resources,elapsed,city.economy.buildings,aside.live())
 	var trained: Dictionary=training.tick(game,city,nav,basic_dt,finish_ship_job,func(tile):return district_context_at(city,tile,true),district_nav_for,district_land_path.bind(city))
 	if trained.has("completed") and active:update_status("Training finished: "+Research.translated(str(Economy.DATA.data.troops[trained.completed].name)))
-	if trained.has("completedShip") and active:update_status("Ship finished: "+str(Naval.SHIPS.data[trained.completedShip].name))
+	if trained.has("completedShip") and active:update_status(tr("Ship finished · %s")%Naval.vessel_title(trained.completedShip,Naval.fleet_era(game,int(city.team))))
 	if detail_mode and active and not Aside.inside():detail_root.play_deliveries(production.delivery_points)
 	elif detail_mode:Aside.settled(show_town_step.bind(city,changed,production.delivery_points.duplicate()))
 	if rival and elapsed>=float(runtime.get("nextExtraHands",0.)):
@@ -6383,6 +6386,10 @@ func finish_ship_job(state: Dictionary,city: Dictionary,job: Dictionary) -> bool
 
 func show_training() -> void:
 	if not city_created:return
+	var fleet_age:=Naval.fleet_era(game,int(game.cities[active_city_index].team))
+	for i in unit_select.item_count:
+		var hull:=str(unit_select.get_item_metadata(i))
+		if Naval.SHIPS.data.has(hull):unit_select.set_item_text(i,Naval.vessel_title(hull,fleet_age))
 	refresh_training_status()
 	refresh_recruitment_info()
 	refresh_retraining_options()
@@ -6480,7 +6487,7 @@ func refresh_training_status() -> void:
 	var city: Dictionary=game.cities[active_city_index]
 	var lines: Array[String]=[]
 	for job in city.get("training",[]):
-		lines.append("%s%s · %.0f / %.0f" % ["Retraining: " if job.get("upgradeSource")!=null else "",(Naval.SHIPS.data.get(job.kind,{}) if job.get("ship",false) else Economy.DATA.data.troops.get(job.kind,{})).get("name",job.kind),float(job.progress),float(job.total)])
+		lines.append("%s%s · %.0f / %.0f" % ["Retraining: " if job.get("upgradeSource")!=null else "",Naval.vessel_title(job.kind,int(job.get("hullEra",Naval.fleet_era(game,int(city.team))))) if job.get("ship",false) else Economy.DATA.data.troops.get(job.kind,{}).get("name",job.kind),float(job.progress),float(job.total)])
 		var stage:=Recruitment.Issue.stage(job)
 		if not stage.is_empty():lines[-1]+=" · "+stage
 	var count:=0

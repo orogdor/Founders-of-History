@@ -392,7 +392,7 @@ func order_boat(kind:String)->void:
 	var slip:={"c":ctx.c,"r":ctx.r,"x":b.x,"z":b.z}
 	var city:Dictionary=host.game.cities[host.active_city_index]
 	var result:=NavalRules.queue_ship(host.game,city,kind,"standard",host.grid,host.ensure_sea_distances(),slip)
-	host.update_status(str(result.error) if result.has("error") else tr("Added to the shipyard queue · %s")%tr(NavalRules.SHIPS.data[kind].name))
+	host.update_status(str(result.error) if result.has("error") else tr("Added to the shipyard queue · %s")%NavalRules.vessel_title(kind,NavalRules.fleet_era(host.game,int(city.team))))
 	host.update_resources_status();host.refresh_training_status();refresh()
 
 func refresh_recipe(definition:Dictionary,stock:Dictionary)->void:
@@ -649,12 +649,14 @@ func refresh() -> void:
 				if PortWorks.FITTINGS.has(key):caption.text+=" · "+tr(PortWorks.FITTINGS[key].name)
 			if not b.get("harborOffice",false):caption.text+="\n"+tr("Bare dock · slow unloading")
 		var known:bool="shipbuilding" in host.game.research[int(city.team)].known
+		var fleet_age:=NavalRules.fleet_era(host.game,int(city.team))
 		for kind:String in hull_buttons:
 			var button:Button=hull_buttons[kind]
+			button.text=NavalRules.vessel_title(kind,fleet_age)
 			button.visible=b.type=="harbor" or (b.type=="fisher" and kind=="fishing_boat")
 			button.disabled=not known or b.get("disabled",false)
 			button.tooltip_text=(tr("Research shipbuilding") if not known else tr("Resume the building's work") if b.get("disabled",false) else tr("Build")+" · "+BuildFeedback.format(NavalRules.SHIPS.data[kind].cost))
-			if kind=="ram_galley" and ("iron" not in host.game.research[0].known or "navigation" not in host.game.research[0].known):
+			if kind=="ram_galley" and ("iron" not in host.game.research[int(city.team)].known or "navigation" not in host.game.research[int(city.team)].known):
 				button.disabled=true
 				button.tooltip_text=tr("Research iron and navigation.")
 			elif kind=="dispatch":button.tooltip_text+=" · "+tr("Fast coastal survey vessel")
@@ -663,7 +665,7 @@ func refresh() -> void:
 		for job:Dictionary in parent.get("training",[]):
 			var site:Dictionary=job.get("harbor",{})
 			if job.get("ship",false) and site.get("c",-1)==city.c and site.get("r",-1)==city.r and is_equal_approx(float(site.get("x",b.x)),float(b.x)) and is_equal_approx(float(site.get("z",b.z)),float(b.z)):
-				caption.text+=" · "+str(NavalRules.SHIPS.data[job.kind].name)+" %d%%"%roundi(100.*float(job.progress)/maxf(1.0,float(job.total)));break
+				caption.text+=" · "+NavalRules.vessel_title(job.kind,int(job.get("hullEra",fleet_age)))+" %d%%"%roundi(100.*float(job.progress)/maxf(1.0,float(job.total)));break
 	restock_herd.visible=b.type=="pasture" and int(city.team)==0 and b.get("ready",false)
 	if restock_herd.visible:
 		caption.text+=" · Herd %d/6"%int(b.get("mythicHerd",6))

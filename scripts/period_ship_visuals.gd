@@ -1,6 +1,7 @@
 extends RefCounted
 ## Small readable silhouettes for traffic and harbour dressing. All coordinates
 ## are in ship-local model units. World markers and piers set their own scale.
+const LateFleet=preload("res://scripts/late_fleet.gd")
 const BronzeFinishes = preload("res://scripts/bronze_home_materials.gd")
 const RomanCargo = preload("res://scripts/roman_cargo.gd")
 const BronzePots = preload("res://scripts/bronze_home_props.gd")
@@ -132,6 +133,9 @@ static func visual(kind: String,team: int,age: int,world_scale:=0.04,variant:=0)
 	root.name="PeriodShip"
 	root.scale=Vector3.ONE*world_scale
 	age=clampi(age,1,6)
+	if age>=5 and kind in ["dispatch","warship","ram_galley"]:
+		LateFleet.build(root,kind,team,age)
+		return root
 	if kind=="fishing_boat":
 		hull(root,14.0,2.5,1.45,age,variant)
 		var oak:=material(Color("8b7251"),"period_navalPlank",variant)

@@ -170,8 +170,8 @@ static func advance_ship_movement(state: Dictionary,ship: Dictionary,cells: Arra
    ship.clock=0.;break
   var next: Dictionary=ship.path[0]
   var seconds:=step_duration(ship,cells)
-  if ship.clock<seconds:break
-  ship.clock-=seconds;steps+=1
+  if ship.clock+1e-8<seconds:break
+  ship.clock=maxf(0.,ship.clock-seconds);steps+=1
   if sea_allowed(cells,distances,known,Vector2i(int(next.c),int(next.r))):
    ship.heading=atan2((float(next.c)-float(ship.c))*225.,(float(next.r)-float(ship.r))*195.)
    ship.c=next.c;ship.r=next.r;ship.path.pop_front()
@@ -185,6 +185,23 @@ const District=preload("res://scripts/district_context.gd")
 const SHIPS=preload("res://data/ships.json")
 const Recruitment=preload("res://scripts/military_recruitment.gd")
 const Economy=preload("res://scripts/economy_rules.gd")
+
+# Keep the stable hull IDs used in orders, save games, costs and combat.
+# Late rigs follow the same technology that raises hull strength in tick_fleet.
+static func fleet_era(state:Dictionary,team:int)->int:
+ var ages:Array=state.get("ages",[])
+ var age:=int(ages[team]) if team>=0 and team<ages.size() else 0
+ if age<5:return age
+ if team>=state.get("research",[]).size():return 4
+ return mini(age,maxi(4,Bonuses.upgrade_level(state,team)))
+
+static func vessel_title(kind:String,age:int)->String:
+ if age>=5:
+  match kind:
+   "dispatch":return TranslationServer.translate("Patrol cutter") if age>=6 else TranslationServer.translate("Steam cutter")
+   "warship":return TranslationServer.translate("Corvette") if age>=6 else TranslationServer.translate("Gunboat")
+   "ram_galley":return TranslationServer.translate("Frigate") if age>=6 else TranslationServer.translate("Ironclad")
+ return TranslationServer.translate(SHIPS.data.get(kind,{}).get("name",kind))
 
 static func queue_ship(state: Dictionary,city: Dictionary,kind: String,grade: String,cells: Array,distances: PackedInt32Array,slip:Dictionary={}) -> Dictionary:
  var definition: Dictionary=SHIPS.data.get(kind,{})
@@ -210,6 +227,7 @@ static func queue_ship(state: Dictionary,city: Dictionary,kind: String,grade: St
  if not Economy.can_afford(stock,cost):return {"error":"There are not enough materials for the ship."}
  Economy.spend_resources(stock,cost)
  var job={"kind":kind,"grade":grade,"paidCost":cost,"ship":true,"team":team,"harbor":{"c":harbor_context.c,"r":harbor_context.r,"type":yard.type,"x":yard.get("x",0),"z":yard.get("z",0)},"total":float(definition.time)*Economy.tempo_factor(state),"progress":0,"assigned":0,"efficiency":0}
+ job.hullEra=fleet_era(state,team)
  city.training.append(job);return {"queued":job}
 
 static func finish_ship(state: Dictionary,city: Dictionary,job: Dictionary,cells: Array,distances: PackedInt32Array) -> bool:

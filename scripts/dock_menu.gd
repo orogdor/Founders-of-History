@@ -1304,7 +1304,7 @@ func populate_armies(filter: String) -> void:
 		add_tile(tr("Army %d")%(int(army.get("id",0))+1),"unit_scout","\n".join(hud.army_facts(army)),choose_army.bind(i),orders,chosen)
 	for ship in host.game.get("ships",[]):
 		if int(ship.team)!=0 or float(ship.hp)<=0:continue
-		var name: String=tr(NavalRules.SHIPS.data.get(ship.kind,{}).get("name","Ship"))
+		var name: String=NavalRules.vessel_title(ship.kind,NavalRules.fleet_era(host.game,int(ship.team)))
 		if not filter.strip_edges().is_empty() and not name.to_lower().contains(filter.strip_edges().to_lower()):continue
 		add_tile(name,UI+"fleet/"+str(ship.kind)+".webp","\n".join(hud.ship_facts(ship)),choose_ship.bind(int(ship.id)),[[tr("Select"),choose_ship.bind(int(ship.id))]],host.selected_entity=="ship" and host.selected_ship()==ship)
 
