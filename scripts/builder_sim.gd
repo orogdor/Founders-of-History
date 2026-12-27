@@ -79,12 +79,17 @@ static func assign_sites(city:Dictionary,jobs:Array,workers:Array,active:int)->A
 		if task.get("building",{}).get("starterCoreJobV1",false):starter=j
 		if task.get("building",{}).get("civicReplacement",false):replacement=j
 		elif replacement<0 and city.get("masonrySupplyWork",false) and task.building.get("type","")=="mason":replacement=j
-	if replacement<0 and city.get("villagePlan",false) and int(city.get("team",0))>0:
+	# Reserve one builder per founding site, leaving at least one in town.
+	# Loaded carts, starter works and urgent civic works have first claim.
+	var rural_jobs:={}
+	if count>=2 and city.get("villagePlan",false) and int(city.get("team",0))>0:
 		for j in jobs.size():
 			var ctx:Dictionary=jobs[j].get("ctx",city)
-			if jobs[j].building.get("type")=="house" and maxi(absi(ctx.c-city.c),absi(ctx.r-city.r))>=2:
-				replacement=j
-				break
+			if maxi(absi(ctx.c-city.c),absi(ctx.r-city.r))<2:continue
+			var b:Dictionary=jobs[j].building
+			if b.has("deliveryRetryAfter") or (b.type!="house" and not ctx.get("villageWork",false)):continue
+			var tile:=Vector2i(ctx.c,ctx.r)
+			if not rural_jobs.has(tile) or b.type!="house":rural_jobs[tile]=j
 	if starter>=0:replacement=starter
 	var share_limit:=ceili(float(count)/jobs.size())
 	# Give carried materials priority over older, empty-handed reservations.
@@ -104,6 +109,26 @@ static func assign_sites(city:Dictionary,jobs:Array,workers:Array,active:int)->A
 				var d:=dx*dx+dz*dz
 				if d<distance:distance=d;chosen=i
 			if chosen>=0:assignments[chosen]=replacement;loads[replacement]+=1
+		if not loaded and not rural_jobs.is_empty():
+			var quota:=mini(2,count/3 if count>=3 else 1)
+			for j:int in rural_jobs.values():
+				if quota<=0:break
+				if loads[j]>0:
+					quota-=1
+					continue
+				var pick:=-1
+				for i in count:
+					if assignments[i]>=0 or float(workers[i].get("materialLoad",0))>0.:continue
+					var previous:=int(by_key.get(str(workers[i].get("job","")),-1))
+					if previous==j:
+						pick=i
+						break
+					if previous>=0 and (previous==replacement or jobs[previous].building.type in ["well","hunter","fisher","farm"]):continue
+					if pick<0 or previous<0:pick=i
+				if pick>=0:
+					assignments[pick]=j
+					loads[j]+=1
+					quota-=1
 		for i in count:
 			if assignments[i]>=0:continue
 			var worker:Dictionary=workers[i]

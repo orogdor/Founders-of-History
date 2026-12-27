@@ -63,7 +63,7 @@ static func passable_route(parent:Dictionary,ctx:Dictionary,nav:LocalNavigation,
   if open:return true
  return false
 
-static func travel(state: Dictionary,worker: Dictionary,target: Dictionary,dt: float,context_at: Callable,nav_for: Callable,path_for: Callable,goal:Dictionary={},depot:Dictionary={}) -> bool:
+static func travel(state: Dictionary,worker: Dictionary,target: Dictionary,dt: float,context_at: Callable,nav_for: Callable,path_for: Callable,goal:Dictionary={},depot:Dictionary={},village_run:=false) -> bool:
  Aside.breathe()
  if int(worker.c)==int(target.c) and int(worker.r)==int(target.r):return true
  var path:Variant=path_for.call(worker,target,int(worker.team))
@@ -91,7 +91,7 @@ static func travel(state: Dictionary,worker: Dictionary,target: Dictionary,dt: f
  worker.status="Moving to the next area"
  # A used road helps the same cart on later deliveries. Terrain and
  # local obstruction checks still determine the actual crossing.
- var speed:=3.*Roads.road_boost(state,worker,next,float(state.get("time",0)))
+ var speed:=(5. if village_run else 3.)*Roads.road_boost(state,worker,next,float(state.get("time",0)))
  var arrived:=nav.move(worker,passage.exit,dt,speed,true)
  # The world route says the tiles connect. If the local grid cannot reach
  # the chosen border exit, the crew must not stand there for the rest of
@@ -503,6 +503,9 @@ static func tick(state: Dictionary,parent: Dictionary,dt: float,context_at: Call
    attach(parent,worker,context_at);continue
   var task:Dictionary=jobs[assignments[i]];var ctx:Dictionary=task.ctx;var job:Dictionary=task.building
   if job.get("ready",false) or (task.has("owner") and not task.owner.has("wallUpgradeV184")):continue
+  # Dedicated supply runs move faster between districts. Local movement,
+  # cargo limits, road bonuses and actual construction labour stay unchanged.
+  var village_run:bool=maxi(absi(ctx.c-parent.c),absi(ctx.r-parent.r))>=2 and (job.type=="house" or ctx.get("villageWork",false))
   job.assigned=float(job.assigned)+share;job.efficiency=float(job.efficiency)+share
   attach(parent,worker,context_at)
   if float(job.get("materialsRemaining",0))>0:
@@ -514,7 +517,7 @@ static func tick(state: Dictionary,parent: Dictionary,dt: float,context_at: Call
     var depot:Variant=find_depot(contexts,ctx,worker,path_for,int(state.get("crossingRevision",0)),int(state.get("terrainRevision",0)),nav_for,job)
     if depot==null:worker.status="No reachable store";continue
     worker.status="Going to the material store"
-    if not travel(state,worker,depot.ctx,dt,context_at,nav_for,path_for,Nav.door(depot.building),depot.building):attach(parent,worker,context_at);continue
+    if not travel(state,worker,depot.ctx,dt,context_at,nav_for,path_for,Nav.door(depot.building),depot.building,village_run):attach(parent,worker,context_at);continue
     var nav:Variant=nav_for.call(depot.ctx,worker)
     var bay:Variant=nav.loading_bay(depot.building,worker)
     if bay!=null and nav.move(worker,bay,dt,3.0,true):
@@ -523,13 +526,13 @@ static func tick(state: Dictionary,parent: Dictionary,dt: float,context_at: Call
      BuilderSim.load_cart(worker,worker.job,available,36. if not is_same(depot.ctx,ctx) else 24.)
     continue
    worker.status="Taking material to the building site"
-   if not travel(state,worker,ctx,dt,context_at,nav_for,path_for,Nav.door(job)):attach(parent,worker,context_at);continue
+   if not travel(state,worker,ctx,dt,context_at,nav_for,path_for,Nav.door(job),{},village_run):attach(parent,worker,context_at);continue
    var nav:Variant=nav_for.call(ctx,worker)
    if nav.move(worker,Nav.door(job),dt,3.0,true):
     BuilderSim.record_masonry_work(parent,job,task.get("owner",{}),float(state.get("time",0)))
     job.materialsRemaining=maxf(0,float(job.materialsRemaining)-float(worker.materialLoad));worker.materialLoad=0.0;worker.carried=0.0
    continue
-  if not travel(state,worker,ctx,dt,context_at,nav_for,path_for,Nav.door(job)):attach(parent,worker,context_at);continue
+  if not travel(state,worker,ctx,dt,context_at,nav_for,path_for,Nav.door(job),{},village_run):attach(parent,worker,context_at);continue
   var nav:Variant=nav_for.call(ctx,worker)
   if not nav.move(worker,BuilderSim.work_spot(job,worker,nav),dt,3.0,true):worker.status="Going to the building site";continue
   worker.status="Building";worker.working=true;worker.action="build";worker.builderArrived=true

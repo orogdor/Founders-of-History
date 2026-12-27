@@ -15,7 +15,34 @@ func check(ok:bool,label:String)->void:
 func building(kind:String,ready:=true)->Dictionary:
 	return {"type":kind,"ready":ready,"team":1,"hp":100.}
 
+func village_crews()->void:
+	var town:={"team":0,"c":0,"r":0,"villagePlan":true}
+	var a:={"c":2,"r":0,"economy":{"buildings":[building("hunter")]}}
+	var b:={"c":0,"r":2,"villageWork":true}
+	check(Rural.village_goal(8,0)==0 and Rural.village_goal(30,0)==5,"Village budget grows with local population")
+	check(Rural.village_goal(100,0)==5 and Rural.village_goal(100,1)==7,"Era limits local survey costs")
+	check(Rural.village_home_error(town,a).is_empty(),"A player can build beside a working business")
+	a.economy.buildings.append_array([building("house"),building("house",false)])
+	check(not Rural.village_home_error(town,a).is_empty(),"Unfinished homes reserve their slots")
+	a.economy.buildings=[building("farm")]
+	check(not Rural.village_home_error(town,a).is_empty(),"An empty farm does not qualify")
+	a.economy.buildings.append(building("field"))
+	check(Rural.village_home_error(town,a).is_empty(),"Active farm supports homes")
+	a.economy.buildings=[building("lumber"),building("house"),building("house")]
+	check(not Rural.recoverable(a),"Do not replace an active workplace")
+	a.economy.buildings[0].timberExhausted=true
+	check(Rural.recoverable(a),"Existing homes qualify for a new trade when timber runs out")
+	a.economy.buildings.append(building("hunter",false))
+	check(not Rural.recoverable(a),"Do not order two replacements at once")
+	town.team=1
+	var jobs:=[{"ctx":town,"index":0,"building":building("warehouse",false)},{"ctx":a,"index":0,"building":building("house",false)},{"ctx":b,"index":0,"building":building("lumber",false)}]
+	var workers:=[{"materialLoad":5.,"materialJob":"0:0:0"}]
+	for i in 5:workers.append({"job":"0:0:0"})
+	var assigned:=preload("res://scripts/builder_sim.gd").assign_sites(town,jobs,workers,6)
+	check(assigned[0]==0 and 1 in assigned and 2 in assigned,"Village crews preserve loaded town carts and cover two sites")
+
 func _initialize()->void:
+	village_crews()
 	var city:={"id":7,"team":1,"c":6,"r":7,"economy":Economy.initial_state(4,"continents",2),"training":[],"districts":{},"world":{"resources":[]}}
 	var realm:Dictionary=city.economy.realms[1]
 	var stock:Dictionary=realm.resources

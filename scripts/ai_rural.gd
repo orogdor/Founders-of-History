@@ -186,6 +186,37 @@ static func village_frontages(titles:Array,ctx:Dictionary)->Array:
  ordered.sort_custom(func(a,b):return a.distance<b.distance)
  return ordered.map(func(row):return row.lot)
 
+# Per-town budget. A new town earns its own hinterland without competing
+# with the capital for a single national slot.
+static func village_goal(pop:float,age:int)->int:
+ if pop<9.:return 0
+ return mini(10,mini(5+age*2,2+floori((pop-9.)/7.)))
+
+static func rural_tile(parent:Dictionary,ctx:Dictionary)->bool:
+ return maxi(absi(int(ctx.c-parent.c)),absi(int(ctx.r-parent.r)))>=2
+
+# An exhausted quarry or empty hunting ground leaves real homes behind.
+# Give their street a different trade before surveying more land.
+static func recoverable(ctx:Dictionary)->bool:
+ if county_capacity(ctx)<=0:return false
+ var homes:=false
+ for b:Dictionary in ctx.economy.buildings:
+  if b.get("virtual",false) or float(b.get("hp",0))<=0.:continue
+  if b.type=="house":homes=true
+  elif not b.get("ready",false) or active_site(ctx,b):return false
+ return homes
+
+static func village_home_error(parent:Dictionary,ctx:Dictionary)->String:
+ if not rural_tile(parent,ctx):return TranslationServer.translate("Choose a county tile at least two tiles from town.")
+ var jobs:=0
+ var homes:=0
+ for b:Dictionary in ctx.economy.buildings:
+  if b.type=="house" and not b.get("virtual",false) and float(b.get("hp",0))>0.:homes+=1
+  elif active_site(ctx,b):jobs+=1
+ if jobs==0:return TranslationServer.translate("Build a working rural business first. A farm also needs a field.")
+ if homes>=mini(4,1+jobs):return TranslationServer.translate("Add another rural workplace before building more homes. A village can have up to four homes.")
+ return ""
+
 static func settlement_sites(parent:Dictionary,territory:Dictionary)->Array:
  Aside.breathe()
  var team:=int(parent.team)
@@ -198,6 +229,7 @@ static func settlement_sites(parent:Dictionary,territory:Dictionary)->Array:
  var outside:=0
  var urban:=0
  var rural:=0
+ var complete:=0
  var sites:=[]
  for ctx:Dictionary in District.contexts(parent):
   var distance:=maxi(absi(int(ctx.c-parent.c)),absi(int(ctx.r-parent.r)))
@@ -217,17 +249,19 @@ static func settlement_sites(parent:Dictionary,territory:Dictionary)->Array:
    continue
   outside+=homes
   if founding and distance<=1:continue
-  if distance>1:rural+=homes
+  if distance>1:
+   rural+=homes
+   if jobs>0 and homes>=2:complete+=1
   else:urban+=homes
   if jobs==0 or distance>6 or (founding and homes>=2):continue
   if territory.get(District.key(Vector2i(ctx.c,ctx.r)),{}).get("id")!=parent.id:continue
   if ctx.get("landOffers",[]).any(func(lot):return lot.type=="house"):continue
   if homes>=(mini(4,1+jobs) if distance>1 else 6):continue
   # Favour a small group of homes on one street over many isolated houses.
-  sites.append({"ctx":ctx,"rural":distance>1,"score":distance*4-jobs*2-homes*10})
+  sites.append({"ctx":ctx,"rural":distance>1,"score":distance*4-jobs*2-homes*30})
  if core<3:return []
  if founding:
-  if pending>=4 or rural>=maxi(2,2+floori(pop/15)*2):return []
+  if pending>=4 or complete>=int(parent.get("villageGoal",village_goal(pop,0))):return []
  elif outside>=maxi(2 if pop<15 else 4,floori(core*.36)):return []
  var prefer_rural:=rural<4 if founding else (rural<urban or (rural==1 and urban>0))
  for site:Dictionary in sites:

@@ -9102,8 +9102,9 @@ func district_county_rule(ctx: Dictionary,type: String) -> String:
 	for building_type in CityRules.DATA.data.good_buildings:
 		if CityRules.DATA.data.good_buildings[building_type].get("deposit")!=null:allowed.append(building_type)
 	# Permit a small group of farm / mining homes on a surveyed AI site.
-	if type=="house" and int(ctx.team)>0:
+	if type=="house":
 		var parent:=FamilyBudget.parent_of(game,ctx)
+		if int(ctx.team)==0:return AIRural.village_home_error(parent,ctx)
 		if AIRural.settlement_sites(parent,territory_allocation.get("territory",{})).any(func(site):return is_same(site.ctx,ctx)):return ""
 	if type not in allowed:return "In the county only land production and infrastructure buildings can be built. Build homes and town buildings in the town area."
 	if type in FortProfile.WALLS:return ""
@@ -9683,7 +9684,7 @@ func plan_district_home(parent:Dictionary)->bool:
 		var runtime:=ensure_city_runtime(ctx)
 		if place_ai_building(ctx,runtime,"house",parent,false,14):
 			ctx.erase("homeSurveyRetry")
-			parent.nextDistrictHome=float(game.time)+(32. if parent.get("villagePlan",false) else 60.)
+			parent.nextDistrictHome=float(game.time)+(18. if parent.get("villagePlan",false) else 60.)
 			return true
 		# Survey just one street per planning cycle. Allow a different
 		# workplace to be considered while this survey is cooling down.
@@ -9696,35 +9697,55 @@ func plan_district_home(parent:Dictionary)->bool:
 func plan_village_workplace(parent:Dictionary)->bool:
 	var team:=int(parent.team)
 	if team<=0 or float(parent.get("nextVillageSurvey",0.))>float(game.time):return false
-	parent.nextVillageSurvey=float(game.time)+50.
+	parent.nextVillageSurvey=float(game.time)+30.
 	var realm:Dictionary=parent.economy.realms[team]
 	if realm.pop<9 or realm.get("foodShortage",false) or realm.get("waterShortage",false):return false
 	var villages:=0
 	var outposts:=0
-	for town:Dictionary in game.cities:
-		if int(town.team)!=team:continue
-		for ctx:Dictionary in town.get("districts",{}).values():
-			if maxi(absi(ctx.c-town.c),absi(ctx.r-town.r))<2:continue
-			if not AIRural.village_kind(town,ctx).is_empty():villages+=1
-			elif ctx.economy.buildings.any(func(b):return AIRural.active_site(ctx,b) or (not b.get("ready",false) and b.hp>0 and not b.get("disabled",false) and b.type in AIRural.SITES and b.type!="well")):outposts+=1
-	var goal:=mini(8,2+int(game.ages[team])*2)
+	var production:={}
+	var recover:Array[Vector2i]=[]
+	for ctx:Dictionary in parent.get("districts",{}).values():
+		if not AIRural.rural_tile(parent,ctx):continue
+		if territory_allocation.territory.get(DistrictContexts.key(Vector2i(ctx.c,ctx.r)),{}).get("id")!=parent.id:continue
+		var viable:=false
+		for b:Dictionary in ctx.economy.buildings:
+			if AIRural.active_site(ctx,b) or AIRural.committed_site(ctx,b):
+				viable=true
+				production[b.type]=int(production.get(b.type,0))+1
+		if not viable:
+			if AIRural.recoverable(ctx):recover.append(Vector2i(ctx.c-parent.c,ctx.r-parent.r))
+			continue
+		if not AIRural.village_kind(parent,ctx).is_empty():villages+=1
+		elif float(ctx.get("homeSurveyRetry",0.))<=float(game.time):outposts+=1
+	var goal:=AIRural.village_goal(realm.pop,game.ages[team])
+	parent.villageGoal=goal
 	parent.villagePlan=villages<goal
-	if villages+outposts>=mini(goal,1+floori(float(realm.pop)/15.)):return false
+	if villages+outposts>=goal or outposts>=2 or parent.get("besieged",false):return false
 	var stock:Dictionary=realm.resources
-	var types:=["farm","hunter","lumber","quarry"] if outposts+villages==0 else ["lumber","farm","quarry","hunter"]
+	var types:=["lumber","farm","fisher","quarry","hunter"]
 	if int(game.ages[team])>0:types=["coppermine","tinmine","mine"]+types
-	for offset:Vector2i in [Vector2i(2,0),Vector2i(0,2),Vector2i(-2,0),Vector2i(0,-2),Vector2i(2,1),Vector2i(-2,-1),Vector2i(-1,2),Vector2i(1,-2),Vector2i(2,-1),Vector2i(-2,1),Vector2i(1,2),Vector2i(-1,-2)]:
+	types.sort_custom(func(a,b):return production.get(a,0)<production.get(b,0))
+	# Short cart routes first, including diagonal sites and modest detours.
+	var offsets:Array[Vector2i]=[]
+	for x in range(-3,4):
+		for y in range(-3,4):
+			if maxi(absi(x),absi(y))>=2 and absi(x)+absi(y)<=4:offsets.append(Vector2i(x,y))
+	offsets.sort_custom(func(a,b):return a.length_squared()<b.length_squared())
+	for offset:Vector2i in recover+offsets:
 		var at:=Vector2i(parent.c,parent.r)+offset
 		if territory_allocation.territory.get(DistrictContexts.key(at),{}).get("id")!=parent.id:continue
 		var tile:={"c":at.x,"r":at.y}
 		var cell:=city_cell_data(tile)
 		if not cell.land or cell.mountain:continue
 		var route:Variant=district_land_path(parent,tile,team,parent)
-		if route==null or route.size()>absi(offset.x)+absi(offset.y):continue
+		if route==null or route.size()>absi(offset.x)+absi(offset.y)+2:continue
 		for kind:String in types:
 			if not cell.deposits.get(AIRural.SITES[kind],false) or not Economy.can_afford(stock,Economy.DATA.data.buildings[kind].cost):continue
 			var ctx:Variant=district_context_at(parent,at,true)
-			if ctx==null or ctx.economy.buildings.any(func(b):return not b.get("virtual",false) and b.hp>0):break
+			if ctx==null:break
+			if offset in recover:
+				if ctx.economy.buildings.any(func(b):return b.type==kind and b.hp>0):continue
+			elif ctx.economy.buildings.any(func(b):return not b.get("virtual",false) and b.hp>0):break
 			if not city_build_error(ctx,kind).is_empty():continue
 			if place_ai_building(ctx,ensure_city_runtime(ctx),kind,parent,false,24):
 				ctx.villageWork=true
@@ -9754,7 +9775,7 @@ func plan_ai_rural(parent: Dictionary) -> void:
 	var team:=int(parent.team);var all:=DistrictContexts.all_buildings(parent);var pending:=0
 	for b in all:
 		if float(b.get("hp",0))>0 and not b.get("ready",false):pending+=1
-	if pending<6 and plan_district_home(parent):return
+	if pending<8 and plan_district_home(parent):return
 	if pending<6 and plan_village_workplace(parent):return
 	# Works in progress elsewhere must not keep a realm from its first copper, tin and iron.
 	var metal:=AIRural.missing_metal(game,parent)

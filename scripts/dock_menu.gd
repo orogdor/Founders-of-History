@@ -857,6 +857,15 @@ func refresh_build_card(city: Dictionary, entry: Dictionary) -> void:
 	card.modulate = Color(.62,.60,.57) if card.disabled else Color.WHITE
 	entry.rule = rule
 	var tooltip: String = entry.name + " · " + subtitle + extra
+	if entry.type=="house" and city.has("districtOf") and host.district_is_county(city):
+		var finished:=0
+		var planned:=0
+		for home:Dictionary in city.economy.buildings:
+			if home.type!="house" or home.get("virtual",false) or float(home.get("hp",0))<=0.:continue
+			if home.get("ready",false):finished+=1
+			else:planned+=1
+		tooltip+="\n"+tr("A working rural business and two finished homes form a village.")
+		tooltip+="\n"+tr("Finished homes: %d · Under construction: %d")%[finished,planned]
 	if Research.EDUCATION.has(entry.type):
 		tooltip+="\n"+Research.education_label(entry.type)+"\n"+tr("Only the strongest building of each kind of education counts in a city.")
 	var service: String = Economy.DATA.data.buildings[entry.type].get("service","")
@@ -979,6 +988,7 @@ func populate_buildings(filter: String) -> void:
 		var category:=building_category(type)
 		if build_category not in ["all","plans"] and category!=build_category:continue
 		var building_name:=Research.translated(definition.name)
+		if type=="house" and city.has("districtOf") and host.district_is_county(city):building_name=tr("Village house")
 		if not filter.strip_edges().is_empty() and not (type+" "+building_name+" "+category).to_lower().contains(filter.strip_edges().to_lower()):continue
 		var cost := BuildFeedback.cost_for(type)
 		var local_art:=building_art(type,city)
