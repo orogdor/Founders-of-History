@@ -100,7 +100,7 @@ func aircraft()->void:
  traffic.center=Vector2i(4,3)
  sync(cargo)
  check(not gear.visible and is_zero_approx(plane.rotation.x) and is_equal_approx(detail.position.y,24.),"Cruise above terrain with landing gear retracted")
- check(is_equal_approx(icon.position.y,2.6) and prop.rotation.z!=spin,"World cruise altitude and animated rotor")
+ check(is_equal_approx(icon.position.y,2.6+Main.WorldTerrain.OCEAN_Y) and prop.rotation.z!=spin,"World cruise altitude and animated rotor")
  Freight.advance(host.game,cargo,.4*clock,Callable())
  traffic.center=Vector2i(5,4)
  sync(cargo)

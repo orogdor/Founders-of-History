@@ -527,7 +527,7 @@ static func renew_supply(state:Dictionary,town:Dictionary,towns:Array,targets:Di
 		deals[best.key]=best
 		town.supplyAgreements=deals
 
-static func plan(state: Dictionary,find_path: Callable,cells: Array=[],distances: PackedInt32Array=PackedInt32Array()) -> int:
+static func plan(state: Dictionary,find_path: Callable,cells: Array=[],distances: PackedInt32Array=PackedInt32Array(),express:=Callable()) -> int:
 	if not state.has("shipments"):state.shipments=[]
 	if not state.has("nextShipment"):state.nextShipment=0
 	if state.cities.size()<2:return 0
@@ -593,6 +593,10 @@ static func plan(state: Dictionary,find_path: Callable,cells: Array=[],distances
 				if shops_busy>=int(shop_slots[from.id]):continue
 			var src:=city_stock(from);var reserve:Dictionary=targets[from.id];var goods: Dictionary={}
 			var room:=64. if bulk[from.id] and bulk[destination.id] else 40.
+			var fast:Dictionary={}
+			if not ordinary_busy and from.team==destination.team and express.is_valid():
+				fast=express.call(from,destination)
+				if not fast.is_empty():room=90. if fast.mode=="rail" else 75.
 			var meals:=Taxes.spare_meals(from)
 			var prices:Dictionary={}
 			var cost:=0.0
@@ -621,6 +625,7 @@ static func plan(state: Dictionary,find_path: Callable,cells: Array=[],distances
 				var wanted:=goal-float(dst.get(key,0))-float(inbound.get(key,0))
 				if not once.is_empty() and key==once.key:wanted=minf(wanted,float(once.get("quantity",wanted)))
 				var surplus:=float(src.get(key,0))-float(reserve.get(key,0))-float(reserved.get("%d/%s"%[from.id,key],0))
+				if key=="fuel":surplus-=float(fast.get("flightFuel",0.))
 				var occupying := float(inbound.get(key,0))
 				if key in Economy.DATA.data.food_keys:occupying=Economy.food_storage_total(inbound)
 				var nutrition:=float(Economy.DATA.data.food_nutrition.get(key,0))
@@ -636,8 +641,13 @@ static func plan(state: Dictionary,find_path: Callable,cells: Array=[],distances
 				meals-=quantity*nutrition
 				prices[key]=unit_price;cost+=quantity*unit_price
 			if goods.is_empty():continue
-			var legs: Variant=merchant_route(state,from,destination,int(destination.team),find_path,cells,distances,"visitor",Ports.load_size({"goods":goods}),threats)
-			if legs==null:continue
+			var legs:Variant=null
+			if fast.is_empty():
+				legs=merchant_route(state,from,destination,int(destination.team),find_path,cells,distances,"visitor",Ports.load_size({"goods":goods}),threats)
+				if legs==null:continue
+			elif fast.mode=="air":
+				# A quote costs nothing. Commit the flight and goods together.
+				src.fuel-=fast.flightFuel
 			if from.team!=destination.team:dst.gold=float(dst.get("gold",0))-cost;src.gold=float(src.get("gold",0))+cost
 			for key in goods:
 				src[key]=float(src.get(key,0))-float(goods[key])
@@ -648,6 +658,16 @@ static func plan(state: Dictionary,find_path: Callable,cells: Array=[],distances
 				var outstanding:=float(once.get("quantity",0))-float(goods[once.key])
 				if outstanding>.0001:once.quantity=outstanding
 				else:destination.erase("preferredImport")
+			if not fast.is_empty():
+				fast.merge({"id":state.nextShipment,"from":from.id,"to":destination.id,"team":from.team,"c":from.c,"r":from.r,"goods":goods,"startedAt":state.time,"wagon":false,"roadCrew":false})
+				if sending_aid:
+					fast.relief=true
+					fast.status=TranslationServer.translate("Emergency food shipment")
+				state.nextShipment=int(state.nextShipment)+1
+				state.shipments.append(fast)
+				count+=1
+				dispatched=true
+				break
 			var cargo={"id":state.nextShipment,"merchantV87":true,"homeCity":destination.id,"team":destination.team,"from":from.id,"to":destination.id,"c":from.c,"r":from.r,"goods":goods,"unitPrices":prices,"purchaseGold":cost if from.team!=destination.team else 0.0,"legs":legs,"leg":0,"path":legs[0].path.duplicate(true),"mode":legs[0].mode,"rangeLeft":SEA_RANGE if legs[0].mode=="sea" else ROAD_RANGE,"startedAt":state.time,"travelClock":0,"fees":[],"status":"On the way"}
 			var steps:=0
 			for leg: Dictionary in legs:steps+=leg.path.size()
@@ -847,7 +867,7 @@ static func review_trade(state:Dictionary,city:Dictionary,sites:Array)->void:
 	for site:Dictionary in sites:
 		if site.type=="dock" and not site.get("harborOffice",false) and Ports.upgrade(city,site):return
 
-static func tick(state: Dictionary,dt: float,find_path: Callable,can_traverse: Callable,cells: Array=[],distances: PackedInt32Array=PackedInt32Array(),after_trade: Callable=Callable(),before_receive: Callable=Callable(),receive_other: Callable=Callable()) -> void:
+static func tick(state: Dictionary,dt: float,find_path: Callable,can_traverse: Callable,cells: Array=[],distances: PackedInt32Array=PackedInt32Array(),after_trade: Callable=Callable(),before_receive: Callable=Callable(),receive_other: Callable=Callable(),freight_router:=Callable()) -> void:
 	if not state.has("shipments"):state.shipments=[]
 	state.tradeClock=float(state.get("tradeClock",0))+dt
 	if state.tradeClock>=15:
@@ -855,7 +875,8 @@ static func tick(state: Dictionary,dt: float,find_path: Callable,can_traverse: C
 		Prices.review(state)
 		Exchange.tick(WorldMerchants,state,find_path,cells,distances)
 		FreeTrade.plan(WorldMerchants,state,find_path,cells,distances)
-		plan(state,find_path,cells,distances)
+		var express:Callable=freight_router.call(state,can_traverse) if freight_router.is_valid() else Callable()
+		plan(state,find_path,cells,distances,express)
 		if after_trade.is_valid():after_trade.call()
 	for cargo in state.shipments:
 		if cargo.get("merchantV87",false):

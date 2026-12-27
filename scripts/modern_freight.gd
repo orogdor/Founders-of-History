@@ -4,8 +4,6 @@ const Econ=preload("res://scripts/economy_rules.gd")
 const Merchants=preload("res://scripts/world_merchants.gd")
 const Roads=preload("res://scripts/world_roads.gd")
 const Movement=preload("res://scripts/world_movement.gd")
-const KEYS=["bread","water","wood","stone","plank","grain","flour","ore","coal","iron","weapons","paper","saltpeter","gunpowder","steel","machines","oil","fuel","vehicles","clay","pottery","cutstone","copper","tin","bronze","carts"]
-
 const Grid=preload("res://scripts/campaign_grid.gd")
 const RAIL_SPAN:=45
 const Motion=preload("res://scripts/freight_motion.gd")
@@ -194,93 +192,43 @@ static func duration(a: Dictionary,b: Dictionary) -> float:
  return 7.0+Vector2(float(a.c)-float(b.c),float(a.r)-float(b.r)).length()*0.32
 static func air_available(state: Dictionary,a: Dictionary,b: Dictionary) -> bool:
  if int(a.team)!=int(b.team) or not ready(a,"airfield") or not ready(b,"airfield"):return false
- if "aviation" not in state.research[int(a.team)].known:return false
- return float(Merchants.city_stock(a).get("fuel",0))>=air_cost(a,b)+6
-static func food(stock: Dictionary) -> float:
- var total:=0.0
- for key in Econ.DATA.data.food_keys:total+=float(stock.get(key,0))
- return total
-static func suggest(from: Dictionary,to: Dictionary,inbound: Array,max_load: float) -> Dictionary:
- if int(from.team)!=int(to.team) or from.get("tradeDisabled",false) or to.get("tradeDisabled",false):return {}
- var src:=Merchants.city_stock(from);var dst:=Merchants.city_stock(to);var need:=Merchants.reserves(to);var keep:=Merchants.reserves(from);var incoming: Dictionary={}
- for cargo in inbound:
-  if int(cargo.to)!=int(to.id) or int(cargo.team)!=int(to.team):continue
-  for key in cargo.goods:incoming[key]=float(incoming.get(key,0))+float(cargo.goods[key])
- var inbound_food:=food(incoming);var food_room:=maxf(0,Econ.storage_limit(Merchants.buildings(to),"bread")-food(dst)-inbound_food)
- var ranked: Array=[]
- for i in KEYS.size():
-  var key: String=KEYS[i];var shortage:=float(need[key])-food(dst)-inbound_food if key=="bread" else float(need[key])-float(dst.get(key,0))-float(incoming.get(key,0))
-  ranked.append({"key":key,"order":i,"ratio":maxf(0,shortage)/float(need[key])})
- ranked.sort_custom(func(a,b):return int(a.order)<int(b.order) if a.ratio==b.ratio else a.ratio>b.ratio)
- var result: Dictionary={};var room:=max_load
- for entry in ranked:
-  if room<=0:break
-  var key: String=entry.key
-  var requested:=float(need[key])-food(dst)-inbound_food if key=="bread" else float(need[key])-float(dst.get(key,0))-float(incoming.get(key,0))
-  if requested<=0:continue
-  var minimum:=maxf(float(keep.bread),float(from.economy.realms[from.team].get("pop",3))*2.6) if key=="bread" else float(keep[key])
-  var surplus:=float(src.get(key,0))-minimum
-  var free:=maxf(0,Econ.storage_limit(Merchants.buildings(to),key)-Merchants.storage_used(dst,key)-float(incoming.get(key,0)))
-  if key in Econ.DATA.data.food_keys:free=minf(free,food_room)
-  var quantity:=floori(maxf(0,minf(requested,minf(surplus,minf(free,minf(room,26))))))
-  if quantity<2:continue
-  result[key]=quantity;room-=quantity
-  if key in Econ.DATA.data.food_keys:food_room-=quantity
- return result
-static func plan(state: Dictionary,can_traverse: Callable) -> int:
- var towns: Array=[];var sent:=0
- var networks:={}
- var trees:={}
- for city in state.cities:
-  if not city.get("tradeDisabled",false):towns.append(city)
- towns.sort_custom(func(a,b):return int(a.id)<int(b.id))
- for to in towns:
-  var arriving:=0
-  for cargo in state.shipments:
-   if int(cargo.to)==int(to.id) and int(cargo.team)==int(to.team):arriving+=1
-  if arriving>=2:continue
-  var options: Array=[]
-  for from in towns:
-   if int(from.id)==int(to.id) or int(from.team)!=int(to.team):continue
-   var busy:=false
-   for cargo in state.shipments:
-    if int(cargo.from)==int(from.id):busy=true;break
-   if busy:continue
-   var team:=int(from.team)
-   var source:=int(from.id)
-   var token:=Vector2i(team,source)
-   if not networks.has(team):networks[team]=rail_network(state,team,can_traverse)
-   if not trees.has(token):trees[token]=rail_tree(networks[team],source)
+ var team:=int(a.team)
+ if int(state.ages[team])<6 or "aviation" not in state.research[team].known:return false
+ var reserve:=maxf(6.,float(a.get("transitionReserve",{}).get("fuel",0.)))
+ return float(Merchants.city_stock(a).get("fuel",0))>=air_cost(a,b)+reserve
+
+# Ask for transport before a cart takes the source's dispatch slot. The
+# public market makes a single load, including its orders and famine relief.
+# Only this 15-second planning pass retains references to the graph.
+static func router(state:Dictionary,can_traverse:Callable)->Callable:
+ if not state.get("ages",[]).any(func(age):return int(age)>=5):return Callable()
+ return quote.bind(state,can_traverse,{},{})
+
+static func quote(from:Dictionary,to:Dictionary,state:Dictionary,can_traverse:Callable,networks:Dictionary,trees:Dictionary)->Dictionary:
+ var team:=int(from.team)
+ if team!=int(to.team) or int(state.ages[team])<5:return {}
+ if not state.get("railLinks",{}).is_empty() and "railways" in state.research[team].known:
+  if not networks.has(team):networks[team]=rail_network(state,team,can_traverse)
+  var graph:Dictionary=networks[team]
+  var source:=int(from.id)
+  var token:=Vector2i(team,source)
+  if graph.has(source) and graph.has(int(to.id)):
+   if not trees.has(token):trees[token]=rail_tree(graph,source)
    var stops:=[]
-   var route:Variant=rail_itinerary(trees[token],source,int(to.id),stops)
-   var mode: String="rail" if route!=null else "air" if air_available(state,from,to) else ""
-   if mode.is_empty():continue
-   var stock:=Merchants.city_stock(from);var fuel:=air_cost(from,to) if mode=="air" else 0
-   if mode=="air":stock.fuel=float(stock.fuel)-fuel
-   var goods:=suggest(from,to,state.shipments,90.0 if mode=="rail" else 75.0)
-   if mode=="air":stock.fuel=float(stock.fuel)+fuel
-   if goods.is_empty():continue
-   var total:=0.0
-   for amount in goods.values():total+=float(amount)
-   var divisor:=duration(from,to)/2.0 if mode=="air" else maxf(1.0,route.size()/3.0)
-   options.append({"from":from,"goods":goods,"route":route,"stops":stops,"mode":mode,"worth":total/sqrt(divisor)})
-  options.sort_custom(func(a,b):return a.worth>b.worth)
-  if options.is_empty():continue
-  var chosen: Dictionary=options[0];var from: Dictionary=chosen.from;var stock:=Merchants.city_stock(from)
-  if chosen.mode=="air":
-   var fuel:=air_cost(from,to)
-   if float(stock.get("fuel",0))<fuel+6:continue
-   stock.fuel=float(stock.fuel)-fuel
-  for key in chosen.goods:stock[key]=float(stock.get(key,0))-float(chosen.goods[key])
-  var flight:=duration(from,to) if chosen.mode=="air" else 0.0
-  var shipment:={"id":int(state.get("nextShipment",0)),"team":to.team,"from":from.id,"to":to.id,"c":from.c,"r":from.r,"path":chosen.route if chosen.route!=null else [],"mode":chosen.mode,"wagon":false,"roadCrew":false,"flightDuration":flight,"flightLeft":flight,"goods":chosen.goods,"startedAt":state.time}
-  if chosen.mode=="rail":
-   shipment.railStops=chosen.stops
-   shipment.travelDuration=1.
-  else:start_flight(shipment,from,to)
-  state.shipments.append(shipment)
-  state.nextShipment=int(state.get("nextShipment",0))+1;sent+=1
- return sent
+   var path:Variant=rail_itinerary(trees[token],source,int(to.id),stops)
+   if path!=null:
+    return {"mode":"rail","path":path,"railStops":stops,"travelDuration":1.,"travelClock":0.}
+ if air_available(state,from,to):
+  var flight:={"mode":"air","path":[],"flightFuel":air_cost(from,to)}
+  start_flight(flight,from,to)
+  return flight
+ return {}
+
+# Isolated logistics simulations with no ordinary road or maritime service
+# use the same market planner, reserve ledger and dispatch procedure.
+static func plan(state:Dictionary,can_traverse:Callable)->int:
+ var no_road:=func(_from,_to,_team):return null
+ return Merchants.plan(state,no_road,[],PackedInt32Array(),router(state,can_traverse))
 
 static func city_by_id(state: Dictionary,id: int) -> Dictionary:
  for city in state.cities:
@@ -463,6 +411,7 @@ static func receive(state: Dictionary,cargo: Dictionary,find_path: Callable,can_
  for key in cargo.goods.keys():
   var free:=maxf(0,Econ.storage_limit(Merchants.buildings(city),key)-Merchants.storage_used(stock,key));var taken:=minf(float(cargo.goods[key]),free)
   stock[key]=float(stock.get(key,0))+taken;cargo.goods[key]=float(cargo.goods[key])-taken
+  Merchants.Taxes.record(state,city,int(cargo.from),key,taken,true,cargo)
   if float(cargo.goods[key])<=0.00001:cargo.goods.erase(key)
  if cargo.goods.is_empty():state.shipments.erase(cargo)
  else:cargo.status="Waiting for free storage"

@@ -4276,7 +4276,7 @@ func process_game(delta: float) -> void:
 	var trade_passable=func(_team,p):return army_can_traverse(p)
 	preload("res://scripts/village_economy.gd").tick(game,delta,district_land_path,army_can_traverse)
 	ModernFreight.tick_rail(game,delta,merchant_land_path)
-	Merchants.tick(game,delta,merchant_land_path,trade_passable,grid if merchant_sea else [],merchant_distances,func():ModernFreight.plan(game,trade_passable),func():ModernFreight.advance_shipments(game,delta,trade_passable),func(cargo):ModernFreight.receive(game,cargo,merchant_land_path,trade_passable))
+	Merchants.tick(game,delta,merchant_land_path,trade_passable,grid if merchant_sea else [],merchant_distances,Callable(),func():ModernFreight.advance_shipments(game,delta,trade_passable),func(cargo):ModernFreight.receive(game,cargo,merchant_land_path,trade_passable),ModernFreight.router)
 	if not game.get("ships",[]).is_empty():
 		var active_embarked: bool=(settler_mode or not city_created) and settler.get("embarked")!=null
 		Naval.tick_fleet(game,grid,ensure_sea_distances(),delta)

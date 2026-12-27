@@ -294,6 +294,68 @@ func frame_rates()->void:
  Freight.advance(game,legacy,1.,permit)
  check(legacy.flightLeft==0. and legacy.c==5 and Freight.Motion.climb(legacy)==0.,"Empty old timer is safe at touchdown")
 
+func market_tick(game:Dictionary,dt:float)->void:
+ game.time+=dt
+ Freight.Merchants.tick(game,dt,path,permit,[],PackedInt32Array(),Callable(),func():Freight.advance_shipments(game,dt,permit),func(cargo):Freight.receive(game,cargo,path,permit),Freight.router)
+
+func compete()->void:
+ var a:=town(1,3,5)
+ var b:=town(2,7,5)
+ var c:=town(3,10,5)
+ var game:=world([a,b,c])
+ game.landmarks=[]
+ add_link(game,a,b)
+ add_link(game,b,c)
+ for city in game.cities:
+  city.economy.realms[1].resources={"bread":60.,"water":50.,"wood":50.,"gold":80.}
+ var src:Dictionary=a.economy.realms[1].resources
+ var dst:Dictionary=c.economy.realms[1].resources
+ src.wood=100.
+ dst.wood=0.
+ c.preferredImport={"source":1,"key":"wood","quantity":11.,"target":11.,"until":300.}
+ game.tradeClock=14.75
+ market_tick(game,.25)
+ check(game.shipments.size()==1,"A public order books one vehicle when the road and railway compete")
+ if game.shipments.size()!=1:return
+ var train:Dictionary=game.shipments[0]
+ check(train.mode=="rail" and train.path.size()==7 and train.railStops.size()==2,"A road does not pre-empt the transfer train")
+ check(src.wood==89. and train.goods.wood==11. and not c.has("preferredImport"),"One-time market quantity dispatched exactly once")
+ check(src.gold==80. and dst.gold==80.,"Domestic rail movement does not reserve a road purse")
+ for i in 9:market_tick(game,1.)
+ check(game.shipments.is_empty() and dst.wood==11. and src.wood==89.,"Receive once at the normal three-second market interval")
+ check(c.lastFreight.incoming and c.lastFreight.key=="wood" and a.lastFreight.amount==11.,"Trade history records both ends of a rail shipment")
+ b.economy.buildings.back().disabled=true
+ game.tradeClock=14.75
+ market_tick(game,.25)
+ check(game.shipments.size()==1 and game.shipments[0].mode=="road","A closed interchange restores ordinary cart service")
+
+func air_market()->void:
+ for enough in [true,false]:
+  var a:=town(1,3,5)
+  var b:=town(2,10,5)
+  var game:=world([a,b])
+  game.landmarks=[]
+  game.ages[1]=6
+  game.research[1].known=["aviation"]
+  for city in game.cities:
+   city.economy.buildings.back().type="airfield"
+   city.economy.realms[1].resources={"bread":60.,"water":50.,"gold":80.,"fuel":10.}
+  var src:Dictionary=a.economy.realms[1].resources
+  var dst:Dictionary=b.economy.realms[1].resources
+  src.wood=100.
+  dst.wood=0.
+  var cost:=Freight.air_cost(a,b)
+  a.transitionReserve={"fuel":20.}
+  src.fuel=20.+cost-(0. if enough else 1.)
+  game.tradeClock=14.75
+  market_tick(game,.25)
+  check(game.shipments.size()==1,"Select one transport mode per public order")
+  if game.shipments.size()!=1:continue
+  var cargo:Dictionary=game.shipments[0]
+  check(cargo.mode==("air" if enough else "road"),"Air freight needs fuel above the protected reserve")
+  check(src.fuel==(20. if enough else 19.+cost),"Only an accepted flight burns fuel")
+  check(src.wood+cargo.goods.wood==100. and src.gold==80. and dst.gold==80.,"Single cargo debit, no double payment on fallback")
+
 func _initialize()->void:
  transfers()
  alternatives()
@@ -301,5 +363,7 @@ func _initialize()->void:
  interrupted()
  flights()
  frame_rates()
+ compete()
+ air_market()
  print("RAIL_TRANSFERS %d checks, %d failures"%[checks,failures])
  quit(1 if failures>0 else 0)
