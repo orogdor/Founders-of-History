@@ -182,6 +182,16 @@ static func tick(state: Dictionary,dt: float,peace: bool,fight:=Callable()) -> A
 		messages.append_array(settle(state,raid,town,site,guard))
 	return messages
 
+## A rival's soldiers learn from a fight with bandits just as the player's do in the
+## battle he sees: about as much as the same number of beaten men would teach them.
+static func seasoned(state:Dictionary,site:Dictionary,team:int,pressure:int,won:bool)->void:
+	var here:Array=state.get("armies",[]).filter(func(a):return int(a.team)==team and a.get("embarked")==null and distance(site,a)<=1 and state.units.any(func(u):return int(u.team)==team and int(u.get("armyId",0))==int(a.get("id",0)) and float(u.get("hp",0))>0.))
+	if here.is_empty():return
+	var earned:=(100.+minf(150.,pressure*MEN_PER_POINT*.8)*25.)*(1. if won else .4)/here.size()
+	for army:Dictionary in here:
+		army.xp=minf(ArmyExperience.xp_for_level(10),float(army.get("xp",0) if army.get("xp")!=null else 0.)+minf(1500.,earned))
+		ArmyExperience.sync_army_stats(state,army)
+
 static func settle(state:Dictionary,raid:Dictionary,town:Dictionary,site:Dictionary,guard:Dictionary)->Array:
 	Aside.breathe()
 	var messages:Array=[]
@@ -195,6 +205,7 @@ static func settle(state:Dictionary,raid:Dictionary,town:Dictionary,site:Diction
 	var losses:=0 if guard.full else earlier+1
 	town.raidLossesInRow=losses
 	town.raidRecoveryUntil=float(state.time)+minf(LONGEST_RESPITE,(900. if small else INTERVAL)*pow(2.,maxi(0,losses-1)))
+	if int(town.team)>0 and int(guard.military)>0:seasoned(state,site,int(town.team),int(raid.get("pressure",1)),bool(guard.full))
 	if guard.full:
 		preload("res://scripts/city_culture.gd").remember(town,"defence",float(state.time))
 		if int(town.team)==0:messages.append({"text":"A raiding band was beaten back near "+raid_label(town,site)+".","city":int(town.id),"notice_id":"raider:"+str(raid.id)+":result","notice_kind":"raid_result","c":int(site.c),"r":int(site.r)})

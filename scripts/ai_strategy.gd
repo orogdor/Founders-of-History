@@ -32,7 +32,9 @@ static func worth(unit:Dictionary)->float:
 	var value:=sqrt(float(d.get("hp",250))*float(d.get("dmg",10)))/50.
 	if float(d.get("range",3))>=9.:value*=1.2
 	value*=float({"mobilized":.7,"elite":1.2}.get(unit.get("grade","standard"),1.))
-	value*=clampf(float(unit.hp)/maxf(1.,float(unit.get("maxHp",d.get("hp",250)))),.1,1.)
+	# Experience raises health, damage and the pace of blows alike.
+	value*=pow(maxf(1.,float(unit.get("experienceMultiplier",1.))),1.5)
+	value*=clampf(float(unit.hp)/maxf(1.,float(unit.get("maxHp",float(d.get("hp",250))*float(unit.get("experienceMultiplier",1.))))),.1,1.)
 	return value*(1.-clampf(float(unit.get("supplyPenalty",0)),0.,36.)/90.)
 
 static func army_worth(state:Dictionary,army:Dictionary)->float:

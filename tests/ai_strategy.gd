@@ -3,6 +3,7 @@ extends SceneTree
 ## break off hopeless attacks and put idle gold and metal to use.
 const Military=preload("res://scripts/ai_military.gd")
 const Strategy=preload("res://scripts/ai_strategy.gd")
+const Raids=preload("res://scripts/world_raids.gd")
 const Supply=preload("res://scripts/campaign_supply.gd")
 const Diplomacy=preload("res://scripts/diplomacy_rules.gd")
 const Planner=preload("res://scripts/ai_build_planning.gd")
@@ -53,11 +54,18 @@ func test_worth()->void:
 	var spear:=Strategy.worth({"kind":"spearman","hp":250.})
 	check(is_equal_approx(spear,1.),"A Stone Age spearman is the measure")
 	check(Strategy.worth({"kind":"bronze_axeman","hp":310.})>spear*1.3 and Strategy.worth({"kind":"scout","hp":110.})==0.,"Bronze counts for more and scouts for nothing")
+	check(Strategy.worth({"kind":"axeman","hp":780.,"maxHp":780.,"experienceMultiplier":2.78})>Strategy.worth({"kind":"axeman","hp":280.})*4.,"Veterans are worth several recruits")
 	var state:=world(30)
 	var bare:=Strategy.town_worth(state,state.cities[0])
 	state.cities[0].perimeterIntegrity={"closed":true}
 	add(state.cities[0],"stonetower")
 	check(Strategy.town_worth(state,state.cities[0])>bare*1.2,"Walls and towers make a town harder to take")
+
+func test_seasoning()->void:
+	var state:=world(40)
+	var host:=army(state,1,1,50,6)
+	Raids.settle(state,{"id":"x","from":"camp","to":2,"age":1,"pressure":8,"fc":60,"fr":10},state.cities[1],state.cities[1],{"full":true,"some":true,"military":6,"civic":0,"strength":9.})
+	check(float(host.get("xp",0))>500. and int(host.level)>=3,"A rival's soldiers learn from beating bandits")
 
 func test_campaign()->void:
 	var state:=world(60)
@@ -148,6 +156,7 @@ func test_wagon()->void:
 
 func _initialize()->void:
 	test_worth()
+	test_seasoning()
 	test_campaign()
 	test_strike_and_defence()
 	test_arms()

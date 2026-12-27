@@ -28,14 +28,21 @@ var game_state: Variant=null
 ## Nobody is watching: men push past each other instead of planning detours
 ## around every comrade, which is half the cost of a battle.
 var unwatched:=false
+const GREAT_BATTLE:=260
+const FAR_FOE:=24.
+var chosen: Dictionary={}
+var detours_left:=0
+var fighters:=0
+## Standing hostile walls by team, gathered once a step.
+var walls_by_team: Dictionary={}
 var crowd=Crowd.new()
 var arrivals=Arrivals.new()
 var targeting=Targeting.new()
 
 static func alive(unit: Dictionary) -> bool:
  return float(unit.hp)>0 and not unit.get("retreated",false) and not unit.get("reserve",false)
-static func bins_key(x: float,z: float) -> String:
- return str(floori(x/8))+":"+str(floori(z/8))
+static func bins_key(x: float,z: float) -> Vector2i:
+ return Vector2i(floori(x/8),floori(z/8))
 static func insert_bin(bins: Dictionary,man: Dictionary) -> void:
  var key:=bins_key(man.x,man.z)
  if not bins.has(key):bins[key]=[]
@@ -49,13 +56,42 @@ static func nearby(bins: Dictionary,man: Dictionary) -> Array:
  var result: Array=[];var x:=floori(float(man.x)/8);var z:=floori(float(man.z)/8)
  for dz in range(-1,2):
   for dx in range(-1,2):
-   for p in bins.get(str(x+dx)+":"+str(z+dz),[]):
+   var bin: Variant=bins.get(Vector2i(x+dx,z+dz))
+   if bin==null:continue
+   for p in bin:
     if float(p.hp)>0 and not p.get("escaped",false):result.append(p)
+ return result
+
+## Only comrades and foes that this step, with all its side steps, could reach. The rest
+## of the neighbourhood cannot change the result.
+static func touchable(bins: Dictionary,man: Dictionary,span: float) -> Array:
+ var result: Array=[]
+ var mx:=float(man.x);var mz:=float(man.z);var own:=Collision.radius(man)+span
+ var x:=floori(mx/8);var z:=floori(mz/8)
+ for dz in range(-1,2):
+  for dx in range(-1,2):
+   var bin: Variant=bins.get(Vector2i(x+dx,z+dz))
+   if bin==null:continue
+   for p: Dictionary in bin:
+    var reach:=own+Collision.radius(p)
+    if absf(mx-float(p.x))>reach or absf(mz-float(p.z))>reach:continue
+    if float(p.hp)>0 and not p.get("escaped",false):result.append(p)
+ return result
+
+func hostile_walls(battle: Dictionary,team: Variant) -> Array:
+ var known: Variant=walls_by_team.get(team)
+ if known!=null:return known
+ var result: Array=[]
+ for section in battle.get("siegeSections",[]):
+  if float(section.hp)>0 and section.team!=team:result.append(section)
+ walls_by_team[team]=result
  return result
 
 func step(battle: Dictionary,delta: float,technology: Variant=0,nav: Variant=null) -> void:
  if battle.get("result")!=null or delta<=0:return
  var dt:=delta*0.5
+ walls_by_team.clear()
+ detours_left=8
  var passable: Callable=Callable(nav,"is_open") if nav!=null else Callable()
  if not State.initialize_men(battle,passable):return
  Tactics.initialize(battle);battle.elapsed=float(battle.elapsed)+dt
@@ -111,6 +147,7 @@ func step(battle: Dictionary,delta: float,technology: Variant=0,nav: Variant=nul
  for unit in squads:move_anchor(unit,squads,battle,arrival_goals,dt,nav)
  var open: Callable=Callable(nav,"is_open") if nav!=null else func(_x,_z):return true
  var radius_of=func(p):return float(p.get("radius",0.34))
+ fighters=agents.size()
  targeting.rebuild(agents)
  for index in agents.size():
   move_fighter(agents[index],agents,squads,battle,bins,dt,technology,open,radius_of,nav)
@@ -171,6 +208,22 @@ func move_anchor(unit: Dictionary,squads: Array,battle: Dictionary,arrival_goals
  var arrival: Variant=Arrivals.result_for(arrival_goals,unit)
  if unit.get("manualOrder",false) and unit.get("target")!=null and arrival!=null and Doctrine.distance(unit,arrival)<2:unit.manualOrder=false;unit.target=null
 
+## In a great battle a man whose foes are still far off keeps his choice for a moment
+## instead of searching the whole field again at every step.
+func pick_target(actor: Dictionary,crowd_size: int,now: float) -> Dictionary:
+ if crowd_size<=GREAT_BATTLE:return targeting.query(actor)
+ var man: Dictionary=actor.m
+ var kept: Variant=chosen.get(man.id)
+ if kept!=null and now<float(kept.until) and is_same(kept.man,man) and kept.order==actor.u.get("attackTargetSource"):
+  var foe: Dictionary=kept.enemy
+  if float(foe.m.hp)>0 and not foe.m.get("escaped",false) and not foe.u.get("retreated",false):
+   var near:=Doctrine.distance(man,foe.m)
+   if near>FAR_FOE*.7:return {"enemy":foe,"best":near,"threat":kept.threat,"threat_distance":Doctrine.distance(man,kept.threat) if kept.threat!=null else INF}
+ var found:=targeting.query(actor)
+ if found.enemy!=null and float(found.best)>FAR_FOE:chosen[man.id]={"man":man,"enemy":found.enemy,"threat":found.threat,"order":actor.u.get("attackTargetSource"),"until":now+.4+fposmod(float(man.x)*.37+float(man.z)*.61,.3)}
+ else:chosen.erase(man.id)
+ return found
+
 func move_fighter(actor: Dictionary,agents: Array,squads: Array,battle: Dictionary,bins: Dictionary,dt: float,technology: Variant,open: Callable,radius_of: Callable,nav: Variant=null) -> void:
  var man: Dictionary=actor.m;var unit: Dictionary=actor.u
  if float(man.hp)<=0 or man.get("escaped",false) or unit.get("retreated",false) or (unit.get("wallClimb",false) and not unit.get("routing",false)):return
@@ -183,7 +236,7 @@ func move_fighter(actor: Dictionary,agents: Array,squads: Array,battle: Dictiona
   if float(man.get("cool",0))>0:man.cool=float(man.cool)*3
   man.catapultReloadVersion=104
  man.cool=maxf(0,float(man.get("cool",0))-dt);man.wasMoving=bool(man.get("moving",false));man.moving=false
- var selected:=targeting.query(actor)
+ var selected:=pick_target(actor,agents.size(),float(battle.elapsed))
  var enemy: Variant=selected.enemy;var best:=float(selected.best)
  var threat: Variant=selected.threat;var threat_distance:=float(selected.threat_distance)
  man.targetId=enemy.m.id if enemy!=null else null
@@ -191,9 +244,12 @@ func move_fighter(actor: Dictionary,agents: Array,squads: Array,battle: Dictiona
  elif unit.kind=="dragoon":man.dismounted=false
  var fortress: Variant=battle.get("fortress")
  var closest_wall: Variant=null
- for section in battle.get("siegeSections",[]):
-  if float(section.hp)<=0 or section.team==unit.team:continue
-  if closest_wall==null or Doctrine.distance(man,section)<Doctrine.distance(man,closest_wall):closest_wall=section
+ var wall_distance:=INF
+ var man_x:=float(man.x);var man_z:=float(man.z)
+ for section: Dictionary in hostile_walls(battle,unit.team):
+  if float(section.hp)<=0:continue
+  var wx:=man_x-float(section.x);var wz:=man_z-float(section.z);var span:=wx*wx+wz*wz
+  if span<wall_distance:closest_wall=section;wall_distance=span
  var wall: Variant=closest_wall if unit.kind in SIEGE else null
  var blocked_wall: Variant=closest_wall if closest_wall!=null and not unit.get("guardPost",false) and not Tactics.is_bow(unit) and Doctrine.distance(man,closest_wall)<10 and (enemy==null or float(enemy.m.get("elevation",enemy.u.get("wallElevation",0)))>0 or Doctrine.distance(man,closest_wall)<Doctrine.distance(man,enemy.m)) else null
  var fort: Variant=fortress if fortress is Dictionary and float(fortress.hp)>0 and fortress.team!=unit.team else null
@@ -261,9 +317,15 @@ func move_fighter(actor: Dictionary,agents: Array,squads: Array,battle: Dictiona
  if man.get("yieldGoal")!=null and float(man.get("yieldUntil",0))>float(battle.elapsed) and Doctrine.distance(man,man.yieldGoal)>0.3:goal=man.yieldGoal
  if nav!=null:goal=nav.waypoint(man,goal,float(battle.elapsed))
  var crowd_tolerance:=0.000000001 if int(DATA.data.troops.get(unit.kind,{}).get("age",99))<=2 else 0.0
- if not unwatched:goal=crowd.waypoint(man,goal,nearby(bins,man),open,radius_of,dt,3.0 if nav!=null else 1.0,crowd_tolerance)
- var old: Dictionary={"x":man.x,"z":man.z};remove_bin(bins,man);var peers:=nearby(bins,man);var length:=Doctrine.distance(man,goal)
+ # In a great battle only men who are really held up look for a way round.
+ var detour:=not unwatched
+ if detour and agents.size()>GREAT_BATTLE:
+  detour=detours_left>0 and float(man.get("blockedFor",0))>.2
+  if detour:detours_left-=1
+ if detour:goal=crowd.waypoint(man,goal,nearby(bins,man),open,radius_of,dt,3.0 if nav!=null else 1.0,crowd_tolerance)
+ var old: Dictionary={"x":man.x,"z":man.z};remove_bin(bins,man);var length:=Doctrine.distance(man,goal)
  var step:=minf(length,float(stats.speed)*(1.1 if man.get("routing",false) else 1.0)*(1-float(man.fatigue)*0.0025)*dt)
+ var peers:=touchable(bins,man,step*12.+.05)
  var fraction:=step/length if length!=0 else 0.0;var dx: float=(float(goal.x)-float(man.x))*fraction;var dz: float=(float(goal.z)-float(man.z))*fraction
  man.moving=Collision.constrain_step(man,{"x":float(man.x)+dx,"z":float(man.z)+dz},peers,open)
  if Doctrine.distance(old,man)<step*0.2 and length>0.2:

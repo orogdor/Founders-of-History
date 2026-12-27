@@ -318,7 +318,7 @@ static func review(state:Dictionary,path:Callable)->void:
 		# across the map after a different store every minute.
 		var cart:=incoming(state,army)
 		# A few loaves on the way are no reason to stand and starve.
-		if not cart.is_empty() and (float(cart.cargo)<float(company.daily)*2.5 or cart.path.size()>3):cart={}
+		if not cart.is_empty() and float(cart.cargo)<float(company.daily)*(2.5 if cart.path.size()<=3 else 5.):cart={}
 		# A town that has nothing left cannot feed a company by letting it wait there.
 		var stop:Dictionary=local.get(Vector3i(army.c,army.r,army.team),{})
 		var barren:bool=not stop.is_empty() and army.shortageReviews>=5 and surplus(stop.town,state.time)<.5 and state.cities.any(func(c):return c.team==army.team and distance(c,army)>0 and surplus(c,state.time)>company.units.size())

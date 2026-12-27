@@ -300,6 +300,9 @@ Vastane mängib samade reeglitega nagu mängija: ta maksab kõige eest, veab kau
 - **Kaitse.** Nähtava vaenlase lähenedes kutsub linn lähimad väed appi ja palkab võimalusel palgasõdureid.
 - **Relvad.** Linn ostab oma käsitöölistelt pronksi, rauda ja relvi ning maksab seisma jäänud valukojale ettemaksu. Vanad salgad käivad metalliga linnas uusi relvi saamas.
 - **Järgmine ajastu.** Riigi suurim linn ehitab saeveski juba enne, kui rauaaeg planke küsib.
+- **Kogemus.** Vastase sõdurid õpivad röövlite tõrjumisest sama moodi nagu mängija omad. Kogenud vägi loeb jõu võrdlemisel mitme uue väe eest.
+- **Merretk.** Kai ääres ootavad salgad astuvad kohe laevale; laevad ei oota mitmekesi sama salka.
+- **Suur lahing.** Üle 260 võitlejaga lahing arvutatakse ühtlaste sammudega, et mäng ei hakkiks. Reeglid ja kahju on samad.
 - **Liidud.** Kaks sõbralikku riiki liituvad kiiremini, kui ühega neist sõdib kolmas vastane.
 
 ### Maailmakaardi välimus ja juhtimine (23.12.2026)

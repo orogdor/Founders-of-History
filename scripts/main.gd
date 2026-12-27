@@ -8741,13 +8741,22 @@ func tick_field_battle(delta: float) -> void:
 		if battle_sim==null:battle_sim=BattleSimulation.new();battle_sim.game_state=game
 		var remaining:=minf(delta,0.5);var tech: Array=[]
 		# A raid fought in the background advances in fewer, longer steps.
-		battle_sim.unwatched=battle.has("raid") and battle_view==null
+		var great:bool=battle_sim.fighters>BattleSimulation.GREAT_BATTLE
+		battle_sim.unwatched=battle_view==null and (battle.has("raid") or great)
 		if battle_sim.unwatched:
 			raid_debt+=remaining;remaining=0.
 		for age in game.ages:tech.append(1 if int(age)>=2 else 0)
 		while remaining>0.00000001 and battle.get("result")==null:
+			# Hundreds of men move in even beats, so that a slow frame is not made slower.
+			if great:
+				raid_debt+=remaining
+				remaining=0.
+				if raid_debt>=.1:
+					var beat:=minf(raid_debt,.25);raid_debt=0.
+					battle_sim.step(battle,beat,tech,battle_nav)
+				break
 			var step:=minf(0.1,remaining);battle_sim.step(battle,step,tech,battle_nav);remaining-=step
-		if raid_debt>=0.4 and battle.get("result")==null:
+		if battle_sim.unwatched and raid_debt>=0.4 and battle.get("result")==null:
 			raid_debt=minf(raid_debt-0.4,0.4);battle_sim.step(battle,0.4,tech,battle_nav)
 	if battle.has("raid"):RaidBattle.expire(battle,0)
 	if battle.get("result")!=null and not battle.get("applied",false):apply_field_battle_result(battle)
