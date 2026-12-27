@@ -175,6 +175,8 @@ static func get_plan(id: String) -> Dictionary:
 							"barrel":fixture.point=point(593,263)
 							"workbench":
 								if fixture.point.y>350:fixture.point=point(730,321)
+		if age>=3 and kind in ["dairy","printer","engineworks","electronics_factory"]:
+			load("res://scripts/late_workshop_plans.gd").fit(plan,kind)
 		plans[id]=plan
 	return plans[id]
 

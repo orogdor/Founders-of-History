@@ -3,10 +3,43 @@ const Aside=preload("res://scripts/aside.gd")
 const Furniture=preload("res://scripts/domestic_furniture.gd")
 const Plan=preload("res://scripts/house_plan_geometry.gd")
 const Catalog=preload("res://data/house_editor_catalog.json")
-const LIMITS:=[8.5,10.5,12.3]
+# Both the ledger and all drawing tools read the same catalogue. Rooms are
+# measured in fitted metres, even if a particular kit uses a scaled shell.
+static func room_limit(era: int) -> float:
+ var ages: Array=Catalog.data.ERAS
+ return float(ages[clampi(era,0,ages.size()-1)].limit)
+
+static func sheet_for(design: Dictionary,era:=-1) -> Rect2:
+ var definition: Dictionary=Catalog.data.catalog.get(design.get("id",""),{})
+ if era<0:era=int(definition.get("era",0))
+ var sheet:=Plan.ORIGINAL_SHEET
+ # A new room up to the era limit fits in either orientation, with a
+ # margin for doors, tools and the roof. Existing plan pixels never move.
+ if era>=3:
+  var side:=room_limit(era)*Plan.units_per_m(design)+180.
+  var center:=sheet.get_center()
+  if definition.get("coast",false) or definition.get("base","")=="fisher":
+   center.y=625.-side*.5
+  sheet=sheet.merge(Rect2(center-Vector2.ONE*side*.5,Vector2.ONE*side))
+ if design.has("proportionsV1") or era>=3:
+  var extents:=sheet
+  for floor_ in [design,design.get("upper")]:
+   if not floor_ is Dictionary:continue
+   for room in floor_.get("rooms",[]):
+    for pt in Plan.room_polygon(room):extents=extents.expand(pt)
+   for key in ["yard","plot"]:
+    if floor_.get(key) is Array:
+     for pt in floor_[key]:extents=extents.expand(Plan.point(pt))
+   for pt in Plan.pier_outline(floor_.get("pier")):extents=extents.expand(pt)
+  if extents!=sheet:sheet=extents.grow(60.)
+ return sheet
+
+static func candidate(design: Dictionary,tool: String,start: Vector2,end: Vector2,era: int,sheet:=Rect2()) -> Dictionary:
+ if not sheet.has_area():sheet=sheet_for(design,era)
+ return Plan.candidate(tool,start,end,room_limit(era),Plan.units_per_m(design),sheet)
 
 # The editor keeps the same dictionaries and field names as the original game.
-static func snap(design: Dictionary,tool: String,p: Vector2,snap_on:=true) -> Vector2:
+static func snap(design: Dictionary,tool: String,p: Vector2,snap_on:=true,sheet:=Rect2()) -> Vector2:
  Aside.breathe()
  if tool=="partition":
   var hit:=Plan.nearest_wall(p,Plan.plan_geometry(design).walls,16.0)
@@ -19,16 +52,16 @@ static func snap(design: Dictionary,tool: String,p: Vector2,snap_on:=true) -> Ve
     var q:=Plan.point(end);var d:=p.distance_to(q)
     if d<radius:best=q;radius=d
   if radius<19.0:return best
- return Plan.grid(p,snap_on,tool=="pier")
+ return Plan.grid(p,snap_on,tool=="pier",sheet if sheet.has_area() else sheet_for(design))
 
 static func in_floor(p: Vector2,floors: Array) -> bool:
  for floor in floors:
   if Plan.inside(p,floor) or not Plan.nearest_wall(p,Plan.edges(floor),0.11).is_empty():return true
  return false
 
-static func add_shape(design: Dictionary,tool: String,start: Vector2,end: Vector2,era: int) -> Dictionary:
+static func add_shape(design: Dictionary,tool: String,start: Vector2,end: Vector2,era: int,sheet:=Rect2()) -> Dictionary:
  Aside.breathe()
- var shape:=Plan.candidate(tool,start,end,LIMITS[clampi(era,0,2)])
+ var shape:=candidate(design,tool,start,end,era,sheet)
  if shape.is_empty():return {"error":"The area is too small."}
  var next:=design.duplicate(true)
  var definition:Dictionary=Catalog.data.catalog.get(str(design.get("id","")),{})
@@ -92,7 +125,7 @@ static func append_wall(design: Dictionary,a: Vector2,b: Vector2,era: int) -> Di
    var p:=Plan.point(run[i]);var q:=Plan.point(run[(i+1)%run.size()]);area+=p.cross(q)
    low=low.min(p);high=high.max(p)
   if run.size()<3 or absf(area/2)<900:return {"error":"The building needs more room left inside."}
-  if maxf(high.x-low.x,high.y-low.y)>LIMITS[clampi(era,0,2)]*Plan.PX_PER_M+1:return {"error":"The building exceeds the size allowed in this era."}
+  if maxf(high.x-low.x,high.y-low.y)>room_limit(era)*Plan.units_per_m(design)+1:return {"error":"The building exceeds the size allowed in this era."}
   for i in run.size():
    for j in range(i+2,run.size()):
     if not Plan.crosses(Plan.point(run[i]),Plan.point(run[(i+1)%run.size()]),Plan.point(run[j]),Plan.point(run[(j+1)%run.size()])).is_empty():return {"error":"Outer walls must not cross."}
@@ -160,9 +193,11 @@ static func item_zone(design: Dictionary,type: String,p: Vector2,geometry:Dictio
  var all_floor:=true
  for corner in corners:
   if not in_floor(corner,enclosed if type=="bed" else geometry.floors):all_floor=false;break
- if Furniture.known(type):
-  if not type in item_options(design):return ""
-  if all_floor!=(type in Furniture.INDOORS):return ""
+ var machine:=type in Catalog.data.machineItems
+ if Furniture.known(type) or machine:
+  var choices: Array=Catalog.data.choices.get(id,[]) if machine else item_options(design)
+  if type not in choices:return ""
+  if all_floor!=(machine or type in Furniture.INDOORS):return ""
   var rect:=Rect2(p-half,2.*half)
   for wall in geometry.walls:
    if crosses_rect(wall.a,wall.b,rect):return ""
@@ -229,7 +264,7 @@ static func fits_items(items:Array,type:String,at:Vector2,skip:=-1)->bool:
  for i in items.size():
   if i==skip:continue
   var other:String=items[i].type
-  if not Furniture.known(type) and not Furniture.known(other):continue
+  if not Furniture.known(type) and not Furniture.known(other) and type not in Catalog.data.machineItems and other not in Catalog.data.machineItems:continue
   var dims:Array=Catalog.data.itemSizes.get(other,[20,20])
   var delta:=(at-Plan.point(items[i].point)).abs()
   if delta.x*2<size[0]+dims[0] and delta.y*2<size[1]+dims[1]:return false
@@ -237,7 +272,7 @@ static func fits_items(items:Array,type:String,at:Vector2,skip:=-1)->bool:
 
 static func place_item(design: Dictionary,type: String,p: Vector2,snap_on:=true) -> Dictionary:
  if not Catalog.data.itemSizes.has(type):return {"error":"Unknown item."}
- var target:=Plan.grid(p,snap_on);var next:=design.duplicate(true);var items:Array=next.items
+ var target:=Plan.grid(p,snap_on,false,sheet_for(design));var next:=design.duplicate(true);var items:Array=next.items
  for i in items.size():
   if Plan.point(items[i].point).distance_to(target)<15:items.remove_at(i);return {"design":next}
  if item_zone(next,type,target).is_empty():return {"error":"The item must fit on the floor or in the yard."}
@@ -246,7 +281,7 @@ static func place_item(design: Dictionary,type: String,p: Vector2,snap_on:=true)
 
 static func move_item(design: Dictionary,index: int,p: Vector2,snap_on:=true) -> Dictionary:
  if index<0 or index>=design.get("items",[]).size():return {"error":"The item is missing."}
- var next:=design.duplicate(true);var target:=Plan.grid(p,snap_on);var type:=str(next.items[index].type)
+ var next:=design.duplicate(true);var target:=Plan.grid(p,snap_on,false,sheet_for(design));var type:=str(next.items[index].type)
  if item_zone(next,type,target).is_empty():return {"error":"The item must fit on the floor or in the yard."}
  if not fits_items(next.items,type,target,index):return {"error":TranslationServer.translate("Another fixture is in the way.")}
  next.items[index].point=Plan.dict_point(target);return {"design":next}

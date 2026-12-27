@@ -33,16 +33,7 @@ func _ready() -> void:
  mouse_filter=Control.MOUSE_FILTER_STOP;clip_contents=true;queue_redraw()
 
 func load_design(data: Dictionary,design_era: int) -> void:
- sheet=Rect2(0,0,960,625)
- if data.has("proportionsV1"):
-  var extents:=sheet
-  for shape in Plan.plan_geometry(data).floors:
-   for pt in shape:extents=extents.expand(pt)
-  for key in ["yard","plot"]:
-   if data.get(key) is Array:
-    for pt in data[key]:extents=extents.expand(Plan.point(pt))
-  for pt in Plan.pier_outline(data.get("pier")):extents=extents.expand(pt)
-  if extents!=sheet:sheet=extents.grow(42.)
+ sheet=Edit.sheet_for(data,design_era)
  design=data.duplicate(true);era=design_era;active_floor=0;view_scale=1.0;view_offset=Vector2.ZERO;panning=false;history.clear();future.clear();queue_redraw()
 
 func apply_design(next: Dictionary,previous_floor: int=-1) -> void:
@@ -102,9 +93,9 @@ func _draw() -> void:
  for x in range(start.x,ceili(sheet.end.x)+1,20):draw_line(Vector2(x,sheet.position.y),Vector2(x,sheet.end.y),Color("65492738" if x%100==0 else "6549271a"),1)
  for y in range(start.y,ceili(sheet.end.y)+1,20):draw_line(Vector2(sheet.position.x,y),Vector2(sheet.end.x,y),Color("65492738" if y%100==0 else "6549271a"),1)
  if str(design.get("id",""))=="fisher" or definition.get("base","")=="fisher" or definition.get("coast",false):
-  draw_rect(Rect2(0,524,960,25),Color("d8c499"))
-  draw_polygon(PackedVector2Array([Vector2(0,548),Vector2(960,548),Vector2(960,625),Vector2(0,625)]),PackedColorArray([Color("5d8a84"),Color("5d8a84"),Color("3f6a68"),Color("3f6a68")]))
-  for y in range(558,625,14):draw_line(Vector2(sheet.position.x,y),Vector2(sheet.end.x,y),Color("96b5a1"),1)
+  draw_rect(Rect2(sheet.position.x,524,sheet.size.x,25),Color("d8c499"))
+  draw_polygon(PackedVector2Array([Vector2(sheet.position.x,548),Vector2(sheet.end.x,548),Vector2(sheet.end.x,sheet.end.y),Vector2(sheet.position.x,sheet.end.y)]),PackedColorArray([Color("5d8a84"),Color("5d8a84"),Color("3f6a68"),Color("3f6a68")]))
+  for y in range(558,ceili(sheet.end.y),14):draw_line(Vector2(sheet.position.x,y),Vector2(sheet.end.x,y),Color("96b5a1"),1)
  for key in ["plot","yard"]:
   if plan.get(key)!=null and plan[key] is Array:
    var p:=PackedVector2Array()
@@ -125,17 +116,19 @@ func _draw() -> void:
  for item in plan.get("items",[]):draw_plan_item(item)
  if show_dimensions:draw_plan_dimensions(plan,geometry)
  if drag:
-  var shape:=Plan.candidate(tool,drag_start,drag_end,Edit.LIMITS[clampi(era,0,2)])
+  var shape:=Edit.candidate(plan,tool,drag_start,drag_end,era,sheet)
+  var units:=Plan.units_per_m(plan)
+  var drawn_to:=Plan.point(shape.b) if shape.has("b") else drag_end
   if not shape.is_empty() and shape.has("type"):
    var poly:=Plan.room_polygon(shape)
    if poly.size()>2:draw_polyline(PackedVector2Array(Array(poly)+[poly[0]]),Color("2b6540"),3)
-  else:draw_line(drag_start,drag_end,Color("2b6540"),3)
+  else:draw_line(drag_start,drawn_to,Color("2b6540"),3)
   if shape.get("type","")=="rect":
-   var a:=Plan.point(shape.a);var b:=Plan.point(shape.b);var dimensions:Vector2=(b-a).abs()/Plan.PX_PER_M
+   var a:=Plan.point(shape.a);var b:=Plan.point(shape.b);var dimensions:Vector2=(b-a).abs()/units
    draw_plan_tag("%.1f × %.1f m · %.1f m²" % [dimensions.x,dimensions.y,dimensions.x*dimensions.y],(a+b)/2)
   elif shape.get("type","")=="round":
-   var radius:float=float(shape.r)/Plan.PX_PER_M;draw_plan_tag("Ø %.1f m · %.1f m²" % [radius*2,PI*radius*radius],Plan.point(shape.a))
-  else:draw_plan_tag("%.1f m" % (drag_start.distance_to(drag_end)/Plan.PX_PER_M),(drag_start+drag_end)/2)
+   var radius:float=float(shape.r)/units;draw_plan_tag("Ø %.1f m · %.1f m²" % [radius*2,PI*radius*radius],Plan.point(shape.a))
+  else:draw_plan_tag("%.1f m" % (drag_start.distance_to(drawn_to)/units),(drag_start+drawn_to)/2)
  draw_rect(sheet,Color("8a6a38"),false,4)
  draw_set_transform_matrix(Transform2D.IDENTITY)
 
@@ -331,20 +324,20 @@ func _gui_input(event: InputEvent) -> void:
     if result.has("design"):commit_plan(result.design)
     else:message.emit(result.error)
    elif tool in ["rect","round","line","partition","yard","plot","rail","palisadeLine","stoneLine","highStone","rampart","gateLine","pier"]:
-    drag=true;drag_start=Edit.snap(plan,tool,p,snap_on);drag_end=drag_start;queue_redraw()
+    drag=true;drag_start=Edit.snap(plan,tool,p,snap_on,sheet);drag_end=drag_start;queue_redraw()
   elif moving_item>=0:
    var result:=Edit.move_item(plan,moving_item,p+move_offset,snap_on);moving_item=-1
    if result.has("design"):commit_plan(result.design)
    else:message.emit(result.error)
   elif drag:
-   drag=false;drag_end=Edit.snap(plan,tool,p,snap_on)
-   var result:=Edit.add_shape(plan,tool,drag_start,drag_end,era)
+   drag=false;drag_end=Edit.snap(plan,tool,p,snap_on,sheet)
+   var result:=Edit.add_shape(plan,tool,drag_start,drag_end,era,sheet)
    if result.has("design"):commit_plan(result.design)
    else:message.emit(result.error)
    queue_redraw()
   accept_event()
  elif event is InputEventMouseMotion and drag:
-  drag_end=Edit.snap(plan,tool,plan_position(event.position),snap_on);queue_redraw();accept_event()
+  drag_end=Edit.snap(plan,tool,plan_position(event.position),snap_on,sheet);queue_redraw();accept_event()
 
 const FLOOR_KEYS=["rooms","inner","openings","items","fences","wallRuns","wallFinishes","wallStyle","wallScale","roofForm","roofMat","roofHeight","build","base","columns","porch","gallery","stairs","bronzePrestige"]
 

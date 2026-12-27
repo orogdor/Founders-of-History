@@ -3,6 +3,7 @@ const Aside=preload("res://scripts/aside.gd")
 ## Metric briefs for new construction. Existing buildings without a saved plan
 ## still resolve to their original fitted model in DetailView.
 const Interiors = preload("res://scripts/historical_interiors.gd")
+const WorkshopPlans=preload("res://scripts/late_workshop_plans.gd")
 const History = preload("res://scripts/historical_building_plans.gd")
 const Medieval=preload("res://scripts/medieval_ranges.gd")
 const Table = preload("res://data/building_proportions.json")
@@ -184,7 +185,14 @@ class Builder:
 			match band:
 				0: w=4.;d=4.
 				1: w=3.;d=8.
-				2: w=4.;d=8.
+				2:
+					# Keep the requested floor area. Change the frontage and
+					# the depths of real rooms, never stretch a fitted model.
+					match age:
+						4:w=5.;d=8.  # narrow gabled town house
+						5:w=4.2;d=8.3  # brick terrace
+						6:w=7.;d=4.;form="ell"  # living room and offset sleeping wing
+						_:w=4.;d=8.
 				3: w=8.;d=4.;form="ell"
 				4: w=12.;d=4.;form="court"
 		if kind=="hall" and age==0:form="long";w=14.;d=7.3
@@ -327,6 +335,7 @@ class Builder:
 			Interiors.court_equipment(self)
 			preload("res://scripts/historical_roof_profiles.gd").choose(p,"source")
 		else:furnish(source.items)
+		if age>=3:WorkshopPlans.fit(p,kind)
 		return p
 
 	func outline(r: Rect2) -> Array:
@@ -452,8 +461,9 @@ class Builder:
 				if absf(pos.y-front.y)<.05 and absf(pos.x-front.x)<2.:continue
 				if absf(b.y-a.y)>.01 and (form in ["store","twin","works"]) and length<2.8:continue
 				var glass:="hole" if age==0 else "shutter" if age==1 else "lattice" if age in [2,3] else "factoryWindow" if age>=5 else "sash"
+				if kind=="house" and age>=4:glass="pictureWindow" if age==6 and forward else "glazed" if age==6 else "sash"
 				if form in ["bastion","vault","store","guard"]:glass="slit"
-				if not survey.is_empty():
+				if not survey.is_empty() or age>=4:
 					var at:=Geo.point(point(pos))
 					if p.openings.any(func(c):return c.type=="door" and Geo.point(c.point).distance_to(at)<maxf(1.37*px.x,float(c.get("spanPx",0))*.5+.65*px.x)):continue
 					if p.inner.any(func(wall):return Geo.point(wall.a).distance_to(at)<.69*px.x or Geo.point(wall.b).distance_to(at)<.69*px.x):continue
@@ -560,6 +570,7 @@ class Builder:
 		var exterior:=0
 		for fixture:Dictionary in old:
 			var item:=str(fixture.type)
+			if item==WorkshopPlans.MACHINE.get(kind,""):continue
 			if slots.is_empty() and kind=="house":break
 			if item=="medievalBelfry" and kind=="chapel":continue
 			if not survey.is_empty() and kind in ["weaver","silk_weaver"] and item=="flaxRow":continue

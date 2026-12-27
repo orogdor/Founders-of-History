@@ -4,6 +4,7 @@ const Aside=preload("res://scripts/aside.gd")
 # remain in the original 960x625 plan space (73 px per metre).
 const StoneEntry=preload("res://scripts/stone_house_entry.gd")
 const PX_PER_M:=73.0
+const ORIGINAL_SHEET:=Rect2(0,0,960,625)
 
 # The original editor uses plan pixels. New briefs are dimensioned in
 # fitted world metres, including when a period kit has a non-unit scale.
@@ -175,9 +176,11 @@ static func nearest_wall(p: Vector2,walls: Array,limit:=19.0) -> Dictionary:
 static func dict_point(p: Vector2) -> Dictionary:
  return {"x":p.x,"y":p.y}
 
-static func grid(p: Vector2,snap:=true,pier:=false) -> Vector2:
+static func grid(p: Vector2,snap:=true,pier:=false,sheet:=ORIGINAL_SHEET) -> Vector2:
  var step:=10.0 if snap else 1.0
- return Vector2(clampf(floor(p.x/step+0.5)*step,30,930),clampf(floor(p.y/step+0.5)*step,40,610 if pier else 580))
+ var low:=sheet.position+Vector2(30,40)
+ var high:=sheet.end-Vector2(30,15 if pier else 45)
+ return Vector2(clampf(floor(p.x/step+0.5)*step,low.x,high.x),clampf(floor(p.y/step+0.5)*step,low.y,high.y))
 
 static func pier_outline(pier: Variant) -> PackedVector2Array:
  if not pier is Dictionary:return PackedVector2Array()
@@ -186,16 +189,17 @@ static func pier_outline(pier: Variant) -> PackedVector2Array:
  var half:=float(pier.get("halfWidth",17));var side:=Vector2((b.y-a.y)*half/length,(a.x-b.x)*half/length)
  return PackedVector2Array([a+side,b+side,b-side,a-side])
 
-static func candidate(tool: String,start: Vector2,end: Vector2,limit_metres: float) -> Dictionary:
+static func candidate(tool: String,start: Vector2,end: Vector2,limit_metres: float,scale:=PX_PER_M,sheet:=ORIGINAL_SHEET) -> Dictionary:
  Aside.breathe()
  if tool in ["yard","plot"]:
   return {"type":"rect","a":dict_point(start),"b":dict_point(end)} if absf(start.x-end.x)>=65 and absf(start.y-end.y)>=65 else {}
- var limit:=limit_metres*PX_PER_M;var delta:=end-start
+ var limit:=limit_metres*scale;var delta:=end-start
  if tool=="rect":end=start+Vector2(clampf(delta.x,-limit,limit),clampf(delta.y,-limit,limit))
  elif tool=="line" and delta.length()>limit:end=(start+delta.normalized()*limit).round()
  if tool=="rect":return {"type":"rect","a":dict_point(start),"b":dict_point(end)} if absf(start.x-end.x)>=35 and absf(start.y-end.y)>=35 else {}
  if tool=="round":
-  var radius:=minf(start.distance_to(end),minf(start.x-12,minf(960-start.x-12,minf(start.y-12,minf(625-start.y-12,limit/2)))))
+  var room:=(start-sheet.position).min(sheet.end-start)-Vector2.ONE*12
+  var radius:=minf(start.distance_to(end),minf(minf(room.x,room.y),limit/2))
   return {"type":"round","a":dict_point(start),"r":radius} if radius>=25 else {}
  return {"a":dict_point(start),"b":dict_point(end)} if start.distance_to(end)>=12 else {}
 

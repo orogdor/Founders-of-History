@@ -87,6 +87,10 @@ static func build(model: Node3D, kind: String, at: Vector3) -> bool:
 						var tie:=Forms.box(model,p+Vector3(band,0.015,0),Vector3(0.033,0.31,0.534),"rope")
 						tie.rotation.y=bale.rotation.y
 			Forms.cylinder(model,at+Vector3(1.04,0.24,0),0.50,0.21,0.16,"navalPlank")
+		"cheeseVat","letterpress","engineStand","circuitLine":
+			preload("res://scripts/house_period_machines.gd").build(model,kind,at,maxi(model.design_period,model.saved_palette))
+			for i in range(first_part,model.get_child_count()):
+				if model.get_child(i) is MeshInstance3D:model.get_child(i).set_meta("period_static","machine")
 		"factoryLathe":
 			Forms.box(model,at+Vector3.UP*0.32,Vector3(1.62,0.62,0.53),"castIron")
 			Forms.box(model,at+Vector3.UP*0.660,Vector3(1.70,0.14,0.63),"machineGreen")
