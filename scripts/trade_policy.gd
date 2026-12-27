@@ -80,6 +80,7 @@ static func record(state:Dictionary,city:Dictionary,other:int,key:String,amount:
 	if incoming and cargo.get("contactAtTown")!=city.get("id",-1):
 		DIPLOMACY.delivery(state,city,other)
 		if not cargo.is_empty():cargo.contactAtTown=city.get("id",-1)
+	city.lastFreight={"at":float(state.time),"key":key,"amount":amount,"incoming":incoming}
 	if not city.has("tradeHistory"):city.tradeHistory=[]
 	var history:Array=city.tradeHistory
 	var slot:=floori(float(state.time)/120.)

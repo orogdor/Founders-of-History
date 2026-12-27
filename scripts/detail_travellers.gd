@@ -114,7 +114,8 @@ func create_entry(key: String,kind: String,team: int,unit: Dictionary={}) -> Dic
  else:
   var variant:=Humans.stable_hash(key)
   if era<5:
-   var person:=Humans.create(Humans.pick_body(key,"merchant"),era,"merchant",variant,team)
+   var occupation: String="farm" if unit.get("farmer",false) else "merchant"
+   var person:=Humans.create(Humans.pick_body(key,occupation),era,occupation,variant,team)
    person.scale=Vector3.ONE*1.66
    person.position=Vector3(0,0,1.8) if era==0 else Vector3(1.09,0,1.65)
    root.add_child(person)
@@ -163,6 +164,13 @@ func show_entry(key: String,kind: String,team: int,pose: Dictionary,unit: Dictio
  if key.begins_with("trade:") and kind in ["caravan","boat"]:
   var model:Node3D=entry.root.get_node("MerchantVessel" if kind=="boat" else "MerchantWagon")
   Traders.update(model,unit.get("goods",{}),float(host.elapsed),distance if pose.moving else 0.,kind=="boat",pose.moving,unit)
+  if pose.has("load"):
+   var parcel:Node3D=model.get_node_or_null("Load")
+   if parcel!=null:
+    if not parcel.has_meta("base_size"):parcel.set_meta("base_size",parcel.scale)
+    var base:Vector3=parcel.get_meta("base_size")
+    parcel.scale=Vector3(base.x,base.y*maxf(.01,pose.load),base.z)
+    parcel.visible=pose.load>.01
  var draught: Node3D=entry.root.get_node_or_null("DraughtAnimal")
  if draught!=null:
   preload("res://scripts/animal_motion.gd").pose(draught,"pull" if pose.moving and distance>.001 else "idle",float(host.elapsed),float(Humans.stable_hash(key)%247)*.17)
@@ -174,7 +182,7 @@ func show_entry(key: String,kind: String,team: int,pose: Dictionary,unit: Dictio
   var dog=person.get_node_or_null("ScoutDog")
   if dog!=null:dog.pose(float(host.elapsed),bool(pose.moving))
   var motion:Variant=person.get_meta("traveller_motion") if person.has_meta("traveller_motion") else null
-  if motion!=null and not person.has_meta("war_machine"):motion.apply(person,float(host.elapsed),bool(pose.moving),"lead" if pose.moving and entry.kind=="caravan" and entry.root.has_node("DraughtAnimal") else "",1.0,distance)
+  if motion!=null and not person.has_meta("war_machine"):motion.apply(person,float(host.elapsed),bool(pose.moving),"lead" if pose.moving and entry.kind=="caravan" and entry.root.has_node("DraughtAnimal") else pose.get("action",""),1.0,distance)
   var animator:Variant=person.get_meta("traveller_animation") if person.has_meta("traveller_animation") else null
   if animator!=null:
    var name: String="walk" if pose.moving and animator.has_animation("walk") else "idle"
@@ -188,6 +196,80 @@ func show_entry(key: String,kind: String,team: int,pose: Dictionary,unit: Dictio
   elif person.has_meta("war_machine"):
    person.set_meta("soldier_anim","march" if pose.moving else "idle")
    Crew.animate(person,dt,distance if pose.moving else -1.0,false)
+
+# Detail-only last-mile trips. The economy has already accounted for
+# the goods. Reopening a tile never transfers stock or pays a second duty.
+var local_trip:Dictionary={}
+var review_at:=-1.
+var review_tile:=Vector2i(-1,-1)
+
+static func freight_pose(line:PackedVector2Array,seconds:float)->Dictionary:
+ if line.size()<2 or seconds<0.:return {}
+ var remaining:=maxf(0.,seconds-3.)*2.7
+ for i in range(1,line.size()):
+  var segment:=line[i]-line[i-1]
+  var length:=segment.length()
+  if length<.001:continue
+  if remaining<length or i==line.size()-1:
+   if remaining>length+8.1:return {}
+   var at:=line[i-1]+segment*clampf(remaining/length,0.,1.)
+   var moving:=seconds>=3. and remaining<length
+   var load_fraction:=clampf(seconds/3.,0.,1.) if remaining<length else clampf(1.-(remaining-length)/8.1,0.,1.)
+   return {"x":at.x,"z":at.y,"moving":moving,"heading":atan2(segment.x,segment.y),"load":load_fraction,"action":"" if moving else "carry"}
+  remaining-=length
+ return {}
+
+func local_freight(state:Dictionary)->void:
+ var now:=float(state.get("time",0))
+ if center!=review_tile or now<review_at-5.:
+  local_trip.clear()
+  review_tile=center
+  review_at=-1.
+ if now>=review_at:
+  review_at=now+5.
+  var ctx:Variant=Districts.at_city(state.get("cities",[]),center)
+  if ctx==null or not "city_runtimes" in host or not ctx.has("id"):return
+  var key:=str(int(ctx.id))+(":%d:%d"%[ctx.c,ctx.r] if ctx.has("districtOf") else "")
+  var runtime:Dictionary=host.city_runtimes.get(key,{})
+  var nav:Variant=runtime.get("nav")
+  if nav==null:return
+  if local_trip.get("revision")!=nav.revision:local_trip.clear()
+  var event:Dictionary=ctx.get("lastFreight",{})
+  var village:bool=ctx.has("districtOf")
+  if village:
+   # Show the local weekly market only where both production and a post exist.
+   if not preload("res://scripts/ai_rural.gd").has_post(ctx):return
+   event={"at":floorf(now/100.)*100.,"incoming":true,"key":"grain","amount":6.}
+  if not event.is_empty() and now-float(event.at)<60. and local_trip.get("at")!=event.at and not local_trip.get("running",false):
+   var start:Dictionary={}
+   var finish:Dictionary={}
+   var rank:=-1
+   for site:Dictionary in ctx.economy.buildings:
+    if site.get("virtual",false) or not site.get("ready",false) or site.get("disabled",false) or float(site.get("hp",0))<=0:continue
+    if village and site.type in ["farm","lumber","quarry","fisher","hunter","pasture"] and preload("res://scripts/ai_rural.gd").active_site(ctx,site):
+     start=site
+     event.key={"lumber":"wood","quarry":"stone","hunter":"meat","pasture":"meat","fisher":"fish"}.get(site.type,"grain")
+    elif not village and site.type in ["woodgate","gatehouse","harbor","warehouse"]:
+     if start.is_empty() or site.type in ["woodgate","gatehouse"]:start=site
+    var priority:=["hall","merchant_house","market","trading_post"].find(site.type)
+    if priority>rank:finish=site;rank=priority
+   if start.is_empty() or finish.is_empty():return
+   var a:=LocalNavigation.door(start)
+   var b:=LocalNavigation.door(finish)
+   var path:Variant=nav.route(a,b) if event.incoming else nav.route(b,a)
+   if path==null:return
+   var line:=PackedVector2Array()
+   for point in path:line.append(Vector2(point.x,point.z))
+   local_trip={"at":event.at,"start":now,"revision":nav.revision,"line":line,"team":ctx.team,"goods":{str(event.key):event.amount},"running":true,"farmer":village and start.type in ["farm","pasture"],"gate":start.type in ["gatehouse","woodgate"],"incoming":event.incoming}
+ if not local_trip.get("running",false):return
+ var pose:=freight_pose(local_trip.line,now-float(local_trip.start))
+ if pose.is_empty():
+  local_trip.running=false
+  return
+ if local_trip.gate and not pose.moving and ((now-local_trip.start<3.)==local_trip.incoming):
+  pose.action="talk"
+  if get_parent().has_method("inspect_wagon"):get_parent().inspect_wagon(Vector2(pose.x,pose.z),now)
+ show_entry("trade:local","caravan",local_trip.team,pose,local_trip,pose.heading)
 
 func sync() -> void:
  if host==null or not host.detail_mode:return
@@ -276,6 +358,7 @@ func sync() -> void:
     pose.x=water.point.x;pose.z=water.point.y;heading=water.heading
     if water.has("water_y"):pose.water_y=water.water_y
   show_entry("trade:%d" % int(cargo.id),kind,int(cargo.team),pose,cargo,heading)
+ local_freight(state)
  for key in entries.keys():
   if not entries[key].root.get_meta("alive",false):entries[key].root.queue_free();entries.erase(key)
 

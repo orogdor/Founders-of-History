@@ -89,6 +89,7 @@ static func demand(state: Dictionary,city: Dictionary) -> Dictionary:
 				if team==0:target=minf(target,float(city_stock(city).get(key,0)))
 				need[key]=maxf(float(need.get(key,0)),target)
 	var requests: Array=[city.get("aiImportRequestsV128",{}),city.get("importRequests",{})]
+	if team>0:requests.append(city.get("transitionReserve",{}))
 	if team>0 and city.has("navalSupply"):requests.append(city.navalSupply)
 	if int(city.team)>0 and preload("res://scripts/ai_growth_policy.gd").needs_masonry(state,city):requests.append(preload("res://scripts/ai_growth_policy.gd").MASONRY_STOCK)
 	# Metal goes to the towns that train the soldiers, from any town or friend with some to spare.
@@ -97,6 +98,7 @@ static func demand(state: Dictionary,city: Dictionary) -> Dictionary:
 		for key in request:need[key]=maxf(float(need.get(key,0)),float(request[key]))
 	# Do not immediately export a reserve that the player just contracted.
 	for agreement:Dictionary in city.get("supplyAgreements",{}).values():
+		if agreement.get("automatic",false):continue
 		need[agreement.key]=maxf(float(agreement.target),float(need.get(agreement.key,0)))
 	return need
 
@@ -452,7 +454,7 @@ static func relief_load(state:Dictionary,source:Dictionary,dest:Dictionary,missi
 	var goods:={}
 	for good:String in Economy.DATA.data.food_keys:
 		if missing<=.00001 or space<1. or spare<.5:break
-		if not stock.has(good) or dest.get("supplyAgreements",{}).has(good):continue
+		if not stock.has(good) or (dest.get("supplyAgreements",{}).has(good) and not dest.supplyAgreements[good].get("automatic",false)):continue
 		var value:=float(Economy.DATA.data.food_nutrition.get(good,0))
 		if value<.7:continue
 		var floor_amount:=maxf(float(source.get("supplyAgreements",{}).get(good,{}).get("target",0)),float(locked.get(good,0)))
@@ -465,6 +467,39 @@ static func relief_load(state:Dictionary,source:Dictionary,dest:Dictionary,missi
 		spare-=qty*value
 		missing-=qty*value
 	return goods
+
+# Review one recurring shortage at a time. An automatic agreement is
+# a preference, never a monopoly. Manual contracts retain their terms.
+static func renew_supply(state:Dictionary,town:Dictionary,towns:Array,targets:Dictionary)->void:
+	if int(town.team)<=0 or float(state.time)<float(town.get("reviewSupplyAt",0)):return
+	town.reviewSupplyAt=float(state.time)+120.
+	var deals:Dictionary=town.get("supplyAgreements",{})
+	for key in deals.keys():
+		if deals[key].get("automatic",false):deals.erase(key)
+	if not active_order(state,town).is_empty():return
+	var inbound:=incoming_goods(state,town)
+	var stock:=city_stock(town)
+	var best:Dictionary={}
+	var score:=0.
+	for key:String in ["bread","wood","stone","plank","iron","bronze","grain","fish","meat","copper","tin","clay"]:
+		if deals.has(key):continue
+		var goal:=float(targets[town.id].get(key,0))
+		var gap:=goal-float(stock.get(key,0))-float(inbound.get(key,0))
+		if gap<maxf(2.,goal*.25):continue
+		for source:Dictionary in towns:
+			if not Taxes.connected(state,town,source):continue
+			var spare:=float(city_stock(source).get(key,0))-float(targets[source.id].get(key,0))
+			if spare<2.:continue
+			var price:=0. if town.team==source.team else import_quote(state,town,source,key)
+			if price>0. and Taxes.funds(town)<price*2.:continue
+			var priority:=2. if town.get("transitionReserve",{}).has(key) else 1.
+			var value:=priority*minf(gap,spare)/goal/(1.+distance(town,source)*.035+price*.2)
+			if value>score:
+				score=value
+				best={"key":key,"source":source.id,"target":goal,"automatic":true}
+	if not best.is_empty():
+		deals[best.key]=best
+		town.supplyAgreements=deals
 
 static func plan(state: Dictionary,find_path: Callable,cells: Array=[],distances: PackedInt32Array=PackedInt32Array()) -> int:
 	if not state.has("shipments"):state.shipments=[]
@@ -489,13 +524,14 @@ static func plan(state: Dictionary,find_path: Callable,cells: Array=[],distances
 		limits[town.id]=Economy.storage_counts(sites)
 		bulk[town.id]=Taxes.bulk(sites)
 	for destination in towns:
+		renew_supply(state,destination,towns,targets)
 		var arriving:=0
 		for cargo in state.shipments:
 			if cargo.to==destination.id and (not cargo.has("exchangeCity") or (cargo.get("sell",false) and not cargo.get("returning",false))):arriving+=1
 		if arriving>=2:continue
 		var dst:=city_stock(destination);var need:Dictionary=targets[destination.id];var inbound:=incoming_goods(state,destination)
 		var order:=priority_order(state,destination,inbound)
-		var relief:=relief_needed(destination,inbound) if order.is_empty() else 0.
+		var relief:=relief_needed(destination,inbound) if order.is_empty() or order.get("automatic",false) else 0.
 		if relief<=0. and family_shipment(state,destination,towns,find_path,cells,distances,reserved):count+=1;continue
 		var ranked: Array=[];var index:=0
 		for key in need:
@@ -551,7 +587,7 @@ static func plan(state: Dictionary,find_path: Callable,cells: Array=[],distances
 				if not once.is_empty() and key==once.key:
 					if from.id!=once.source:continue
 					goal=float(once.target)
-				elif not agreement.is_empty():
+				elif not agreement.is_empty() and not agreement.get("automatic",false):
 					if from.id!=agreement.source or not Taxes.connected(state,destination,from):continue
 					goal=float(agreement.target)
 				var wanted:=goal-float(dst.get(key,0))-float(inbound.get(key,0))

@@ -154,7 +154,57 @@ func test_wagon()->void:
 	Supply.review(state,line)
 	check(not host.path.is_empty() and int(host.path.back().c)==22,"A starving army goes home instead of waiting for two loaves")
 
+func regional_growth()->void:
+	var s:=world(10)
+	var centre:Dictionary=s.cities[1]
+	var supplier:=town(3,1,25,10,15)
+	s.cities.append(supplier)
+	s.shipments=[]
+	var rural=preload("res://scripts/ai_rural.gd")
+	var market:=town(4,1,22,10)
+	for i in 3:add(market,"house")
+	add(market,"quarry")
+	check(not rural.market_town(market),"Homes alone cannot unlock an urban charter")
+	add(market,"trading_post")
+	check(rural.market_town(market) and rural.village_kind(centre,market)=="Market town","Working market and industry promote the village")
+	check(rural.county_capacity(market)==2,"Market towns may support five non-residential sites")
+	var enemy:Dictionary=s.cities[0]
+	add(enemy,"harbor")
+	var visible:=Military.strategic_value(s,1,centre,enemy)
+	s.explored[1].clear()
+	check(visible>0. and Military.strategic_value(s,1,centre,enemy)==0.,"Hidden port is not a military objective")
+	s.ages.append(1)
+	s.relations={}
+	s.relations[Diplomacy.pair(1,2)]={"status":"friendly","allied":true}
+	s.relations[Diplomacy.pair(1,0)]={"status":"war"}
+	s.relations[Diplomacy.pair(2,0)]={"status":"war","aggressor":2,"claim":enemy.id}
+	check(Diplomacy.common_front(s,1,enemy),"Allies can concentrate on an existing claim")
+	s.relations[Diplomacy.pair(2,0)].status="neutral"
+	check(not Diplomacy.common_front(s,1,enemy),"A separate peace ends coordination")
+	s.research[1].active="iron"
+	supplier.economy.realms[1].resources={"wood":100.,"stone":22.}
+	centre.economy.realms[1].resources={"wood":1.,"stone":10.,"gold":80.}
+	var treasury=preload("res://scripts/ai_treasury.gd")
+	var missing:Dictionary=treasury.prepare_transition(s,1,[centre,supplier])
+	check(missing.stone==18. and centre.transitionReserve.stone==28. and supplier.transitionReserve.stone==22.,"One national reservation shared across two towns")
+	check(Planner.reserves_needed_foundation(s,centre,"inn",[],{"stone":5.}),"Luxury project cannot consume the transition reserve")
+	s.research[1].active=null
+	treasury.prepare_transition(s,1,[centre,supplier])
+	check(not centre.has("transitionReserve"),"Reserves released after changing plans")
+	var w=preload("res://scripts/world_merchants.gd")
+	w.renew_supply(s,centre,[centre,supplier],{2:{"wood":40.},3:{"wood":30.}})
+	check(centre.get("supplyAgreements",{}).get("wood",{}).get("source")==3,"Nearby surplus earns a supply agreement")
+	s.time+=121.
+	supplier.economy.realms[1].resources.wood=2.
+	w.renew_supply(s,centre,[centre,supplier],{2:{"wood":40.},3:{"wood":30.}})
+	check(centre.supplyAgreements.is_empty(),"An exhausted supplier is released")
+	var local=preload("res://scripts/detail_travellers.gd")
+	var lane:=PackedVector2Array([Vector2.ZERO,Vector2(27,0),Vector2(27,27)])
+	check(local.freight_pose(lane,1.).load<1. and local.freight_pose(lane,6.).moving,"Load first, then travel")
+	check(local.freight_pose(lane,15.).z>0. and local.freight_pose(lane,24.).load<1. and local.freight_pose(lane,27.).is_empty(),"Follow the street, unload, then despawn")
+
 func _initialize()->void:
+	regional_growth()
 	test_worth()
 	test_seasoning()
 	test_campaign()

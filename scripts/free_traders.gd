@@ -49,7 +49,7 @@ static func plan(w:Variant,state:Dictionary,path:Callable,cells:Array,dist:Packe
 			for key:String in shipment.goods:inbound[key]=float(inbound.get(key,0))+float(shipment.goods[key])
 		var best:Dictionary={}
 		for key:String in need:
-			if other.get("supplyAgreements",{}).has(key):continue
+			if other.get("supplyAgreements",{}).has(key) and not other.supplyAgreements[key].get("automatic",false):continue
 			if key not in Access.DATA.data.goods and key not in ["bread","grain","pottery"]:continue
 			var carried:=float(trader.goods.get(key,0))
 			var surplus:=minf(Taxes.export_limit(here,key),float(stock.get(key,0))-float(reserve.get(key,0))) if can_buy else 0.
@@ -80,11 +80,13 @@ static func plan(w:Variant,state:Dictionary,path:Callable,cells:Array,dist:Packe
 			stock[deal.key]-=deal.qty
 			stock.gold=float(stock.get("gold",0))+paid
 			trader.cash-=paid
+			trader.paidForGoods=paid
+			trader.unitCost=deal.buy
 			trader.goods[deal.key]=deal.qty
 			Taxes.sale(state,state.nextShipment,here,to,deal.key,deal.qty,deal.buy,"public","independent")
 			Taxes.record(state,here,int(to.id),deal.key,deal.qty,false)
 		var cargo:={"traderId":cursor,"homeCity":-1,"id":state.nextShipment,"merchantV87":true,"team":here.team,
-			"from":here.id,"to":to.id,"c":here.c,"r":here.r,"purse":trader.cash,"goods":trader.goods,"fees":[],
+			"from":here.id,"to":to.id,"c":here.c,"r":here.r,"purse":trader.cash,"departureCash":trader.cash,"goods":trader.goods,"fees":[],
 			"mode":legs[0].mode,"legs":legs,"leg":0,"path":legs[0].path.duplicate(true),
 			"rangeLeft":w.SEA_RANGE if legs[0].mode=="sea" else w.ROAD_RANGE,"travelClock":0.,"shiftSteps":0,
 			"startedAt":state.time,"status":TranslationServer.translate("Independent merchant"),"expectedMargin":deal.profit}
@@ -96,6 +98,8 @@ static func plan(w:Variant,state:Dictionary,path:Callable,cells:Array,dist:Packe
 
 static func arrive(w:Variant,state:Dictionary,cargo:Dictionary,city:Dictionary)->void:
 	var trader:Dictionary=state.freeTraders[int(cargo.traderId)]
+	# Cash basis includes every toll and lodging charge, even on a trip
+	# that ends with unsold stock. Departure cash is captured before travel.
 	w.pay_visit(state,cargo,city)
 	var stock:Dictionary=w.city_stock(city)
 	var need:Dictionary=w.demand(state,city)
@@ -112,6 +116,13 @@ static func arrive(w:Variant,state:Dictionary,cargo:Dictionary,city:Dictionary)-
 			Taxes.sale(state,cargo.id,{"id":cargo.from},city,key,qty,price,"independent","public")
 			Taxes.record(state,city,int(cargo.from),key,qty,true,cargo)
 		if cargo.goods[key]<.000001:cargo.goods.erase(key)
+	trader.netCash=float(trader.get("netCash",0))+float(cargo.purse)-float(cargo.get("departureCash",cargo.purse))-float(trader.get("paidForGoods",0))
+	# Only one commodity can be carried at once. Unsold inventory is
+	# valued at its purchase price, not at a speculative destination quote.
+	var inventory:=0.
+	for quantity in cargo.goods.values():inventory+=float(quantity)*float(trader.get("unitCost",0))
+	trader.profit=trader.netCash+inventory
+	trader.paidForGoods=0.
 	trader.at=city.id
 	trader.cash=cargo.purse
 	trader.goods=cargo.goods

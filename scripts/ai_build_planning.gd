@@ -56,6 +56,11 @@ static func reserves_needed_foundation(state: Dictionary,city: Dictionary,type: 
  Aside.breathe()
  var team:=int(city.team);var realm: Dictionary=city.economy.realms[team];var buildings: Array=city.economy.buildings;var stock: Dictionary=realm.resources
  var cost: Dictionary=quoted if not quoted.is_empty() else Economy.DATA.data.buildings.get(type,{}).get("cost",{})
+ # Keep the transition stock for research, but never block basic needs,
+ # defence or a producer required to remedy the shortage itself.
+ if team>0 and type not in missing and type in ["inn","taberna","guildhall","great_fountain","theater","market","trade_yard","merchant_house","master_workshop","triumphal_arch","trading_post"]:
+  for key in city.get("transitionReserve",{}):
+   if float(cost.get(key,0))>0. and float(stock.get(key,0))-float(cost[key])<float(city.transitionReserve[key]):return true
  # A functioning lumber yard can replenish the house reserve before the
  # next workshop order. Never hold up shelter, food, water or the yard itself.
  if team>0 and int(state.ages[team])>=1 and type not in ["house","well","lumber","forester","hunter","fisher","farm","field","pasture","cellar","quarry","claypit"]:

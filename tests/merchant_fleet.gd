@@ -314,6 +314,30 @@ func other_traffic(host:TradeMap,traffic:Node3D) -> void:
 	traffic.sync()
 	check(not traffic.entries["fleet:2"].root.has_node("MerchantVessel"),"Keep naval transports separate")
 
+func check_local_cart(host:TradeMap,traffic:Node3D)->void:
+	var city:=town(1,1)
+	city.economy.buildings[2].accessEntry={"x":0,"z":0}
+	city.economy.buildings[1].accessEntry={"x":27,"z":0}
+	city.lastFreight={"incoming":true,"key":"stone","amount":7.,"at":100.}
+	host.game={"cities":[city],"time":100.,"ages":[1],"shipments":[]}
+	host.detail_mode=true
+	host.ocean=false
+	host.city_runtimes["1"]={"nav":LocalNavigation.new(-5,-5,40,12,func(_x,_z):return true)}
+	traffic.center=Vector2i(1,4)
+	traffic.sync()
+	check(traffic.entries.has("trade:local"),"Local wagon appears at the store")
+	host.game.time=106.
+	traffic.sync()
+	if traffic.entries.has("trade:local"):
+		var wagon:Node3D=traffic.entries["trade:local"].root
+		check(wagon.position.x>7. and wagon.position.x<9.,"Loaded cart travels along the available lane")
+		var at:=wagon.position
+		traffic.sync()
+		check(wagon.position==at,"Pausing stops local cart motion")
+	host.game.time=120.
+	traffic.sync()
+	check(not traffic.entries.has("trade:local") and Merchants.city_stock(city).stone==12.,"Visual delivery ends without duplicating goods")
+
 func _initialize() -> void:
 	run.call_deferred()
 
@@ -336,6 +360,7 @@ func run() -> void:
 	motion_checks()
 	for age in 7:exercise(host,traffic,age)
 	other_traffic(host,traffic)
+	check_local_cart(host,traffic)
 	host.free()
 	check(completed==7,"All seven journeys completed")
 	print("MERCHANT_FLEET ",checks," checks, ",failures," failures")

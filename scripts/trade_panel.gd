@@ -460,6 +460,9 @@ func show_routes()->void:
 		route_cards.append(card)
 	if route_cards.is_empty():note(tr("No active shipments. Open Supplies to place an order."))
 	var labels:={"public":tr("Treasury"),"family":tr("Families"),"merchant":tr("Merchant house"),"independent":tr("Independent merchant")}
+	for trader:Dictionary in host.game.get("freeTraders",[]):
+		if trader.get("at")==city.id and trader.has("netCash") and not host.game.get("shipments",[]).any(func(s):return s.get("traderId",-1)==trader.id):
+			note(tr("Visiting merchant %d · profit %.2f gold · net cash flow %.2f")%[int(trader.id)+1,trader.get("profit",trader.netCash),trader.netCash],true)
 	if city.has("tradeTotals"):
 		note(tr("Payments in gold · goods can still be in transit"))
 		for account:String in city.tradeTotals:

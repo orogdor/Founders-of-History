@@ -141,7 +141,7 @@ static func county_capacity(ctx:Dictionary)->int:
  for b:Dictionary in ctx.economy.buildings:
   if b.get("virtual",false) or float(b.get("hp",0))<=0. or b.type=="house" or b.type in preload("res://scripts/fortification_profile.gd").WALLS:continue
   used+=1
- return maxi(0,3-used)
+ return maxi(0,(5 if market_town(ctx) else 3)-used)
 
 # Preserve the household supply and the local building team. A supported
 # hamlet can renew its timber, provide water, or maintain a trade road.
@@ -154,7 +154,11 @@ static func service_choices(ctx:Dictionary,stock:Dictionary,pop:float,age:int)->
   if not b.get("ready",false):return []
   present[b.type]=true
  var options:=[]
+ if age>=1 and pop>=25. and present.has("house") and not present.has("trading_post"):options.append("trading_post")
  if not present.has("well") and float(stock.get("water",0))<pop*2.:options.append("well")
+ if market_town(ctx):
+  if not present.has("warehouse"):options.append("warehouse")
+  if not present.has("inn"):options.append("inn")
  if present.has("lumber") and not present.has("forester"):options.append("forester")
  if age>=1 and not present.has("road_depot"):options.append("road_depot")
  return options
@@ -206,6 +210,23 @@ static func recoverable(ctx:Dictionary)->bool:
   elif not b.get("ready",false) or active_site(ctx,b):return false
  return homes
 
+static func has_post(ctx:Dictionary)->bool:
+ return ctx.economy.buildings.any(func(b):return b.type=="trading_post" and active_site(ctx,b))
+
+# A market town remains part of its county. No duplicate citizens, free
+# town hall, border change or reset of household titles.
+static func market_town(ctx:Dictionary)->bool:
+ var homes:=0
+ var post:=false
+ var industry:=false
+ for b:Dictionary in ctx.economy.buildings:
+  if b.get("virtual",false) or not b.get("ready",false) or float(b.get("hp",0))<=0.:continue
+  if b.type=="house":homes+=1
+  elif active_site(ctx,b):
+   if b.type=="trading_post":post=true
+   else:industry=true
+ return homes>=3 and post and industry
+
 static func village_home_error(parent:Dictionary,ctx:Dictionary)->String:
  if not rural_tile(parent,ctx):return TranslationServer.translate("Choose a county tile at least two tiles from town.")
  var jobs:=0
@@ -253,13 +274,15 @@ static func settlement_sites(parent:Dictionary,territory:Dictionary)->Array:
    rural+=homes
    if jobs>0 and homes>=2:complete+=1
   else:urban+=homes
-  if jobs==0 or distance>6 or (founding and homes>=2):continue
+  if jobs==0 or distance>6 or (founding and homes>=2 and not (homes==2 and has_post(ctx))):continue
   if territory.get(District.key(Vector2i(ctx.c,ctx.r)),{}).get("id")!=parent.id:continue
   if ctx.get("landOffers",[]).any(func(lot):return lot.type=="house"):continue
   if homes>=(mini(4,1+jobs) if distance>1 else 6):continue
   # Favour a small group of homes on one street over many isolated houses.
   sites.append({"ctx":ctx,"rural":distance>1,"score":distance*4-jobs*2-homes*30})
  if core<3:return []
+ var market_sites:=sites.filter(func(row):return row.rural and has_post(row.ctx))
+ if not market_sites.is_empty() and pending<2:return market_sites
  if founding:
   if pending>=4 or complete>=int(parent.get("villageGoal",village_goal(pop,0))):return []
  elif outside>=maxi(2 if pop<15 else 4,floori(core*.36)):return []
@@ -288,4 +311,5 @@ static func village_kind(parent:Dictionary,ctx:Dictionary)->String:
     "farm","pasture","orchard","vegetable_garden","mill":kind="Farming village"
     "hunter":kind="Hunting village"
     _:kind="Village"
+ if homes>=3 and market_town(ctx):return "Market town"
  return kind if homes>=2 else ""

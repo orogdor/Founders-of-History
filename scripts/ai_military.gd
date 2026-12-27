@@ -313,6 +313,32 @@ static func has_shipyard(state:Dictionary,team:int)->bool:
    if b.type=="harbor" and b.get("ready",false) and not b.get("disabled",false) and float(b.get("hp",0))>0.:return true
  return false
 
+# Only inspect districts on explored tiles. Value strategic production,
+# frontier access and exposed supply roads without revealing hidden sites.
+static func strategic_value(state:Dictionary,team:int,home:Dictionary,town:Dictionary)->float:
+ if team>=state.get("explored",[]).size():return 0.
+ var known:Dictionary=state.explored[team]
+ var stock:Dictionary=home.economy.realms[team].resources
+ var value:=0.
+ var seen_types:={}
+ var areas:=[town]
+ for key in town.get("districts",{}):
+  if known.has(key):areas.append(town.districts[key])
+ for ctx:Dictionary in areas:
+  if not known.has("%d:%d"%[ctx.c,ctx.r]):continue
+  if distance(home,ctx)<=8:value=maxf(value,3.)
+  for b:Dictionary in ctx.economy.buildings:
+   if seen_types.has(b.type) or not b.get("ready",false) or b.get("disabled",false) or b.get("virtual",false) or float(b.get("hp",0))<=0:continue
+   seen_types[b.type]=true
+   match b.type:
+    "mine","coppermine","tinmine","quarry":
+     var resource:String=preload("res://scripts/ai_rural.gd").SITES[b.type]
+     value+=5. if float(stock.get(resource,0))<10. else 1.
+    "farm","field","pasture":value+=3. if home.economy.realms[team].get("foodShortage",false) else 1.
+    "trading_post","road_depot","trade_yard":value+=2.
+    "harbor","dock":value+=4.
+ return minf(16.,value)
+
 static func plan_war(state: Dictionary,team: int,path:=Callable()) -> void:
  Aside.breathe()
  var warlike:=Diplomacy.outlook(state,team)=="Conqueror"
@@ -344,7 +370,7 @@ static func plan_war(state: Dictionary,team: int,path:=Callable()) -> void:
    var d:=distance(home,city)
    if d>limit:continue
    var specialist:bool=city.get("economicRole","trade") in ["industry","port","food"]
-   choices_by_score.append({"city":city,"home":home,"d":d,"score":d-(9 if specialist else 0)+resistance*30.-minf(20.,Supply.surplus(home,float(state.time))*.1)-minf(20.,float(city.economy.realms[int(city.team)].pop)*.2)})
+   choices_by_score.append({"city":city,"home":home,"d":d,"score":d-strategic_value(state,team,home,city)-(9 if specialist else 0)+resistance*30.-minf(20.,Supply.surplus(home,float(state.time))*.1)-minf(20.,float(city.economy.realms[int(city.team)].pop)*.2)})
  choices_by_score.sort_custom(func(a,b):return a.score<b.score)
  var candidate: Variant=null
  var approach:Array=[]
@@ -551,7 +577,7 @@ static func muster(state:Dictionary,team:int,free:Array,targets:Array,find_path:
    var resistance:=Strategy.town_worth(state,city)/maxf(.1,own_worth)
    var claimed:bool=Diplomacy.terms(state,team,int(city.team)).get("claim")==city.id
    for home:Dictionary in state.cities:
-    if int(home.team)==team:options.append({"city":city,"home":home,"score":distance(home,city)-(50 if claimed else 0)+resistance*40.-minf(20.,Supply.surplus(home,float(state.time))*.1)})
+    if int(home.team)==team:options.append({"city":city,"home":home,"score":distance(home,city)-strategic_value(state,team,home,city)-(24 if Diplomacy.common_front(state,team,city) else 0)-(50 if claimed else 0)+resistance*40.-minf(20.,Supply.surplus(home,float(state.time))*.1)})
   options.sort_custom(func(a,b):return a.score<b.score)
   for option:Dictionary in options.slice(0,8):
    var route:Variant=find_path.call(option.home,option.city,team)

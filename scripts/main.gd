@@ -4030,7 +4030,7 @@ func step_town(city:Dictionary,plan:Lumber.Batch,max_step:float) -> void:
 			city.aiMilitaryCheck=float(game.time)+12;AIMilitary.tick(game,city)
 	var production_dt:float=plan.towns[city.id].duration
 	var basic_dt:=production_dt
-	if detail_mode and city.has("exchange"):Aside.settled(show_exchange.bind(city,runtime))
+	if detail_mode:Aside.settled(show_exchange.bind(city,runtime))
 	var revisions:int=int(city.get("propertyRevision",0))
 	if float(game.time)>=float(city.get("nextPropertyReview",0.)) and claim_heavy_slot():
 		if not runtime.has("wallSecurity"):runtime.wallSecurity={}
@@ -4183,7 +4183,7 @@ func move_people_in(view:Node,parent:Dictionary,site:Dictionary,delta:float) -> 
 	view.update_workers(site,elapsed,age,nav);view.update_building_animations(elapsed)
 
 func show_exchange(city:Dictionary,runtime:Dictionary) -> void:
-	if detail_mode and city.has("exchange") and elapsed>=float(runtime.get("nextExchangeDisplay",0)):
+	if detail_mode and elapsed>=float(runtime.get("nextExchangeDisplay",0)):
 		runtime.nextExchangeDisplay=elapsed+5.
 		var store:Dictionary={};var storage_tile:Dictionary={}
 		var rank:=-1
@@ -4194,7 +4194,13 @@ func show_exchange(city:Dictionary,runtime:Dictionary) -> void:
 				rank=priority;store=b;storage_tile=ctx
 		for ctx:Dictionary in DistrictContexts.contexts(city):
 			var view:=visible_city_detail(ctx)
-			if view!=null:view.show_warehouse_load(store if is_same(ctx,storage_tile) else {},city.exchange.stock)
+			if view==null:continue
+			var goods:Dictionary=city.get("exchange",{}).get("stock",{}).duplicate()
+			if store.get("type")=="warehouse":
+				var stock:Dictionary=city.economy.realms[city.team].resources
+				for key in ["grain","plank","wood","stone","iron","cloth"]:
+					goods[key]=float(goods.get(key,0))+float(stock.get(key,0))*.15
+			view.show_warehouse_load(store if is_same(ctx,storage_tile) else {},goods)
 
 
 ## Frame-time breakdown for the performance overlay (microseconds, last second's average).
@@ -7539,6 +7545,8 @@ func buy_planner_supplies(city:Dictionary)->void:
 	# The planner already requests missing construction goods from merchants.
 	# Fill those orders locally first, while keeping everyday wages available.
 	var requests:Dictionary=city.get("aiImportRequestsV128",{}).duplicate()
+	for key:String in city.get("transitionReserve",{}):
+		requests[key]=maxf(requests.get(key,0),city.transitionReserve[key])
 	if int(city.team)>0 and int(game.ages[city.team])==1 and pop>=12 and Economy.ready(city.economy,int(city.team),"barracks"):
 		requests.bronze=maxf(8.,float(requests.get("bronze",0)))
 	if int(city.team)>0 and AIStoneDefenses.Growth.needs_masonry(game,city):
@@ -9106,11 +9114,15 @@ func district_county_rule(ctx: Dictionary,type: String) -> String:
 		var parent:=FamilyBudget.parent_of(game,ctx)
 		if int(ctx.team)==0:return AIRural.village_home_error(parent,ctx)
 		if AIRural.settlement_sites(parent,territory_allocation.get("territory",{})).any(func(site):return is_same(site.ctx,ctx)):return ""
+	if type=="trading_post" and not AIRural.village_kind(FamilyBudget.parent_of(game,ctx),ctx).is_empty():allowed.append(type)
+	if type in ["inn","market","warehouse"] and AIRural.market_town(ctx):allowed.append(type)
 	if type not in allowed:return "In the county only land production and infrastructure buildings can be built. Build homes and town buildings in the town area."
 	if type in FortProfile.WALLS:return ""
 	# Village housing has a separate limit in settlement_sites. Otherwise
 	# two cottages can prevent the farm they serve from planting a field.
-	return tr("A county tile can hold up to three production or service buildings, including unfinished ones.") if AIRural.county_capacity(ctx)==0 else ""
+	if AIRural.county_capacity(ctx)>0:return ""
+	if AIRural.market_town(ctx):return tr("A market town can hold five workplaces, including construction sites.")
+	return tr("A county tile can hold up to three production or service buildings, including unfinished ones.")
 
 func district_buildings(ctx: Dictionary) -> Array:
 	return DistrictContexts.all_buildings(FamilyBudget.parent_of(game,ctx))
@@ -9724,7 +9736,15 @@ func plan_village_workplace(parent:Dictionary)->bool:
 	var stock:Dictionary=realm.resources
 	var types:=["lumber","farm","fisher","quarry","hunter"]
 	if int(game.ages[team])>0:types=["coppermine","tinmine","mine"]+types
-	types.sort_custom(func(a,b):return production.get(a,0)<production.get(b,0))
+	var preference:Dictionary={"food":["farm","fisher","hunter"],"timber":["lumber"],"industry":["coppermine","tinmine","mine","quarry"],"port":["fisher","lumber"],"craft":["claypit","lumber"]}
+	var specialty:Array=preference.get(parent.get("economicRole",""),[])
+	if "claypit" in specialty:types.append("claypit")
+	var priorities:={}
+	for kind:String in types:
+		var material:String=AIRural.SITES[kind]
+		var shortage:=float(parent.get("transitionReserve",{}).get(material,0))>float(stock.get(material,0))
+		priorities[kind]=int(production.get(kind,0))*3-(2 if kind in specialty else 0)-(4 if shortage else 0)
+	types.sort_custom(func(a,b):return priorities[a]<priorities[b])
 	# Short cart routes first, including diagonal sites and modest detours.
 	var offsets:Array[Vector2i]=[]
 	for x in range(-3,4):

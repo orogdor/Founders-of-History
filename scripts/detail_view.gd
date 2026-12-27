@@ -1723,6 +1723,14 @@ var patrol_agents:Dictionary={}
 var patrol_motion:Dictionary={}
 var patrol_navigators:Dictionary={}
 
+# A customs stop borrows the guard already stationed at this gate.
+# It never adds a defender or charges the merchant again.
+var wagon_stop:=Vector2.ZERO
+var wagon_until:=-1.
+func inspect_wagon(point:Vector2,now:float)->void:
+	wagon_stop=point
+	wagon_until=now+.35
+
 func update_civic_patrol(parent:Dictionary,site:Dictionary,now:float,dt:float,age:int,base:LocalNavigation)->void:
 	if patrol_revision!=base.revision or patrol_public_revision!=int(site.world.get("publicRevision",0)):
 		patrol_plan.plan(site,ramparts.patrol_spans)
@@ -1775,7 +1783,10 @@ func update_civic_patrol(parent:Dictionary,site:Dictionary,now:float,dt:float,ag
 			agent.role=duty.role
 			var motion:HumanMotion=patrol_motion[key]
 			var support:=Callable() if duty.role=="wall" else Callable(self,"step_support")
-			motion.apply(person,now,moving,"" if moving else "watch_scan",1.,motion.distance_at(Vector2(person.position.x,person.position.z)),support)
+			var at:=Vector2(person.position.x,person.position.z)
+			var inspecting:bool=duty.role=="gate" and not moving and now<=wagon_until and at.distance_squared_to(wagon_stop)<64.
+			if inspecting:person.rotation.y=atan2(wagon_stop.x-at.x,wagon_stop.y-at.y)
+			motion.apply(person,now,moving,"" if moving else ("talk" if inspecting else "watch_scan"),1.,motion.distance_at(at),support)
 			CivicArt.carry_light(person,age,night,now,live.size()<=2)
 	for key:String in patrol_models:
 		if not live.has(key):patrol_models[key].visible=false

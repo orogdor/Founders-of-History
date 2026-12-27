@@ -866,6 +866,11 @@ func refresh_build_card(city: Dictionary, entry: Dictionary) -> void:
 			else:planned+=1
 		tooltip+="\n"+tr("A working rural business and two finished homes form a village.")
 		tooltip+="\n"+tr("Finished homes: %d · Under construction: %d")%[finished,planned]
+		if finished>=2:
+			if preload("res://scripts/ai_rural.gd").market_town(city):
+				tooltip+="\n"+tr("Market town · five workplace slots. A market, inn and warehouse are permitted.")
+			else:
+				tooltip+="\n"+tr("Keep a working rural business, finish a trading post and build a third house to form a market town.")
 	if Research.EDUCATION.has(entry.type):
 		tooltip+="\n"+Research.education_label(entry.type)+"\n"+tr("Only the strongest building of each kind of education counts in a city.")
 	var service: String = Economy.DATA.data.buildings[entry.type].get("service","")

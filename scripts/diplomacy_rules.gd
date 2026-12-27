@@ -188,6 +188,19 @@ static func negotiate(state:Dictionary,a:int,b:int,action:String)->String:
 			return TranslationServer.translate("Unknown treaty.")
 	return ""
 
+# Choose the same visible enemy objective as a partner already at war.
+# The ally must still know the town and pass its own strength/route checks.
+static func common_front(state:Dictionary,team:int,town:Dictionary)->bool:
+	var enemy:=int(town.team)
+	if not at_war(state,team,enemy):return false
+	for ally in state.get("ages",[]).size():
+		if ally in [team,enemy] or not terms(state,team,ally).get("allied",false):continue
+		if not at_war(state,ally,enemy):continue
+		var goal:=terms(state,ally,enemy)
+		if goal.get("aggressor")==ally and goal.get("claim")==town.id:return true
+		if state.get("aiCampaign",{}).get(str(ally),{}).get("target")==town.id:return true
+	return false
+
 static func claim(state:Dictionary,team:int,town:Dictionary)->bool:
 	Aside.breathe()
 	if not at_war(state,team,town.team) or state.get("explored",[]).size()<=team:return false
@@ -334,9 +347,11 @@ static func review_realms(state:Dictionary)->void:
 			var duration:=float(state.time)-float(pact.contactAt)
 			var trust:=float(pact.get("trust",0))
 			var open:bool="Merchant" in types or "Defender" in types or duration>=300.
-			if not friendly and open and "Conqueror" not in types:
+			var partners:=int(pact.get("tradePeriods",0))>=4 and trust>=24.
+			if partners:open=true
+			if not friendly and open and ("Conqueror" not in types or partners):
 				if a==0:offer_treaty(state,b,"friendly")
 				else:set_relation(state,a,b,"friendly")
-			elif friendly and not pact.get("allied",false) and (shared_threat(state,a,b) or trust>=18. and ("Defender" in types or trust>=36.)) and float(state.time)-float(pact.get("since",0))>=300.:
+			elif friendly and not pact.get("allied",false) and (shared_threat(state,a,b) or partners or trust>=18. and ("Defender" in types or trust>=36.)) and float(state.time)-float(pact.get("since",0))>=300.:
 				if a==0:offer_treaty(state,b,"alliance")
 				else:negotiate(state,a,b,"alliance")

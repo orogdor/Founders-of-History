@@ -189,6 +189,8 @@ func contracts()->void:
 	state=JSON.parse_string(JSON.stringify(state))
 	settle(state)
 	var destination:Dictionary=state.cities[int(state.freeTraders[0].at)-1]
+	var visitor:Dictionary=state.freeTraders[0]
+	check(is_equal_approx(visitor.netCash,visitor.cash-64.) and visitor.profit>=visitor.netCash,"Realized income includes fees and excludes unsold stock at cost")
 	check(destination.tradeTotals.public.purchases>0. and is_equal_approx(destination.tradeTotals.public.purchases,120.+float(destination.tradeIncome.get("independent",0.))-W.city_stock(destination).gold),"Unloaded purchases and entry duty reconcile with the treasury")
 	check(state.shipments.is_empty() and state.freeTraders[0].at!=1 and state.freeTraders[0].cash>64.,"Independent profit and destination survive reload")
 
