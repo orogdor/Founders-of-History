@@ -433,6 +433,10 @@ static func tick(state:Dictionary,city:Dictionary,wall_cache:Dictionary={},featu
 			if b.type in ["hall","house"] and not b.get("disabled",false) and Security.contains(zones,Vector2(b.x,b.z)+Vector2(offset)):
 				var entry:=Nav.door(b)
 				protected_homes[Vector2i(roundi(entry.x),roundi(entry.z))+offset]=4 if b.type=="hall" else -1
+			if b.type in ["house","hall"]:
+				var front:=Nav.door(b)
+				var address:=Vector2i(roundi(front.x),roundi(front.z))+offset
+				b.residentFamilies=families_at.get(address,{}).keys()
 			if (b.type in COMMONS and not b.has("tenure")) or families.is_empty():continue
 			var door:=Nav.door(b)
 			var pos:=Vector2i(roundi(door.x),roundi(door.z))+offset
@@ -471,7 +475,8 @@ static func tick(state:Dictionary,city:Dictionary,wall_cache:Dictionary={},featu
 				b.erase("unclaimedHousingCost")
 			if not first and b.get("ownerAuto",true) and now>=float(b.get("nextInvestment",0)) and float(city.familyAccounts[owner].gold)>=7:
 				candidates.append([ctx,b])
-	Security.assess(city,life.people,protected_homes,adults,stock,not first)
+	Security.assess(city,life.people,protected_homes,adults,stock,not first and Economy.Society.stage(city)<3)
+	Households.census(city,life.people,age)
 	city.averageDesignQuality=float(design_total)/design_count if design_count>0 else 5.
 	if candidates.is_empty():return
 	# Rotate through funded properties, with at most two attempts per review.
@@ -494,7 +499,7 @@ static func collect_dues(city:Dictionary,b:Dictionary,wallet:Dictionary,stock:Di
 	# Preserve a small working balance for food and family purchases.
 	var available:=maxf(0.,float(wallet.gold)-1.1)
 	var rent:=minf(available,.32) if b.tenure=="rented" else 0.
-	var tax:=minf(available-rent,.08)
+	var tax:=0. if Economy.Society.stage(city)==3 else minf(available-rent,.08)
 	wallet.gold-=rent+tax
 	stock.gold=float(stock.get("gold",0))+rent+tax
 	city.propertyRent=float(city.get("propertyRent",0))+rent
@@ -503,7 +508,7 @@ static func collect_dues(city:Dictionary,b:Dictionary,wallet:Dictionary,stock:Di
 static func collect_private_tenant(city:Dictionary,tenant:Dictionary,owner:Dictionary,stock:Dictionary)->void:
 	var available:=maxf(0.,float(tenant.gold)-1.1)
 	var rent:=minf(available,.32)
-	var tax:=minf(available-rent,.08)
+	var tax:=0. if Economy.Society.stage(city)==3 else minf(available-rent,.08)
 	tenant.gold-=rent+tax
 	owner.gold=float(owner.get("gold",0))+rent
 	stock.gold=float(stock.get("gold",0))+tax

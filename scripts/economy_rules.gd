@@ -6,6 +6,7 @@ const Compute=preload("res://scripts/economy_compute.gd")
 const DATA := preload("res://data/economy.json")
 const Walls=preload("res://scripts/wall_draw.gd")
 const Availability = preload("res://scripts/era_availability.gd")
+const Society=preload("res://scripts/town_society.gd")
 const Access=preload("res://scripts/market_access.gd")
 const Taxes=preload("res://scripts/trade_policy.gd")
 const Needs = preload("res://scripts/city_needs.gd")
@@ -121,12 +122,25 @@ static func ready(state: Dictionary, team: int, type: String) -> bool:
 		if b.team == team and Availability.supplies_building(b.type,type) and b.get("ready",false) and float(b.get("hp",0))>0: return true
 	return false
 
+# A working exchange in an established settlement supplies the same
+# passing customers as a market. The normal era, price and crew still apply.
+static func hospitality_market(state:Dictionary,team:int)->bool:
+	var homes:=0
+	var exchange:=false
+	for building in state.buildings:
+		if int(building.team)!=team or building.get("virtual",false) or not building.get("ready",false) or building.get("disabled",false) or float(building.get("hp",0))<=0.:continue
+		if building.type=="house":homes+=1
+		elif building.type=="trading_post" and not building.get("shopClosed",false):exchange=true
+	return homes>=3 and exchange
+
 static func requirement(state: Dictionary, team: int, type: String, imported_stone:=false) -> String:
 	var definitions: Dictionary = DATA.data.buildings
 	var missing: Array[String] = []
 	for id in definitions.get(type,{}).get("requires",[]):
 		if imported_stone and id=="quarry":continue
-		if not ready(state,team,id): missing.append(definitions[id].name)
+		if ready(state,team,id):continue
+		if id=="market" and type in ["taberna","inn"] and hospitality_market(state,team):continue
+		missing.append(definitions[id].name)
 	return "Needs: "+", ".join(missing) if not missing.is_empty() else ""
 
 static func build_rule(state: Dictionary, team: int, type: String, at: Vector2, passable: Callable, can_build: Callable = Callable(), unlimited_range := false, cost_override: Dictionary = {}, site_angle: Variant = null) -> Dictionary:
@@ -216,8 +230,28 @@ static func household_occupancy(buildings:Array,pop:float)->Array:
 		elif b.type=="house":houses.append(b)
 	var result:=[];var left:=maxf(0,pop);var initial:=minf(left,4.)
 	if initial>0:result.append({"building":hall,"occupants":initial,"kind":"hall"});left-=initial
+	# Reserve the first household at each working village before filling
+	# spare beds in the core. Keep a single occupancy record per building.
+	var groups:={}
+	for b:Dictionary in houses:
+		if b.has("hamletKey") and not groups.has(b.hamletKey):groups[b.hamletKey]=b
+	var booked:={}
+	if not groups.is_empty():
+		for b:Dictionary in groups.values():
+			if left<2.:break
+			var beds:=minf(2.,house_capacity(b))
+			if beds<=0.:continue
+			booked[b.hamletKey]={"building":b,"occupants":beds,"kind":"house"}
+			result.append(booked[b.hamletKey])
+			left-=beds
 	for b:Dictionary in houses:
 		if left<=0:break
+		var booking:Dictionary=booked.get(b.get("hamletKey",""),{})
+		if not booking.is_empty() and is_same(booking.building,b):
+			var extra:=minf(left,house_capacity(b)-float(booking.occupants))
+			booking.occupants+=extra
+			left-=extra
+			continue
 		var count:=minf(left,house_capacity(b))
 		if count<=0:continue
 		result.append({"building":b,"occupants":count,"kind":"house"});left-=count
@@ -277,10 +311,17 @@ static func consume_households(city: Dictionary, realm: Dictionary, buildings: A
 		var occupants:float=household.occupants;var home:Dictionary=household.building
 		var meal := occupants*MEAL if needs.is_empty() else needs[row]/100.
 		var water := occupants*ration if needs.is_empty() else needs[row+1]/100.
-		var pantry:Dictionary=city.get("familyAccounts",{}).get(str(home.get("ownerFamily","")),{}).get("goods",{})
+		var accounts:Dictionary=city.get("familyAccounts",{})
+		var pantry:Dictionary=accounts.get(str(home.get("ownerFamily","")),{}).get("goods",{})
 		if not pantry.is_empty():
 			meal-=Access.meal(pantry,meal,realm,true)
 			meal-=take_food(pantry,meal)
+		if market and meal>float(home.get("foodHeld",0)):
+			var families:Array=home.get("residentFamilies",[])
+			if not families.is_empty():
+				var share:=(meal-float(home.get("foodHeld",0)))/families.size()
+				for family:String in families:
+					meal-=Society.order(city,realm,accounts.get(family,{}),share)
 		if not consume_household_item(realm.resources,"bread",meal,home,realm,market):food_ok=false
 		if not consume_household_item(realm.resources,"water",water,home):water_ok=false
 	realm.foodShortage=not food_ok;realm.waterShortage=not water_ok
@@ -330,7 +371,7 @@ static func demographics_turn(city: Dictionary, economy: Dictionary, buildings: 
 	var water_need:float=float(realm.pop)*water_per_person if needs.is_empty() else needs[1]/100.
 	# Keep the old revenue at the default household rate, with an explicit tax base.
 	var assessment:=float(realm.pop)*tax if needs.is_empty() else needs[2]/1000.
-	Taxes.credit(city,"household",assessment/Taxes.DEFAULTS.household)
+	Taxes.credit(city,"household",assessment/Taxes.DEFAULTS.household*Society.levy_share(city))
 	realm.housingCapacity = cap
 	realm.householdNeed = food_need
 	realm.foodNeed = food_need

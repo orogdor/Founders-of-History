@@ -105,6 +105,7 @@ static func plan(state: Dictionary,team: int,cells: Array,distances: PackedInt32
  var scout_boat:=false
  # An overseas war needs a fleet: one ship carries only six squads.
  var wanted_transports:=fleet_size(state,team,find_path)
+ if towns.size()>1 and preload("res://scripts/realm_strategy.gd").focus(state,team)=="sea":wanted_transports+=1
  var transports:=0;var transport:=false;var warship:=false;var fishing_towns:={}
  var building_scout:=false
  for city in towns:

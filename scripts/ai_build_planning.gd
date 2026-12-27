@@ -165,6 +165,8 @@ func add_candidate(type: String,priority: float,reason: String,essential_supply:
  if type.is_empty() or type in plan_excluded or type in DEFENSE or type not in SUPPORTED or not Economy.DATA.data.buildings.has(type):return
  if pressure=="food" and (type=="house" or (food_in_progress and type in FOOD_WORK)):return
  var team:=int(plan_city.team);var realm: Dictionary=plan_city.economy.realms[team];var stock: Dictionary=realm.resources;var buildings: Array=plan_city.economy.buildings;var age:=int(plan_state.ages[team]);var exists:=false;var unfinished:=false;var any_unfinished:=false;var count:=0
+ if float(realm.pop)>=9. and pressure!="food" and type in preload("res://scripts/realm_strategy.gd").PROJECTS.get(plan_city.get("nationalFocus",""),[]):
+  priority+=17.
  if not Growth.can_develop(type,plan_city,plan_foundation,priority):return
  for b in buildings:
   if b.type!=type or float(b.get("hp",0))<=0:continue

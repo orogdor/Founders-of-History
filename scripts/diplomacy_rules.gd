@@ -15,6 +15,7 @@ static func log_conflict(state:Dictionary,entry:Dictionary)->void:
 	if not state.has("conflictHistory"):state.conflictHistory=[]
 	entry.time=state.time
 	state.conflictHistory.push_front(entry)
+	preload("res://scripts/world_annals.gd").record(state,entry)
 	if state.conflictHistory.size()>96:state.conflictHistory.pop_back()
 
 static func set_relation(state: Dictionary,a: int,b: int,status: String,assist:=false) -> void:

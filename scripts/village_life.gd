@@ -526,7 +526,7 @@ func _process(delta: float) -> void:
 			if not on_place:action=""
 			elif act=="work":action="talk"
 			elif plan.get("groundSeated",false):action="sit"
-		if visiting:action="talk" if act=="square_chat" else act
+		if visiting:action={"square_chat":"talk","loading":"shopping","drink":"talk","eat":"talk","parade":"watch_scan"}.get(act,act)
 		if moving:action="play" if plan.get("chasing",false) and act=="play" else ""
 		var sewing:=false
 		var workpiece: Dictionary={}
@@ -548,7 +548,7 @@ func _process(delta: float) -> void:
 			var age:=int(site.residentLife.get("publicAge",0))
 			var use:=action if visiting else ""
 			if visiting:actor.planCenter=plan.civicCenter-tile_offset
-			CivicArt.show_action(actor,use,age,stage)
+			CivicArt.show_action(actor,act if visiting and act in ["drink","eat","loading"] else use,age,stage,time)
 			var commons:Node3D=get_parent().commons
 			CivicGames.interact(actor,use,age,stage,commons,time)
 			if visiting and commons!=null:commons.sounds.follow(commons,actor,use,age,time)

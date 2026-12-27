@@ -158,6 +158,7 @@ static func tick(state: Dictionary,city: Dictionary) -> void:
     return
  var desired:=GrowthBalance.army_capacity(own,age,war)
  if warlike and age>0:desired+=2
+ if age>0 and preload("res://scripts/realm_strategy.gd").focus(state,team)=="army" and not supply_crisis(state,team,units.size()+2):desired+=2
  if not war and supply_crisis(state,team,units.size()):desired=units.size()
  for kind in choices(state,team,city):
   var d: Dictionary=Economy.DATA.data.troops[kind]
@@ -333,7 +334,7 @@ static func strategic_value(state:Dictionary,team:int,home:Dictionary,town:Dicti
    match b.type:
     "mine","coppermine","tinmine","quarry":
      var resource:String=preload("res://scripts/ai_rural.gd").SITES[b.type]
-     value+=5. if float(stock.get(resource,0))<10. else 1.
+     value+=(9. if distance(home,ctx)<=8 else 5.) if float(stock.get(resource,0))<10. else 1.
     "farm","field","pasture":value+=3. if home.economy.realms[team].get("foodShortage",false) else 1.
     "trading_post","road_depot","trade_yard":value+=2.
     "harbor","dock":value+=4.

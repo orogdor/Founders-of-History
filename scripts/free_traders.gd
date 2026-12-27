@@ -43,10 +43,7 @@ static func plan(w:Variant,state:Dictionary,path:Callable,cells:Array,dist:Packe
 		if not Taxes.connected(state,here,other):continue
 		var need:Dictionary=w.demand(state,other)
 		var dest:Dictionary=w.city_stock(other)
-		var inbound:Dictionary={}
-		for shipment:Dictionary in state.shipments:
-			if shipment.to!=other.id:continue
-			for key:String in shipment.goods:inbound[key]=float(inbound.get(key,0))+float(shipment.goods[key])
+		var inbound:Dictionary=w.incoming_goods(state,other)
 		var best:Dictionary={}
 		for key:String in need:
 			if other.get("supplyAgreements",{}).has(key) and not other.supplyAgreements[key].get("automatic",false):continue
@@ -57,13 +54,13 @@ static func plan(w:Variant,state:Dictionary,path:Callable,cells:Array,dist:Packe
 			var held:=float(dest.get(key,0))+float(inbound.get(key,0))
 			var missing:=float(need[key])-held
 			if missing<=0:continue
-			var buy:float=0. if carried>0 else w.Exchange.local_price(w,key,stock[key],float(reserve.get(key,0)))
-			var sell:float=w.Exchange.local_price(w,key,held,need[key])
+			var buy:float=0. if carried>0 else w.Exchange.local_price(w,key,stock[key],float(reserve.get(key,0)),here)
+			var sell:float=w.Exchange.local_price(w,key,held,need[key],other)
 			var qty:=minf(missing,minf(w.Exchange.free_space(w,other,key),Taxes.funds(other)/sell))
 			qty=minf(qty,carried) if carried>0 else floorf(minf(12.,minf(qty,minf(surplus,float(trader.cash)/buy))))
 			if qty<=0:continue
 			var profit:float=qty*(sell-buy-float(w.UNIT_VALUE.get(key,1.))*Taxes.rate(other,"independent"))-.04*w.distance(here,other)
-			if profit>float(best.get("profit",0)):best={"town":other,"key":key,"qty":qty,"buy":buy,"profit":profit}
+			if profit>float(best.get("profit",0)):best={"town":other,"key":key,"qty":qty,"buy":buy,"sell":sell,"profit":profit}
 		if not best.is_empty():candidates.append(best)
 	candidates.sort_custom(func(a,b):return a.profit>b.profit)
 	# If stranded without a surplus, travel empty to a nearby supply market.
@@ -71,30 +68,47 @@ static func plan(w:Variant,state:Dictionary,path:Callable,cells:Array,dist:Packe
 		for town:Dictionary in towns:
 			if Taxes.connected(state,here,town) and not w.trade_signals(state,town).offers.is_empty():
 				candidates.append({"town":town,"key":"","qty":0.,"buy":0.,"profit":0.})
-	for deal:Dictionary in candidates.slice(0,3):
-		var to:Dictionary=deal.town
-		var legs:Variant=w.merchant_route(state,here,to,int(here.team),path,cells,dist,"independent",float(deal.qty))
-		if legs==null or legs.is_empty():continue
-		if deal.buy>0:
-			var paid:float=deal.buy*deal.qty
-			stock[deal.key]-=deal.qty
-			stock.gold=float(stock.get("gold",0))+paid
-			trader.cash-=paid
-			trader.paidForGoods=paid
-			trader.unitCost=deal.buy
-			trader.goods[deal.key]=deal.qty
-			Taxes.sale(state,state.nextShipment,here,to,deal.key,deal.qty,deal.buy,"public","independent")
-			Taxes.record(state,here,int(to.id),deal.key,deal.qty,false)
-		var cargo:={"traderId":cursor,"homeCity":-1,"id":state.nextShipment,"merchantV87":true,"team":here.team,
-			"from":here.id,"to":to.id,"c":here.c,"r":here.r,"purse":trader.cash,"departureCash":trader.cash,"goods":trader.goods,"fees":[],
-			"mode":legs[0].mode,"legs":legs,"leg":0,"path":legs[0].path.duplicate(true),
-			"rangeLeft":w.SEA_RANGE if legs[0].mode=="sea" else w.ROAD_RANGE,"travelClock":0.,"shiftSteps":0,
-			"startedAt":state.time,"status":TranslationServer.translate("Independent merchant"),"expectedMargin":deal.profit}
-		trader.goods={}
-		trader.cash=0.
-		state.nextShipment+=1
-		state.shipments.append(cargo)
-		return
+		candidates.sort_custom(func(a,b):return w.distance(here,a.town)<w.distance(here,b.town))
+	# Compare the best few actual routes before committing any goods.
+	# Hazard and time affect the decision, never the wallet balance.
+	var threats:Dictionary={}
+	var deal:Dictionary={}
+	var legs:Array=[]
+	var best_score:=-INF
+	for bid:Dictionary in candidates.slice(0,3):
+		var route:Variant=w.merchant_route(state,here,bid.town,int(here.team),path,cells,dist,"independent",float(bid.qty),threats)
+		if route==null or route.is_empty():continue
+		var terms:Dictionary=w.Exchange.trip_cost(w,state,bid.town,route)
+		var score:float=-terms.time-terms.risk*w.RISK_WEIGHT
+		if bid.qty>0.:
+			var margin:float=bid.profit-terms.risk*bid.qty*bid.sell
+			if margin<=0.:continue
+			score=margin/terms.time
+		if score>best_score:
+			best_score=score
+			deal=bid
+			legs=route
+	if deal.is_empty():return
+	var to:Dictionary=deal.town
+	if deal.buy>0:
+		var paid:float=deal.buy*deal.qty
+		stock[deal.key]-=deal.qty
+		stock.gold=float(stock.get("gold",0))+paid
+		trader.cash-=paid
+		trader.paidForGoods=paid
+		trader.unitCost=deal.buy
+		trader.goods[deal.key]=deal.qty
+		Taxes.sale(state,state.nextShipment,here,to,deal.key,deal.qty,deal.buy,"public","independent")
+		Taxes.record(state,here,int(to.id),deal.key,deal.qty,false)
+	var cargo:={"traderId":cursor,"homeCity":-1,"id":state.nextShipment,"merchantV87":true,"team":here.team,
+		"from":here.id,"to":to.id,"c":here.c,"r":here.r,"purse":trader.cash,"departureCash":trader.cash,"goods":trader.goods,"fees":[],
+		"mode":legs[0].mode,"legs":legs,"leg":0,"path":legs[0].path.duplicate(true),
+		"rangeLeft":w.SEA_RANGE if legs[0].mode=="sea" else w.ROAD_RANGE,"travelClock":0.,"shiftSteps":0,
+		"startedAt":state.time,"status":TranslationServer.translate("Independent merchant"),"expectedMargin":deal.profit}
+	trader.goods={}
+	trader.cash=0.
+	state.nextShipment+=1
+	state.shipments.append(cargo)
 
 static func arrive(w:Variant,state:Dictionary,cargo:Dictionary,city:Dictionary)->void:
 	var trader:Dictionary=state.freeTraders[int(cargo.traderId)]
@@ -106,7 +120,7 @@ static func arrive(w:Variant,state:Dictionary,cargo:Dictionary,city:Dictionary)-
 	for key:String in cargo.goods.keys():
 		var held:=float(stock.get(key,0))
 		var goal:=float(need.get(key,0))
-		var price:float=w.Exchange.local_price(w,key,held,goal)
+		var price:float=w.Exchange.local_price(w,key,held,goal,city)
 		var qty:=minf(cargo.goods[key],minf(goal-held,minf(w.Exchange.free_space(w,city,key),Taxes.funds(city)/price)))
 		if qty>0:
 			stock.gold-=price*qty

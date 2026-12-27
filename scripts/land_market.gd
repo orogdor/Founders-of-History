@@ -168,17 +168,62 @@ static func intersects_offers(city: Dictionary, boundary: PackedVector2Array, ex
 		if not is_same(lot, except) and not Geometry2D.intersect_polygons(boundary, polygon(lot)).is_empty():return true
 	return false
 
+# The exchange belongs to an existing household. Invest out of liquid
+# savings after setting aside borrowed money and a working cart's float.
+# This never creates an offer. The regular tenant still has to win and
+# pay for a real, permitted lot, including when it lies in a district.
+const TRADING_SITES:=["market","trading_post","merchant_house","trade_yard"]
+const Prices=preload("res://scripts/market_prices.gd")
+
+static func investment_funds(city:Dictionary)->float:
+	var book:Dictionary=city.get("exchange",{})
+	var wallet:Dictionary=city.get("familyAccounts",{}).get(str(book.get("family","")),{})
+	var ledger:Dictionary=book.get("ledger",{})
+	if wallet.is_empty() or city.get("tradeDisabled",false):return 0.
+	if float(ledger.get("margin",0))<=float(ledger.get("wages",0)):return 0.
+	var cash:=preload("res://scripts/town_society.gd").disposable(wallet)
+	return maxf(0.,cash-float(book.get("debt",0))-12.)
+
+static func investment_target(city:Dictionary,kind:String)->bool:
+	if kind in ["house","field"] or not eligible(kind):return false
+	if kind in TRADING_SITES or kind in ["inn","taberna"]:return true
+	var spec:Dictionary=Economy.DATA.data.buildings.get(kind,{})
+	var key:=str(spec.get("out",""))
+	if key.is_empty():return false
+	var export_order:Dictionary=city.get("exchange",{}).get("wanted",{}).get(key,{})
+	var price:=unit_price(city,key)
+	var inputs:=basket(city,spec.get("input",{}))+.1*float(spec.get("workers",1))
+	var local_sale:=price*(1.-float(city.get("goodsTax",{}).get(key,.1)))
+	if local_sale*float(spec.get("rate",1))<=inputs:return false
+	return price>float(Prices.UNIT_VALUE.get(key,1.)) or (float(export_order.get("qty",0))>=2. and float(export_order.get("price",0))>price)
+
+# Called only after placement and payment, never when previewing a bid.
+static func record_investment(city:Dictionary,building:Dictionary,family:String,fee:float)->void:
+	var book:Dictionary=city.get("exchange",{})
+	if family.is_empty() or family!=str(book.get("family","")) or fee<=0.:return
+	if str(building.get("ownerFamily",""))!=family or building.get("tenure")!="private":return
+	if building.type in ["house","field"] or not eligible(building.type):return
+	if building.has("merchantInvestment"):return
+	building.merchantInvestment=fee
+	var ledger:Dictionary=book.ledger
+	ledger.invested=float(ledger.get("invested",0))+fee
+	ledger.businesses=int(ledger.get("businesses",0))+1
+
 static func candidate(city: Dictionary, kind: String, fee: float) -> String:
 	Aside.breathe()
 	var titles := {}
+	var merchant:=str(city.get("exchange",{}).get("family",""))
+	var active:=false
 	for ctx: Dictionary in [city] + city.get("districts", {}).values():
 		for b: Dictionary in ctx.economy.buildings:
+			if not merchant.is_empty() and b.type in TRADING_SITES and str(b.get("ownerFamily",""))==merchant and Economy.Access.open(b):active=true
 			if b.type == kind and b.get("hp",0) > 0 and b.has("ownerFamily"):
 				var owner := str(b.ownerFamily)
 				titles[owner] = int(titles.get(owner,0)) + 1
 	var residents := {}
 	for person: Dictionary in city.get("residentLife",{}).get("people",[]):
 		residents[str(int(person.get("familyId",person.id)))]=true
+	var investing:=active and fee>0. and investment_funds(city)>=fee and investment_target(city,kind)
 	var best := ""
 	var best_score := -INF
 	for family: String in city.get("familyAccounts", {}):
@@ -186,6 +231,7 @@ static func candidate(city: Dictionary, kind: String, fee: float) -> String:
 		var cash := Budget.savings(city.familyAccounts[family])
 		if cash < fee and (kind != "house" or titles.has(family)):continue
 		var score := minf(cash,fee*2) - int(titles.get(family,0)) * (fee*3+1)
+		if investing and family==merchant:score+=fee*1.1
 		if score > best_score:
 			best_score = score
 			best = family
@@ -207,6 +253,8 @@ static func interest(city: Dictionary, kind: String) -> float:
 	revenue*=unit_price(city,good)
 	var expenses := basket(city,definition.get("input",{})) / maxf(1.,float(definition.get("rate",1)))
 	var margin := revenue - .12*expenses
+	if kind not in ["house","field"] and investment_funds(city)>0. and investment_target(city,kind):
+		margin+=.45/(1.+competing)
 	var happiness := float(city.get("wellbeing",{}).get("happiness",50))
 	var reputation := clampf(float(city.get("barterVolume",0))/100.+float(city.get("occupiedLots",0))*.08,0.,1.)
 	return clampf(margin-.15,0.,2.) * (.25+happiness/100.) * (.7+reputation) * (1.+.025*(float(city.get("averageDesignQuality",5.))-5.))
@@ -512,22 +560,31 @@ static func review_prices(city:Dictionary,sites:Array)->void:
 		for key:String in period:turnover[key]=float(turnover.get(key,0))+float(period[key].quantity)
 	# Count open orders and recent purchases even when the last unit
 	# has left the seller's cupboard and the stock key is absent.
-	for requests:Dictionary in [demand,city.get("importRequests",{}),city.get("aiImportRequestsV128",{}),turnover]:
+	# Do not count the same material twice when an import order is
+	# already intended to build up a reserve or fulfil a contract.
+	for request:Dictionary in [city.get("transitionReserve",{}),city.get("importRequests",{}),city.get("aiImportRequestsV128",{})]:
+		for key:String in request:demand[key]=maxf(float(demand.get(key,0)),float(request[key]))
+	for contract:Dictionary in city.get("supplyAgreements",{}).values():
+		demand[contract.key]=maxf(float(demand.get(contract.key,0)),float(contract.target))
+	for requests:Dictionary in [demand,turnover]:
 		for key:String in requests:
 			if not held.has(key):held[key]=0.
 	var quotes:={}
 	var changes:={}
 	var prior:Dictionary=city.get("localQuotes",{})
+	var previous_streak:Dictionary=city.get("marketStreak",{})
+	city.marketStreak={}
 	for key:String in held:
 		if key=="gold":continue
-		var wanted:=maxf(float(demand.get(key,0)),float(city.get("importRequests",{}).get(key,0)))
-		wanted=maxf(wanted,float(city.get("aiImportRequestsV128",{}).get(key,0)))
+		var wanted:=float(demand.get(key,0))
 		if key in Economy.DATA.data.food_keys:wanted=maxf(wanted,float(realm.pop)*.6)
 		# Purchases indicate demand, but moving goods between two local
 		# accounts cannot by itself create a runaway price spiral.
 		wanted+=minf(float(turnover.get(key,0))*.5,maxf(2.,wanted*.4))
 		demand[key]=wanted
-		var quote:=preload("res://scripts/market_prices.gd").quote(key,held[key],wanted)
+		var streak:=Prices.streak(int(previous_streak.get(key,0)),float(held[key]),wanted)
+		if streak!=0:city.marketStreak[key]=streak
+		var quote:=Prices.quote(key,held[key],wanted,city)
 		if prior.has(key):
 			var before:=float(prior[key])
 			quote=snappedf(lerpf(before,quote,.8),.01)

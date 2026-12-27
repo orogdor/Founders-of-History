@@ -37,6 +37,20 @@ func rebuild(message: String="") -> void:
  feedback.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  feedback.text=message if not message.is_empty() else tr("Friendship opens trade. Allies join defensive wars.")
  header.add_child(feedback)
+ var history:=Button.new()
+ history.text=tr("World history")
+ history.pressed.connect(func():
+  for item in body.get_children():
+   if item!=header:item.queue_free()
+  history.hide()
+  var back:=Button.new()
+  back.text=tr("Diplomacy")
+  back.pressed.connect(func():rebuild())
+  header.add_child(back)
+  feedback.text=tr("Surveyed territory by era · trade revenue · dynasties")
+  preload("res://scripts/world_annals.gd").show_in(body,host.game)
+  scroll.scroll_vertical=0)
+ header.add_child(history)
  var order:=range(1,host.game.ages.size())
  if focus_team in order:
   order.erase(focus_team)
@@ -66,6 +80,8 @@ func rebuild(message: String="") -> void:
   var label:=Label.new();label.text=(tr("%d residents · 1 town")%population if cities==1 else tr("%d residents · %d towns")%[population,cities])+" · "+tr(outlook)
   label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;summary.add_child(label)
   var notes:=PackedStringArray()
+  var strategy:=preload("res://scripts/realm_strategy.gd").focus(host.game,team)
+  if not strategy.is_empty():notes.append(tr("National focus · %s")%tr(preload("res://scripts/realm_strategy.gd").NAMES[strategy]))
   if terms.get("allied",false):notes.append(tr("Defensive alliance"))
   if terms.get("embargo",false):notes.append(tr("Trade embargo"))
   if terms.has("objective"):notes.append(tr("War aim · %s")%tr(terms.objective)+" · "+str(terms.get("claimName","")))

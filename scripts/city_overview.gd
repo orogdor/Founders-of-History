@@ -16,10 +16,14 @@ const Trends=preload("res://scripts/stock_trends.gd")
 const Culture=preload("res://scripts/city_culture.gd")
 const LandMarket=preload("res://scripts/land_market.gd")
 const Health=preload("res://scripts/town_health.gd")
+const Society=preload("res://scripts/town_society.gd")
+const Chronicle=preload("res://scripts/campaign_supply.gd")
 const PageTabs=preload("res://scripts/page_tabs.gd")
 var pages:VBoxContainer
 var health_note:=Label.new()
 var clean_water:=Button.new()
+var society_note:=Label.new()
+var family_aid:=Button.new()
 var good_choice:=OptionButton.new()
 var rate_choice:=OptionButton.new()
 var purchase:=Button.new()
@@ -93,6 +97,15 @@ func _ready() -> void:
   refresh())
  health.add_child(clean_water)
  body.add_child(health)
+ var households:=HBoxContainer.new()
+ households.add_theme_constant_override("separation",8)
+ society_note.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ society_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ households.add_child(society_note)
+ Art.decorate(family_aid,"medallions/coins",32)
+ family_aid.pressed.connect(grant_family_aid)
+ households.add_child(family_aid)
+ body.add_child(households)
  var policies:=HBoxContainer.new();policies.add_theme_constant_override("separation",10)
  body.add_child(policies)
  priority_picker=make_picker(policies,"Division of labour",Policy.PRIORITIES)
@@ -192,6 +205,41 @@ func _ready() -> void:
  resident_selection=SpinBox.new();resident_selection.min_value=1;resident_selection.max_value=1;resident_selection.step=1;resident_row.add_child(resident_selection)
  resident_selection.value_changed.connect(func(_value):refresh())
  details=RichTextLabel.new();details.fit_content=true;details.scroll_active=false;details.add_theme_color_override("default_color",UiTheme.TEXT);details.add_theme_constant_override("line_separation",5);body.add_child(details)
+
+func grant_family_aid()->void:
+ var city:=culture_city()
+ if city.is_empty() or int(city.team)!=0:return
+ var helped:=Society.relieve(city,float(host.game.time))
+ if helped>0:
+  var message:=tr("The council paid relief to %d families.")%helped
+  Chronicle.record(city,host.game.time,message)
+  host.update_status(message)
+ refresh()
+
+func refresh_society(city:Dictionary,stock:Dictionary)->void:
+ var counts:Dictionary=city.get("householdClasses",{})
+ var era:=int(host.game.ages[city.team])
+ var groups:=PackedStringArray()
+ for rank:String in ["Poor","Modest","Prosperous","Landed elite"]:
+  if int(counts.get(rank,0))>0:groups.append("%s %d"%[Society.label(rank,era),counts[rank]])
+ var stage:=Society.stage(city)
+ var message:=tr("Unrest %d / 100 · %s")%[roundi(float(city.get("unrest",0))),tr(Society.STAGES[stage])]
+ if not groups.is_empty():message=tr("Families")+" · "+" · ".join(groups)+"\n"+message
+ if city.has("occupation"):message+=" · "+tr("Local acceptance %d%%")%roundi(float(city.occupation.acceptance)*100.)
+ if stage>=2:message+=" · "+tr("Household tax collected %d%%")%roundi(100.*Society.levy_share(city))
+ if stage==3:message+=" · "+tr("Property taxes suspended")
+ var grievances:=PackedStringArray()
+ for cause:String in city.get("grievances",[]):grievances.append(tr(cause))
+ if not grievances.is_empty():message+="\n"+", ".join(grievances)
+ society_note.text=message
+ society_note.tooltip_text=tr("Petitions begin at 30 unrest, tax strikes at 55 and revolt at 80. Resolve shortages, pay wages and lower high household taxes to restore calm.")
+ var families:=Society.recipients(city).size()
+ var bill:=Society.AID*families
+ var remaining:=float(city.get("reliefUntil",0))-float(host.game.time)
+ family_aid.visible=int(city.team)==0 and (families>0 or remaining>0.)
+ family_aid.disabled=remaining>0. or families==0 or float(stock.get("gold",0))<bill
+ family_aid.text=tr("Relief · %d min")%ceili(remaining/60.) if remaining>0. else tr("Help families · %d gold")%int(bill)
+ family_aid.tooltip_text=tr("Transfer %d gold to each poor family. Relief eases unrest for five minutes.")%int(Society.AID)
 
 func build_culture_panel(body:VBoxContainer)->void:
  for label:Label in [culture_summary,culture_details]:
@@ -460,6 +508,7 @@ func refresh() -> void:
  private_extensions.disabled=int(city.team)!=0
  var reason:String=host.recruitment_reason()
  recruit_button.tooltip_text=(reason+" " if not reason.is_empty() else "")+host.Settlement.RECRUIT_TERMS
+ refresh_society(city,stock)
  var boiling:=Health.active(city,host.game.time)
  var bill:=Health.cost(city)
  health_note.text=tr("Health · %d sick · Fever %d / 18")%[city.get("sickWorkers",0),ceili(float(city.get("illness",0)))]
@@ -566,7 +615,8 @@ func refresh() -> void:
  if float(needs.water_minutes)<2 and not needs.waterFetch:warnings.append("Water is short")
  var dry:=preload("res://scripts/water_supply.gd").message(city)
  if not dry.is_empty():warnings.append(dry)
- if float(needs.happiness)<50:warnings.append("Residents are dissatisfied")
+ if Society.stage(city)>=2:warnings.append(tr("Families are refusing taxes"))
+ elif float(needs.happiness)<50:warnings.append("Residents are dissatisfied")
  for b in buildings:
   var status:=str(b.get("status",""))
   if status.begins_with("Waiting") or status.contains(" short") or status.contains("accessible raw materials"):waiting+=1
@@ -598,6 +648,10 @@ func refresh() -> void:
   lines.append(tr("Last ambush at (%d, %d) · lost %.1f %s")%[ambush.c,ambush.r,ambush.amount,Catalog.good(ambush.good)])
  lines.append(tr("Wages paid %.2f · Unfunded %.2f")%[city.get("wagesPaid",0.),city.get("unfundedWages",0.)])
  if city.has("payReliability"):lines.append(tr("Recent wage coverage · %d%%")%roundi(float(city.payReliability)*100.))
+ if city.get("migrantArrivals",0)>0 or city.get("workDepartures",0)>0:lines.append(tr("Resident arrivals %d · Left for work %d")%[city.get("migrantArrivals",0),city.get("workDepartures",0)])
+ if city.get("inheritances",0)>0:lines.append(tr("Estates inherited · %d")%city.inheritances)
+ if city.get("revoltCount",0)>0:lines.append(tr("Revolts · %d")%city.revoltCount)
+ if city.get("familyAid",0)>0:lines.append(tr("Household relief · %.1f gold")%city.familyAid)
  if city.get("lessonsGiven",0)>0:lines.append(tr("Workshop lessons · %d · Apprentices trained · %d")%[city.lessonsGiven,city.get("trainedArtisans",0)])
  if city.get("armyMealsBought",0)>0:lines.append(tr("Army orders · %.1f meals for %.1f gold")%[city.armyMealsBought,city.armyFoodSpent])
  if city.get("roadRepairs",0)>0:lines.append(tr("Road repairs completed · %d")%city.roadRepairs)
@@ -622,7 +676,13 @@ func refresh() -> void:
    var occupation:=ResearchRules.translated(str(jobs.get(kind,Economy.DATA.data.buildings.get(kind,{}).get("name","Workplace"))))
    var job_text:="Child" if kind=="child" else "No workplace" if job.is_empty() else "%s (%d, %d) m"%[occupation,int(job[0]),int(job[1])]
    var wallet:Dictionary=city.get("familyAccounts",{}).get(str(int(person.get("familyId",person.id))),{})
-   lines.insert(0,tr("%s · %s · Wage %.2f · Family gold %.1f · Debt %.1f")%[tr(person.get("profession","Resident")),tr(person.get("means","Household")),person.get("wage",0.),wallet.get("gold",0.),float(wallet.get("debt",0))+float(wallet.get("housingDebt",0))])
+   lines.insert(0,tr("%s · %s · Wage %.2f · Family gold %.1f · Debt %.1f")%[tr(person.get("profession","Resident")),Society.label(person.get("means","Household"),int(host.game.ages[city.team])),person.get("wage",0.),wallet.get("gold",0.),float(wallet.get("debt",0))+float(wallet.get("housingDebt",0))])
+   if wallet.has("lastEstate"):
+    var estate:Dictionary=wallet.lastEstate
+    lines.insert(1,tr("Last inheritance · %.1f gold · %.1f debt · %d properties")%[estate.gold,estate.debt,estate.properties])
+   if wallet.has("lastDish"):
+    var dish:Dictionary=wallet.lastDish
+    lines.insert(1,tr("Last market meal · %s · %.2f gold · %d min ago")%[Catalog.good(dish.food),dish.cost,maxi(0,floori((float(host.game.time)-float(dish.at))/60.))])
    if person.has("mentorName"):lines.insert(1,tr("Apprentice to %s · Practice %d / 8")%[person.mentorName,person.get("practice",{}).get(kind,0)])
    if float(person.get("wageGap",0))>.001:lines.insert(1,tr("Wage shortfall this period · %.2f")%person.wageGap)
    lines.insert(0,"Home (%d, %d) m · %s"%[roundi(home.x),roundi(home.y),job_text])

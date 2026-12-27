@@ -407,15 +407,17 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 			if unload(city,owner_city,realm,stores,cargo,id):changed=true
 	return changed
 
+const Village=preload("res://scripts/village_economy.gd")
+
 func unload(city:Dictionary,owner_city:Dictionary,realm:Dictionary,stores:Variant,cargo:Dictionary,id:String)->bool:
 	Aside.breathe()
 	var changed:=false
 	var key: String=cargo.key
 	var used: float=Econ.food_storage_total(realm.resources) if key in Econ.DATA.data.food_keys else float(realm.resources.get(key,0))
 	var free:=maxf(0,Econ.storage_limit_for_counts(stores,key)-used)
-	var unloaded:=minf(float(cargo.amount),free)
+	var unloaded:=minf(float(cargo.amount),Village.capacity(city,free))
 	var public_share:=LandMarket.deliver(owner_city,str(cargo.get("sellerFamily","")),key,unloaded)
-	realm.resources[key]=float(realm.resources.get(key,0))+public_share
+	Village.deposit(city,realm.resources,key,public_share)
 	cargo.amount-=unloaded
 	if unloaded>0:
 		record_delivery(realm,city.economy.time,key,unloaded)
@@ -423,7 +425,7 @@ func unload(city:Dictionary,owner_city:Dictionary,realm:Dictionary,stores:Varian
 			var finds:=Minerals.byproduct(cargo.traceGood,key,unloaded)
 			for good in finds:
 				var share:=LandMarket.deliver(owner_city,str(cargo.get("sellerFamily","")),good,finds[good])
-				realm.resources[good]=float(realm.resources.get(good,0.))+share
+				Village.deposit(city,realm.resources,good,share)
 				record_delivery(realm,city.economy.time,good,finds[good])
 		if cargo.has("textileSource"):
 			Clothing.collected(realm.resources,str(cargo.textileSource),unloaded,float(realm.get("pop",0)))

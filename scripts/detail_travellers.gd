@@ -327,7 +327,7 @@ func sync() -> void:
    pose.x+=dx*fraction;pose.z+=dz*fraction;pose.moving=true
    heading=atan2(dx,dz)
   show_entry("fleet:%d" % int(ship.id),"boat",int(ship.team),pose,ship,heading)
- for cargo in state.get("shipments",[]):
+ for cargo in state.get("shipments",[])+state.get("villageWagons",[]):
   if not eligible(cargo):continue
   var mode: String=cargo.get("mode","road")
   var age:=team_era(int(cargo.team))

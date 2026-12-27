@@ -16,14 +16,30 @@ static func succession(city:Dictionary,people:Array,shipments:Array=[])->void:
 	for person:Dictionary in people:
 		var family:=str(int(person.familyId))
 		present[family]=true
-		if person.has("formerFamily"):heirs[str(person.formerFamily)]=family
-		for parent in person.get("parents",[]):heirs[str(int(parent))]=family
+		# Prefer a direct descendant to a marriage link. Resident IDs rise
+		# in birth order, so a reordered census cannot change the heir.
+		var claims:Dictionary={}
+		if person.has("formerFamily"):claims[str(person.formerFamily)]=false
+		for parent in person.get("parents",[]):claims[str(int(parent))]=true
+		for estate:String in claims:
+			if estate==family or not accounts.has(estate):continue
+			var previous:Dictionary=heirs.get(estate,{})
+			if not previous.is_empty():
+				if previous.direct and not claims[estate]:continue
+				if previous.direct==claims[estate] and int(previous.id)<=int(person.id):continue
+			heirs[estate]={"family":family,"id":int(person.id),"direct":claims[estate]}
 	for former:String in heirs:
 		if present.has(former) or not accounts.has(former):continue
-		var heir:String=heirs[former]
+		var heir:String=heirs[former].family
 		if not accounts.has(heir):accounts[heir]={"gold":0.}
 		var source:Dictionary=accounts[former]
 		var dest:Dictionary=accounts[heir]
+		if source.get("nobleHouse",false):dest.nobleHouse=true
+		var inherited:=int(source.get("inheritances",0))+int(heirs[former].direct)
+		dest.inheritances=int(dest.get("inheritances",0))+inherited
+		if heirs[former].direct:
+			city.inheritances=int(city.get("inheritances",0))+1
+			dest.lastEstate={"gold":float(source.get("gold",0)),"debt":float(source.get("debt",0))+float(source.get("housingDebt",0)),"properties":0}
 		for key in ["gold","debt","townCredit","housingDebt"]:
 			dest[key]=float(dest.get(key,0))+float(source.get(key,0))
 		for store in ["goods","privateMaterials"]:
@@ -32,7 +48,9 @@ static func succession(city:Dictionary,people:Array,shipments:Array=[])->void:
 				dest[store][key]=float(dest[store].get(key,0))+float(source[store][key])
 		for ctx:Dictionary in [city]+city.get("districts",{}).values():
 			for b:Dictionary in ctx.economy.buildings:
-				if str(b.get("ownerFamily",""))==former:b.ownerFamily=heir
+				if str(b.get("ownerFamily",""))!=former:continue
+				b.ownerFamily=heir
+				if heirs[former].direct and b.get("tenure")=="private":dest.lastEstate.properties+=1
 		if str(city.get("exchange",{}).get("family",""))==former:city.exchange.family=heir
 		for cargo:Dictionary in shipments:
 			if cargo.get("to")==city.id and str(cargo.get("privateFamily",""))==former:
@@ -107,13 +125,11 @@ static func work(person:Dictionary,city:Dictionary,job:Array,by_door:Dictionary,
 	var wallet:Dictionary=city.familyAccounts[family]
 	var kind:=str(person.get("jobKind","unemployed"))
 	var site:Dictionary=by_door.get(Vector2i(job[0],job[1]),{}) if job.size()>=2 else {}
-	var wealth:=Budget.savings(wallet)-float(wallet.get("debt",0))
-	person.means="Prosperous" if wealth>=38. else "Modest" if wealth>=6. else "Poor"
+	person.means=Budget.Society.social_class(wallet,int(city.get("reviewEra",0)))
 	person.profession=PROFESSIONS.get(kind,"Labourer" if job.size()>=2 else "Unemployed")
 	person.wage=0.
 	person.wageGap=0.
 	person.erase("mentorName")
-	if int(wallet.get("holdings",0))>=2 and wealth>=80. and int(city.get("reviewEra",0))>=1:person.means="Landed elite"
 	if job.size()<2:return
 	var wage:=.55
 	if kind in Trades:
@@ -176,3 +192,19 @@ static func pay_workers(city:Dictionary,bills:Dictionary)->void:
 			row.worker.wageGap=float(row.due)-pay
 			row.wallet.gold=float(row.wallet.get("gold",0))+pay
 			Budget.repayment(row.wallet,pay,stock)
+
+# Count actual families once, after their wages, debts and rents have
+# settled. Children share the household's circumstances and clothing.
+static func census(city:Dictionary,people:Array,era:int)->void:
+	var counts:={"Poor":0,"Modest":0,"Prosperous":0,"Landed elite":0}
+	var classes:={}
+	for person:Dictionary in people:
+		var key:=str(int(person.familyId))
+		if not classes.has(key):
+			var wallet:Dictionary=city.familyAccounts.get(key,{})
+			var rank:=Budget.Society.social_class(wallet,era)
+			if rank=="Landed elite" and era>=3:wallet.nobleHouse=true
+			classes[key]=rank
+			counts[rank]+=1
+		person.means=classes[key]
+	city.householdClasses=counts

@@ -7,6 +7,7 @@ const Districts=preload("res://scripts/district_context.gd")
 const Shifts=preload("res://scripts/resident_shifts.gd")
 const Families=preload("res://scripts/resident_families.gd")
 const LABELS:={
+	"shelter":"Sheltering from rain","loading":"Loading freight","parade":"Marching on parade","drink":"Drinking at the inn",
 	"shopping":"Choosing goods at the market","show_goods":"Showing goods at the market","fire_chat":"Talking by the fire",
 	"square_chat":"Talking in the square","relax":"Resting on a bench",
 	"play_table":"Playing a board game","drum":"Playing the drum",

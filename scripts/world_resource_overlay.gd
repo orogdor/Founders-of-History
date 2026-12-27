@@ -185,6 +185,11 @@ func draw_selected_village(tile:Vector2i)->void:
 		if host.camera.is_position_behind(point):return
 		var anchor:Vector2=host.camera.unproject_position(point)
 		var text:=str(parent.name)+" · "+tr(kind)
+		if int(parent.team)==0 and ctx.has("village"):
+			text+=tr(" · %d residents · %d%% happy · %d in store")%[ctx.village.population,roundi(ctx.village.happiness),floori(preload("res://scripts/village_economy.gd").total(ctx.villageStore))]
+			if ctx.get("outpost",{}).get("held",false):text+=" · "+tr("Occupied")
+			elif ctx.village.blocked:text+=" · "+tr("Awaiting cart")
+			if ctx.village.guarded:text+=" · "+tr("Guarded")
 		var font:=get_theme_default_font()
 		var pt:=clampi(roundi(size.y/61.),11,16)
 		var width:=minf(size.x-12.,font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,pt).x+24.)

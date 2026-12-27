@@ -139,7 +139,7 @@ static func public_field(ctx:Dictionary,fields:int)->bool:
 static func county_capacity(ctx:Dictionary)->int:
  var used:=0
  for b:Dictionary in ctx.economy.buildings:
-  if b.get("virtual",false) or float(b.get("hp",0))<=0. or b.type=="house" or b.type in preload("res://scripts/fortification_profile.gd").WALLS:continue
+  if b.get("virtual",false) or float(b.get("hp",0))<=0. or b.type=="house" or b.type in preload("res://scripts/fortification_profile.gd").TYPES:continue
   used+=1
  return maxi(0,(5 if market_town(ctx) else 3)-used)
 
@@ -147,18 +147,20 @@ static func county_capacity(ctx:Dictionary)->int:
 # hamlet can renew its timber, provide water, or maintain a trade road.
 static func service_choices(ctx:Dictionary,stock:Dictionary,pop:float,age:int)->Array:
  Aside.breathe()
- if county_capacity(ctx)<=0:return []
  var present:={}
  for b:Dictionary in ctx.economy.buildings:
   if b.get("virtual",false) or float(b.get("hp",0))<=0:continue
   if not b.get("ready",false):return []
   present[b.type]=true
  var options:=[]
+ if age>=1 and market_town(ctx) and not present.has("watchtower") and not present.has("stonetower"):options.append("watchtower")
+ if county_capacity(ctx)<=0:return options
  if age>=1 and pop>=25. and present.has("house") and not present.has("trading_post"):options.append("trading_post")
  if not present.has("well") and float(stock.get("water",0))<pop*2.:options.append("well")
  if market_town(ctx):
   if not present.has("warehouse"):options.append("warehouse")
-  if not present.has("inn"):options.append("inn")
+  if age==2 and not present.has("taberna"):options.append("taberna")
+  if age>=3 and not present.has("inn"):options.append("inn")
  if present.has("lumber") and not present.has("forester"):options.append("forester")
  if age>=1 and not present.has("road_depot"):options.append("road_depot")
  return options
@@ -269,7 +271,7 @@ static func settlement_sites(parent:Dictionary,territory:Dictionary)->Array:
    core=homes
    continue
   outside+=homes
-  if founding and distance<=1:continue
+  if founding and distance<=1 and pop<24:continue
   if distance>1:
    rural+=homes
    if jobs>0 and homes>=2:complete+=1
@@ -284,8 +286,11 @@ static func settlement_sites(parent:Dictionary,territory:Dictionary)->Array:
  var market_sites:=sites.filter(func(row):return row.rural and has_post(row.ctx))
  if not market_sites.is_empty() and pending<2:return market_sites
  if founding:
-  if pending>=4 or complete>=int(parent.get("villageGoal",village_goal(pop,0))):return []
- elif outside>=maxi(2 if pop<15 else 4,floori(core*.36)):return []
+  if pending>=4:return []
+  if complete>=int(parent.get("villageGoal",village_goal(pop,0))):sites=sites.filter(func(row):return not row.rural)
+ elif outside>=maxi(2 if pop<15 else 4,floori(core*.36)):
+  if pop<24. or urban>=mini(8,floori(pop/10.)):return []
+  sites=sites.filter(func(row):return not row.rural)
  var prefer_rural:=rural<4 if founding else (rural<urban or (rural==1 and urban>0))
  for site:Dictionary in sites:
   if site.rural!=prefer_rural:site.score+=100

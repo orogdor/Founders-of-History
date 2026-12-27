@@ -10,6 +10,13 @@ const OPEN:=deg_to_rad(97.)
 ## Seconds a pair of heavy leaves needs from shut to open.
 const SWING:=2.6
 static var shapes:={}
+
+# The cache owns off-tree templates. Only their duplicates enter the scene.
+static func release_templates()->void:
+	for holder:Node3D in shapes.values():
+		if is_instance_valid(holder):holder.free()
+	shapes.clear()
+
 var share:=1.          # 1 open, 0 shut
 var goal:=1.
 var pair:Array[Node3D]=[]

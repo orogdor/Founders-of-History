@@ -166,8 +166,10 @@ static func villager_design(app: Dictionary,era: int,seed:=0,job: String="",town
 				if not f.has(field):continue
 				var tint:=Color(str(f[field]))
 				if means=="Poor":tint=tint.lerp(Color("897760"),.44)
-				elif means=="Landed elite" and field in ["t1","t2","c2"]:tint=tint.lerp(Color("983939"),.52)
-				elif field in ["c3","st"]:tint=tint.lerp(Color("d3a453"),.52 if era>0 else .22)
+				elif means=="Landed elite" and field in ["c1","c2"]:
+					var dye:Color=[Color("883744"),Color("314474"),Color("315945")][posmod(pick,3)]
+					tint=tint.lerp(dye,.56 if field=="c2" else .28)
+				elif field in ["c3","st"]:tint=tint.lerp(Color("e5bd69" if means=="Landed elite" else "bf985d"),.62 if era>0 else .22)
 				else:tint=tint.darkened(.09)
 				f[field]="#"+tint.to_html(false)
 	return d

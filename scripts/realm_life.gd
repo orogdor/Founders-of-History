@@ -10,6 +10,7 @@ const Roads=preload("res://scripts/world_roads.gd")
 const Move=preload("res://scripts/world_movement.gd")
 const Culture=preload("res://scripts/city_culture.gd")
 const Economy=preload("res://scripts/economy_rules.gd")
+const Society=preload("res://scripts/town_society.gd")
 
 static func tick(state:Dictionary,dt:float,path:Callable,passable:Callable)->void:
 	Aside.breathe()
@@ -80,8 +81,16 @@ static func review(state:Dictionary,city:Dictionary)->void:
 	var safe:bool=not siege and city.sickWorkers==0 and not realm.get("needsShortage",false)
 	var happiness:=float(city.get("wellbeing",{}).get("happiness",60))
 	var reliability:=clampf(float(city.get("payReliability",1.)),0.,1.)
-	city.appeal=happiness+minf(12.,jobs*2.)*reliability-city.warWeariness-(25. if not safe else 0.)-10.*(1.-reliability)
+	var notice:=Society.review(city,now,happiness,reliability)
+	if not notice.is_empty():Supply.record(city,now,notice)
+	var unrest:=Society.stage(city)
+	city.appeal=happiness-18.*float(city.get("resistance",0.))+minf(12.,jobs*2.)*reliability-city.warWeariness-(25. if not safe else 0.)-10.*(1.-reliability)-6.*unrest+float(city.get("villageAppeal",0.))
 	if int(city.team)>0:
+		if unrest>0 and now>=float(city.get("reliefUntil",0.)):
+			var relief:=Society.AID*Society.recipients(city).size()
+			if relief>0. and float(realm.resources.get("gold",0))-relief>=maxf(30.,float(city.get("treasuryReserve",0)))+float(city.get("wagesPaid",0)):
+				var helped:=Society.relieve(city,now)
+				if helped>0:Supply.record(city,now,TranslationServer.translate("The council paid relief to %d families.")%helped)
 		var border:=false
 		for rival:Dictionary in state.cities:
 			if city.team==rival.team or Supply.distance(city,rival)>10:continue
@@ -123,23 +132,41 @@ static func skill_match(group:Array,town:Dictionary)->float:
 			if float(openings.get(kind,0))>=.5:skill=maxi(skill,int(person.practice[kind]))
 	return minf(8.,float(skill)*.5)*clampf(float(town.get("payReliability",1.)),0.,1.)
 
+# A settled worker changes towns only for a genuine opening in a learned
+# trade or a substantial improvement in pay reliability after missed wages.
+static func better_work(group:Array,source:Dictionary,town:Dictionary)->bool:
+	var reliability:=float(town.get("payReliability",1.))
+	if reliability<.75:return false
+	for member:Dictionary in group:
+		if float(member.get("wageGap",0))>.1 and reliability-float(source.get("payReliability",1.))>=.25:return true
+		for craft:String in member.get("practice",{}):
+			if craft==member.get("jobKind","") or int(member.practice[craft])<8:continue
+			if float(town.get("craftOpenings",{}).get(craft,0))>=.5:return true
+	return false
+
 static func migrate(state:Dictionary,source:Dictionary,path:Callable)->void:
 	Aside.breathe()
 	if float(source.get("nextDeparture",0))>float(state.time):return
 	var realm:Dictionary=source.economy.realms[source.team]
 	if realm.pop<9:return
 	var refugee:bool=source.get("besieged",false) or float(source.get("displacedUntil",0))>float(state.time)
-	var pressure:bool=refugee or realm.get("needsShortage",false) or realm.get("housingShortage",false)
+	var pressure:bool=refugee or realm.get("needsShortage",false) or realm.get("housingShortage",false) or Society.stage(source)>=2
 	var threshold:=float(source.appeal)+(-20. if refugee else 0. if pressure else 14.)
 	var destinations:=[]
+	var booked:={}
+	for party:Dictionary in state.get("migrants",[]):
+		if not party.get("reserved",true):continue
+		var target:=int(party.to)
+		booked[target]=int(booked.get(target,0))+int(party.get("workers",0))
 	for town:Dictionary in state.cities:
-		if town.team!=source.team or town.id==source.id or town.get("besieged",false):continue
+		if town.team!=source.team or town.id==source.id or town.get("besieged",false) or Society.stage(town)>=2:continue
 		var other:Dictionary=town.economy.realms[town.team]
 		if other.get("needsShortage",false) or float(other.get("housingCapacity",0))<=other.pop+int(town.get("incomingPeople",0)):continue
-		if not pressure and town.vacancies<1.:continue
+		var available:=float(town.vacancies)-int(booked.get(int(town.id),0))
+		if not pressure and available<1.:continue
 		var score:=float(town.appeal)-Supply.distance(source,town)
-		if score+8.>threshold:
-			destinations.append({"town":town,"score":score,"beds":floori(float(other.housingCapacity)-float(other.pop))-int(town.get("incomingPeople",0))})
+		if score+16.>threshold:
+			destinations.append({"town":town,"score":score,"jobs":available,"beds":floori(float(other.housingCapacity)-float(other.pop))-int(town.get("incomingPeople",0))})
 	if destinations.is_empty():return
 	destinations.sort_custom(func(a,b):return a.score>b.score)
 	var life:=Residents.prepare(source,state.time,state.ages[source.team])
@@ -157,7 +184,8 @@ static func migrate(state:Dictionary,source:Dictionary,path:Callable)->void:
 		var group:Array=members[int(person.familyId)]
 		if checked.has(id) or realm.pop-group.size()<6 or owners.has(id) or Residents.Families.child(person,state.time):continue
 		checked[id]=true
-		if not pressure and group.any(func(member):return not member.get("job",[]).is_empty()):continue
+		if not pressure and group.any(func(member):return float(member.get("settledUntil",0))>float(state.time)):continue
+		var employed:=group.any(func(member):return not member.get("job",[]).is_empty())
 		var wallet:Dictionary=source.get("familyAccounts",{}).get(id,{})
 		if wallet.get("materialInTransit",false) or float(wallet.get("debt",0))+float(wallet.get("housingDebt",0))>0:continue
 		# A more attractive but unreachable destination must not prevent
@@ -167,9 +195,11 @@ static func migrate(state:Dictionary,source:Dictionary,path:Callable)->void:
 		var adults:=group.filter(func(p):return not Residents.Families.child(p,state.time)).size()
 		var best:=threshold
 		for choice:Dictionary in destinations:
-			if float(choice.score)+8.<=best:break
-			if group.size()>choice.beds or (not pressure and adults>ceili(choice.town.vacancies)):continue
-			var score:=float(choice.score)+skill_match(group,choice.town)
+			if float(choice.score)+16.<=best:break
+			if group.size()>choice.beds or (not pressure and adults>floori(choice.jobs)):continue
+			var offer:=not pressure and better_work(group,source,choice.town)
+			if not pressure and employed and not offer:continue
+			var score:=float(choice.score)+skill_match(group,choice.town)+(8. if offer else 0.)
 			if score<=best:continue
 			if not choice.has("route"):choice.route=path.call(source,choice.town,source.team)
 			if not choice.route is Array or choice.route.is_empty():continue
@@ -179,7 +209,7 @@ static func migrate(state:Dictionary,source:Dictionary,path:Callable)->void:
 		if destination.is_empty():continue
 		if not state.has("migrants"):state.migrants=[]
 		state.nextMigrant=int(state.get("nextMigrant",0))+1
-		state.migrants.append({"id":state.nextMigrant,"c":source.c,"r":source.r,"team":source.team,"from":source.id,"to":destination.id,"path":route,"person":person,"household":group,"wallet":wallet,"refugee":refugee})
+		state.migrants.append({"id":state.nextMigrant,"c":source.c,"r":source.r,"team":source.team,"from":source.id,"to":destination.id,"path":route,"person":person,"household":group,"wallet":wallet,"refugee":refugee,"workers":adults})
 		destination.incomingPeople=int(destination.get("incomingPeople",0))+group.size()
 		source.get("familyAccounts",{}).erase(id)
 		for member:Dictionary in group:life.people.erase(member)
@@ -187,7 +217,11 @@ static func migrate(state:Dictionary,source:Dictionary,path:Callable)->void:
 		realm.pop-=group.size()
 		source.economy.pop=realm.pop
 		source.nextDeparture=float(state.time)+(180. if refugee else 600.)
-		Supply.record(source,state.time,TranslationServer.translate("%s fled to %s.")%[person.givenName,destination.name] if refugee else TranslationServer.translate("%s left for work in %s.")%[person.givenName,destination.name])
+		var news:=TranslationServer.translate("%s left for work in %s.")
+		if refugee:news=TranslationServer.translate("%s fled to %s.")
+		elif pressure:news=TranslationServer.translate("%s left for better living conditions in %s.")
+		else:source.workDepartures=int(source.get("workDepartures",0))+group.size()
+		Supply.record(source,state.time,news%[person.givenName,destination.name])
 		return
 
 # Redirect a household when a siege, loss of housing or change of ruler
@@ -256,7 +290,8 @@ static func journeys(state:Dictionary,dt:float,passable:Callable,path:Callable)-
 				"partnerId":remap.get(int(member.get("partnerId",-1)),-1),"parents":[],
 				"adultAt":member.get("adultAt",-1.),"practice":member.get("practice",{}),"renowned":member.get("renowned",false),
 				"phase":member.phase,"activity":"home","at":state.time,
-				"x":life.square[0],"z":life.square[1],"origin":traveller.from}
+				"x":life.square[0],"z":life.square[1],"origin":traveller.from,"settledUntil":float(state.time)+1200.}
+			if member.has("means"):newcomer.means=member.means
 			for parent in member.get("parents",[]):
 				if remap.has(int(parent)):newcomer.parents.append(remap[int(parent)])
 			life.people.append(newcomer)
@@ -266,5 +301,6 @@ static func journeys(state:Dictionary,dt:float,passable:Callable,path:Callable)-
 		if not target.has("familyAccounts"):target.familyAccounts={}
 		if not traveller.wallet.is_empty():target.familyAccounts[str(id)]=traveller.wallet
 		target.incomingPeople=maxi(0,int(target.get("incomingPeople",0))-group.size())
+		target.migrantArrivals=int(target.get("migrantArrivals",0))+group.size()
 		Supply.record(target,state.time,TranslationServer.translate("%s arrived and found shelter.")%person.givenName)
 		state.migrants.erase(traveller)

@@ -3,6 +3,7 @@ extends VBoxContainer
 const RouteCard=preload("res://scripts/trade_route_card.gd")
 const Goods=preload("res://scripts/market_art.gd")
 const W=preload("res://scripts/world_merchants.gd")
+const Market=preload("res://scripts/land_market.gd")
 const Policy=preload("res://scripts/trade_policy.gd")
 const Access=preload("res://scripts/market_access.gd")
 const Art=preload("res://scripts/ui_action_art.gd")
@@ -250,6 +251,8 @@ func show_shelf(goods:OptionButton)->void:
 		var picture:=Goods.texture(key);seat.icon=Art.coin(picture)
 		Ui.seat(seat,46.,key==selected,.19 if seat.icon==picture else .02)
 		seat.tooltip_text=tr("%s · in storage %.1f")%[caption(key),float(stock.get(key,0))];seat.accessibility_name=caption(key)
+		if city.get("localQuotes",{}).has(key):
+			seat.tooltip_text+="\n"+local_price_note(key)
 		seat.pressed.connect(func():choose("" if key==selected else key))
 		if float(stock.get(key,0))<.5 and key!=selected:seat.modulate=Color(.72,.76,.82)
 		shelf.add_child(seat)
@@ -299,9 +302,32 @@ func single_quote(terms:Dictionary)->String:
 	var quantity:=mini(single_limit,int(terms.quantity))
 	return tr("Single delivery · %d units · about %.2f gold")%[quantity,quantity*terms.price]
 
+func local_price_note(key:String)->String:
+	var price:=Market.unit_price(city,key)
+	var change:=float(city.get("localQuoteChange",{}).get(key,0.))
+	var summary:=tr("Family market · %.2f gold each · change %+.2f")%[price,change]
+	var trend:=W.Prices.trend(city,key)
+	if trend>0.:summary+=" · "+tr("Persistent shortage")
+	elif trend<0.:summary+=" · "+tr("Persistent surplus")
+	return summary
+
+func risk_note(risk:float)->String:
+	if risk>=.12:return tr("High risk · fighting or recent raids")
+	if risk>0.:return tr("Caution · raiders or nearby conflict")
+	return ""
+
 func show_partners()->void:
 	if int(city.team)!=0:return
-	note(tr("%s · in storage %.1f")%[caption(selected),W.city_stock(city).get(selected,0)],true)
+	var stock:=float(W.city_stock(city).get(selected,0))
+	var target_stock:=float(W.demand(host.game,city).get(selected,0))
+	var arriving:=float(W.incoming_goods(host.game,city).get(selected,0))
+	var difference:=stock+arriving-target_stock
+	note(tr("%s · in storage %.1f")%[caption(selected),stock],true)
+	if city.get("localQuotes",{}).has(selected):note(local_price_note(selected))
+	if difference<0.:
+		note(tr("Town stores need %.1f more after incoming deliveries.")%-difference)
+		if W.Prices.premium(city,selected)>0.:note(tr("Conflict is raising the price of scarce supplies."))
+	elif difference>0.:note(tr("Surplus above the town reserve · %.1f")%difference)
 	if city.get("tradeDisabled",false):
 		note(tr("Enable trade in the city overview first."))
 		return
@@ -347,6 +373,7 @@ func show_partners()->void:
 		var words:=VBoxContainer.new();words.size_flags_horizontal=Control.SIZE_EXPAND_FILL;words.alignment=BoxContainer.ALIGNMENT_CENTER;words.add_theme_constant_override("separation",0);row.add_child(words)
 		var name_:=line(words,tr("%s · %d available · %.2f gold each")%[other.name,terms.available,terms.price],16);name_.add_theme_font_override("font",Ui.bold())
 		var travel:=W.Exchange.trip_cost(W,host.game,city,legs)
+		if travel.risk>0.:line(words,risk_note(travel.risk))
 		var per_unit:=0.
 		for leg:Dictionary in legs:per_unit+=float(leg.get("secondsPerUnit",0.))
 		if per_unit>0.:
@@ -440,6 +467,14 @@ func show_routes()->void:
 	if W.lodging(city):note(tr("Inn · %d min rest, saving %d min per stop.")%[W.INN_REST/60.,(W.CAMP_TIME-W.INN_REST)/60.])
 	else:note(tr("Camp · %d min rest. Staff an inn to shorten the stop.")%[W.CAMP_TIME/60.])
 	note(tr("Entry duty · independent %.1f%% · visiting %.1f%%")%[100.*Policy.rate(city,"independent"),100.*Policy.rate(city,"visitor")])
+	if city.has("exchange"):
+		var ledger:Dictionary=city.exchange.get("ledger",{})
+		var capital:=Market.investment_funds(city)
+		if capital>0. or ledger.has("businesses"):
+			note(tr("Merchant family · %.2f gold available for investment")%capital,true)
+			if ledger.has("businesses"):
+				note(tr("Funded %d businesses for %.2f gold")%[ledger.businesses,ledger.invested])
+			if capital>0.:note(tr("Offer a business plot to attract investment in a shop or workshop."))
 	for cargo:Dictionary in host.game.get("shipments",[]):
 		if not shows_shipment(cargo):continue
 		var transit:bool=cargo.to!=city.id and cargo.from!=city.id
@@ -453,6 +488,9 @@ func show_routes()->void:
 				previous=stop
 		route.append(partner_name(cargo.to))
 		var direction:=tr("Transit") if transit else tr("Import") if cargo.to==city.id else tr("Export")
+		var exposure:=0.
+		for leg:Dictionary in cargo.get("legs",[]).slice(int(cargo.get("leg",0))):exposure+=float(leg.get("risk",0.))
+		if exposure>0.:direction+=" · "+risk_note(exposure)
 		var card:=RouteCard.new()
 		body.add_child(card)
 		card.build(host.game,cargo," → ".join(route),direction,caption)

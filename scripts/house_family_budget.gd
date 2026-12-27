@@ -4,7 +4,8 @@ const Aside=preload("res://scripts/aside.gd")
 const Economy=preload("res://scripts/economy_rules.gd")
 const Sites=preload("res://scripts/house_site_plans.gd")
 const VALUE:={"plank":1.5,"bronze":3.,"cutstone":2.,"gems":5.}
-const LUXURY_WEALTH:=80.
+const Society=preload("res://scripts/town_society.gd")
+const LUXURY_WEALTH:=Society.ESTATE_WEALTH
 
 static func parent_of(state:Dictionary,city:Dictionary)->Dictionary:
 	if city.has("districtOf"):
@@ -74,9 +75,12 @@ static func package(age:int,shape:int,stock:Dictionary,wallet:Dictionary,street_
 	return best
 
 static func shapes(age:int,wallet:Dictionary,stock:Dictionary,prestige_lot:=false,street_home:=false)->Array:
-	if prestige_lot:
+	# A family with a landed estate may also commission a large house
+	# on an ordinary plot. Placement still has to fit and be authorized.
+	var landed:=Society.social_class(wallet,age)=="Landed elite"
+	if prestige_lot or landed:
 		var expensive:Dictionary=package(age,2,stock,wallet,street_home).cost
-		if savings(wallet)>=maxf(100.,price(expensive)*2.5) and Economy.can_afford(stock,expensive):return [2,1,0]
+		if Society.disposable(wallet)>=maxf(LUXURY_WEALTH if landed else 100.,price(expensive)*2.5) and Economy.can_afford(stock,expensive):return [2,1,0]
 	var middle:Dictionary=package(age,1,stock,wallet,street_home).cost
 	if Economy.can_afford(stock,middle) and savings(wallet)>=price(middle):return [1,0]
 	return [0]

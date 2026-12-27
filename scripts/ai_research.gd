@@ -97,6 +97,9 @@ static func goals(state: Dictionary,team: int,coastal: bool) -> Array:
 	order.append_array(DATA.data.fixed)
 	var urgent: Array=[]
 	if age==0:urgent.append_array(["hunting","settlement","woodworking"])
+	var strategy:Dictionary=state.get("realmStrategies",{}).get(str(team),{})
+	var priorities:Array=preload("res://scripts/realm_strategy.gd").TOPICS.get(strategy.get("priority",""),[])
+	if age<priorities.size():urgent.append_array(priorities[age])
 	if age>=1:
 		var focus:Dictionary={"Defender":["stone_fortifications","archery"],"Merchant":["commerce","trade_roads"],"Scholar":["literacy","apprenticeship"],"Builder":["stone_fortifications","field_channels"],"Conqueror":["warfare","archery"]}
 		for topic:String in focus.get(outlook,[]):

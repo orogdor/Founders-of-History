@@ -66,6 +66,9 @@ static func sale(state:Dictionary,shipment:int,seller:Dictionary,buyer:Dictionar
 		var totals:Dictionary=town.tradeTotals[account]
 		if side=="seller":
 			totals.sales+=gross
+			if not state.has("realmSales"):state.realmSales={}
+			var country:=str(int(town.get("team",-1)))
+			state.realmSales[country]=float(state.realmSales.get(country,0.))+gross
 			totals.freightIn+=freight
 		else:
 			totals.purchases+=gross

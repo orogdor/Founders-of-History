@@ -3,7 +3,24 @@ extends RefCounted
 const Aside=preload("res://scripts/aside.gd")
 const Grid=preload("res://scripts/campaign_grid.gd")
 const Geography=preload("res://scripts/world_geography.gd")
+const Access=preload("res://scripts/market_access.gd")
 const THRESHOLDS: Array[float]=[12.0,25.0,60.0,120.0]
+const SPEEDS: Array[float]=[1.0,1.2,1.35,1.5,1.65]
+const OFFSETS:=[Vector2i.RIGHT,Vector2i.DOWN,Vector2i.LEFT,Vector2i.UP]
+const REVIEW_SECONDS:=180.0
+const RECENT_SECONDS:=REVIEW_SECONDS*3.0
+const WORK_GAIN:=8.0
+
+# Merchants must be on the actual tile of a staffed inn. A district's
+# overnight stay is still accounted for by its parent town.
+static func rest_stop(city:Dictionary,cargo:Dictionary)->bool:
+ var place:Dictionary=city
+ if int(city.c)!=int(cargo.c) or int(city.r)!=int(cargo.r):
+  place=city.get("districts",{}).get("%d:%d"%[int(cargo.c),int(cargo.r)],{})
+ if place.is_empty() or place.get("besieged",false) or place.get("tradeDisabled",false):return false
+ for building:Dictionary in place.get("economy",{}).get("buildings",[]):
+  if building.type in ["taberna","inn","hotel"] and Access.open(building):return true
+ return false
 
 static func road_key(a: Dictionary,b: Dictionary) -> String:
  var x:=int(a.r)*Grid.COLS+int(a.c);var y:=int(b.r)*Grid.COLS+int(b.c)
@@ -32,28 +49,74 @@ static func road_strength(state: Dictionary,a: Dictionary,b: Dictionary,now: flo
 static func road_boost(state: Dictionary,a: Dictionary,b: Dictionary,now: float) -> float:
  if not state.get("portRoads",{}).is_empty() and state.portRoads.has(road_key(a,b)):return 1.8
  var level:=road_level(road_strength(state,a,b,now))
- return 1.65 if level>=4 else (1.5 if level>0 else 1.0)
+ return SPEEDS[level]
 
 static func record_step(state: Dictionary,a: Dictionary,b: Dictionary,kind: String,now: float) -> void:
  if absi(int(a.c)-int(b.c))+absi(int(a.r)-int(b.r))!=1:return
  if not state.has("worldRoads"):state.worldRoads={}
  var key:=road_key(a,b);var edge: Variant=state.worldRoads.get(key)
  var previous:=age_traffic(float(edge.heat),now-float(edge.last)) if edge!=null else 0.0
- var amount:=8.0 if kind=="roadworks" else (5.5 if kind=="caravan" else (2.5 if kind=="settler" else (3.0 if kind=="builder" else 3.5)))
- var next:=clampf(previous+amount,0,150);state.worldRoads[key]={"heat":next,"last":now}
+ var amount:=WORK_GAIN if kind=="roadworks" else (5.5 if kind=="caravan" else (2.5 if kind=="settler" else (3.0 if kind=="builder" else 3.5)))
+ var next:=clampf(previous+amount,0,150)
+ if edge==null:
+  edge={"lastPass":now}
+  state.worldRoads[key]=edge
+ if kind!="roadworks":edge.lastPass=now
+ if kind=="caravan":edge.lastFreight=now
+ edge.heat=next
+ edge.last=now
  if road_level(previous)!=road_level(next):state.roadRevision=int(state.get("roadRevision",0))+1
 
-static func repair_target(state:Dictionary,ctx:Dictionary,now:float,worked:Dictionary={})->Dictionary:
+# Only recent journeys justify public work. Seasonal decay and the crew's
+# own repairs must not keep an abandoned road on the public payroll.
+static func traffic(state:Dictionary,point:Dictionary,now:float)->Dictionary:
+ var busy:=0.
+ var freight:=0
+ var links:=0
+ for offset:Vector2i in OFFSETS:
+  var at:=Vector2i(int(point.c),int(point.r))+offset
+  if not Rect2i(0,0,Grid.COLS,Grid.ROWS).has_point(at):continue
+  var other:={"c":at.x,"r":at.y}
+  var key:=road_key(point,other)
+  var edge:Dictionary=state.get("worldRoads",{}).get(key,{})
+  if edge.is_empty() or now-float(edge.get("lastPass",edge.last))>RECENT_SECONDS:continue
+  var use:=age_traffic(float(edge.heat),now-float(edge.last))
+  if use<=0.:continue
+  busy+=use
+  links+=1
+  if now-float(edge.get("lastFreight",-INF))<=RECENT_SECONDS:freight+=1
+ return {"use":busy,"links":links,"freight":freight}
+
+# A crew may work one link farther along a road to a neighbouring district.
+# Bronze crews can build a trunk route. Iron crews can finish a paved road.
+static func repair_job(state:Dictionary,city:Dictionary,ctx:Dictionary,now:float,worked:Dictionary={})->Dictionary:
  Aside.breathe()
  var best:={}
- var strength:=0.
- for offset:Vector2i in [Vector2i.RIGHT,Vector2i.DOWN,Vector2i.LEFT,Vector2i.UP]:
-  var point:={"c":int(ctx.c)+offset.x,"r":int(ctx.r)+offset.y}
-  if not Rect2i(0,0,Grid.COLS,Grid.ROWS).has_point(Vector2i(point.c,point.r)):continue
-  var use:=road_strength(state,ctx,point,now)
-  if use>strength and use<60. and not worked.has(road_key(ctx,point)):
-   best=point
-   strength=use
+ var score:=0.
+ var level:=3 if int(state.ages[city.team])==1 else 4
+ var sources:=[ctx]
+ var streets:Dictionary=state.get("worldRoads",{})
+ for offset:Vector2i in OFFSETS:
+  var at:=Vector2i(int(ctx.c),int(ctx.r))+offset
+  var neighbour:Dictionary=city if at==Vector2i(city.c,city.r) else city.get("districts",{}).get("%d:%d"%[at.x,at.y],{})
+  if not neighbour.is_empty() and road_strength(state,ctx,neighbour,now)>=THRESHOLDS[0]:sources.append(neighbour)
+ for source:Dictionary in sources:
+  for offset:Vector2i in OFFSETS:
+   var at:=Vector2i(int(source.c),int(source.r))+offset
+   if not Rect2i(0,0,Grid.COLS,Grid.ROWS).has_point(at):continue
+   var point:={"c":at.x,"r":at.y}
+   var key:=road_key(source,point)
+   if worked.has(key) or not streets.has(key) or state.get("portRoads",{}).has(key):continue
+   var edge:Dictionary=streets[key]
+   if now-float(edge.get("lastPass",edge.last))>RECENT_SECONDS:continue
+   var use:=age_traffic(float(edge.heat),now-float(edge.last))
+   if use<=0. or road_level(use)>=level:continue
+   var priority:=use
+   if now-float(edge.get("lastFreight",-INF))<=RECENT_SECONDS:priority+=75.
+   if road_level(use+WORK_GAIN)>road_level(use):priority+=12.
+   if priority>score:
+    best={"start":source,"end":point,"key":key}
+    score=priority
  return best
 
 static func needs_crew(state:Dictionary,city:Dictionary,workshop:Dictionary)->bool:
@@ -61,7 +124,7 @@ static func needs_crew(state:Dictionary,city:Dictionary,workshop:Dictionary)->bo
  var now:=float(state.get("time",0))
  for ctx:Dictionary in [city]+city.get("districts",{}).values():
   if ctx.economy.buildings.any(func(b):return is_same(b,workshop)):
-   return not repair_target(state,ctx,now).is_empty()
+   return not repair_job(state,city,ctx,now).is_empty()
  return false
 
 # Road crews improve an existing link beside the workshop. Pick the most
@@ -71,19 +134,20 @@ static func maintain(state:Dictionary,city:Dictionary)->int:
  if int(state.ages[city.team])<1 or city.get("besieged",false):return 0
  var now:=float(state.time)
  if now<float(city.get("roadCrewReview",0.)):return 0
- city.roadCrewReview=now+180.
+ city.roadCrewReview=now+REVIEW_SECONDS
  var stock:Dictionary=city.economy.realms[city.team].resources
  var repaired:=0
  var worked:={}
  for ctx:Dictionary in [city]+city.get("districts",{}).values():
-  if float(stock.get("stone",0))<16.:break
+  if float(stock.get("stone",0))<maxf(16.,1.+float(city.get("transitionReserve",{}).get("stone",0))):break
   for b:Dictionary in ctx.economy.buildings:
    if b.type!="road_depot" or b.get("virtual",false) or not b.get("ready",false) or b.get("disabled",false) or float(b.get("hp",0))<=0. or float(b.get("assigned",0))<.5:continue
-   var best:=repair_target(state,ctx,now,worked)
+   var best:=repair_job(state,city,ctx,now,worked)
    if best.is_empty():continue
    stock.stone-=1.
-   record_step(state,ctx,best,"roadworks",now)
-   worked[road_key(ctx,best)]=true
+   record_step(state,best.start,best.end,"roadworks",now)
+   worked[best.key]=true
+   b.lastRoadSegment=best.key
    b.lastRoadRepair=now
    city.roadRepairs=int(city.get("roadRepairs",0))+1
    repaired+=1
@@ -97,6 +161,7 @@ static func decay(state: Dictionary,dt: float) -> void:
  state.roadDecayClock=fmod(float(state.roadDecayClock),30.0)
  for key in state.get("worldRoads",{}).keys():
   var edge: Dictionary=state.worldRoads[key]
+  if not edge.has("lastPass"):edge.lastPass=edge.last
   var next:=age_traffic(float(edge.heat),float(state.get("time",0))-float(edge.last))
   var changed:=road_level(float(edge.heat))!=road_level(next)
   if next<=0:state.worldRoads.erase(key)

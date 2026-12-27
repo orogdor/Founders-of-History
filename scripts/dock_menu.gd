@@ -984,6 +984,10 @@ func populate_buildings(filter: String) -> void:
 		CivicTool.catalogue(self,city,dimensions,filter.strip_edges())
 		return
 	if build_category=="plans" and filter.strip_edges().is_empty():
+		if city.has("districtOf") and int(city.team)==0 and preload("res://scripts/ai_rural.gd").market_town(city):
+			var mother:=preload("res://scripts/house_family_budget.gd").parent_of(host.game,city)
+			var why:=preload("res://scripts/market_charter.gd").reason(host.game,mother,city)
+			add_card(tr("Grant town charter"),"tech/village_council",tr(why) if not why.is_empty() else tr("45 wood · 20 stone · 15 food · 20 water · 20 gold"),host.charter_market.bind(mother,city),why.is_empty())
 		populate_projects(city,dimensions)
 		return
 	var visible_count:=0

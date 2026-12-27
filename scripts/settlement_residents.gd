@@ -245,6 +245,7 @@ static func prepare(site: Dictionary, now: float, age:=0) -> Dictionary:
 		if site.has("economy"):
 			bind_workers(site,life)
 			Leisure.collect(life,site,buildings,now,age)
+			preload("res://scripts/daily_town.gd").collect(life,site,buildings,age)
 	if site.has("economy"): Attendance.refresh(site,life,now,baseline_routine,age)
 	return life
 
@@ -253,6 +254,8 @@ static func routine(person: Dictionary, life: Dictionary, now: float) -> Diction
 	if life.has("cultureGuestsV1") or life.has("cultureReturnV1"):
 		base=Attendance.plan(person,life,now,base,home_for(person,life))
 	var plan:=Leisure.plan(person,life,now,base)
+	if life.has("places") and not life.has("cultureGuestsV1") and not life.has("cultureReturnV1"):
+		plan=preload("res://scripts/daily_town.gd").plan(person,life,now,plan,home_for(person,life))
 	if plan.activity=="play":Leisure.chase(person,life,now,plan)
 	return plan
 

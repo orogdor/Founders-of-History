@@ -491,7 +491,103 @@ func empty_delivery()->void:
 	W.receive(state,cargo)
 	check(state.shipments.is_empty() and stock.stone==2.,"Remaining cargo unloads once")
 
+func city_prices()->void:
+	var market:=preload("res://scripts/land_market.gd")
+	var state:=game()
+	var buyer:Dictionary=state.cities[0]
+	var seller:Dictionary=state.cities[1]
+	var stock:=W.city_stock(buyer)
+	stock.wood=0.
+	W.city_stock(seller).wood=160.
+	var initial:=W.import_quote(state,buyer,seller,"wood")
+	for i in 5:market.review_prices(buyer,[])
+	var high:=W.import_quote(state,buyer,seller,"wood")
+	check(high>initial and W.Prices.trend(buyer,"wood")>.08,"Persistent shortages increase local bids and cross-town prices within a cap")
+	for i in 5:market.review_prices(seller,[])
+	check(W.import_quote(state,buyer,seller,"wood")<high and W.Prices.trend(seller,"wood")<0.,"A supplier with a persistent surplus offers a discount")
+	stock.wood=20.
+	market.review_prices(buyer,[])
+	check(W.Prices.trend(buyer,"wood")==0.,"Restocking clears past scarcity")
+	var stocked:=market.unit_price(buyer,"wood")
+	buyer.supplyAgreements={"wood":{"source":2,"key":"wood","target":90.}}
+	market.review_prices(buyer,[])
+	check(market.unit_price(buyer,"wood")>stocked,"Standing orders affect local bids")
+	stock.wood=0.
+	var peace:=W.import_quote(state,buyer,seller,"wood")
+	state.raidsV276=[{"to":buyer.id}]
+	W.Prices.review(state)
+	check(W.import_quote(state,buyer,seller,"wood")>peace and not seller.has("marketPressure"),"A raid raises prices for scarce supplies in its own town")
+	state.raidsV276=[]
+	state.relations={"0:1":{"status":"war"}}
+	W.Prices.review(state)
+	check(W.Prices.premium(buyer,"weapons")>W.Prices.premium(buyer,"wood") and W.Prices.premium(buyer,"wine")==0.,"War increases demand for arms without raising luxury prices")
+	state.peaceUntilV276=20.
+	W.Prices.review(state)
+	check(is_equal_approx(peace,W.import_quote(state,buyer,seller,"wood")),"A truce removes the wartime premium")
+	state.shipments=[{"to":buyer.id,"goods":{"wood":30.}}]
+	check(W.import_quote(state,buyer,seller,"wood")<peace,"Inbound public cargo lowers the next dispatch quote")
+
+func dangerous_roads()->void:
+	var state:=game()
+	var home:Dictionary=state.cities[0]
+	var unsafe:Dictionary=state.cities[1]
+	var safe:Dictionary=state.cities[2]
+	home.c=3
+	unsafe.c=2
+	safe.c=4
+	state.raidsV276=[{"to":unsafe.id}]
+	W.city_stock(home).grapes=36.
+	W.FreeTrade.plan(W,state,street,[],PackedInt32Array())
+	check(state.shipments.size()==1 and state.shipments[0].to==safe.id,"A travelling merchant chooses the safer of equally profitable markets")
+	var through:Array=W.merchant_route(state,home,unsafe,0,street)
+	var warning:=W.Exchange.trip_cost(W,state,unsafe,through)
+	check(warning.risk>0. and warning.time==through[0].travelSeconds,"A raid affects risk without charging extra travel time")
+	state.raidsV276=[]
+	var open:Array=W.merchant_route(state,home,unsafe,0,street)
+	check(open[0].risk==0.,"A new dispatch forgets a concluded raid")
+	state.cartTheftsV1={"incidents":[{"cart":"2","owner":{"team":0},"at":0.,"c":2,"r":4}]}
+	check(not W.Exchange.hazards(state,0).is_empty() and W.Exchange.hazards(state,1).is_empty(),"Road theft is remembered by the affected merchants")
+	state.time=901.
+	check(W.Exchange.hazards(state,0).is_empty(),"Old incidents no longer block a safer route")
+	state.cities.append(town(4))
+	var enemy:Dictionary=state.cities.back()
+	enemy.team=1
+	enemy.c=2
+	state.relations={"0:1":{"status":"war"}}
+	state.explored=[{}]
+	check(W.Exchange.hazards(state,0).is_empty(),"A hidden enemy town is not revealed through route selection")
+	state.explored=[{"2:4":true}]
+	check(W.Exchange.hazards(state,0).has(Vector2i(2,4)),"Known enemy towns influence route choice")
+
+func merchant_investment()->void:
+	var market:=preload("res://scripts/land_market.gd")
+	var city:=town(1)
+	city.familyAccounts={"10":{"gold":100.},"11":{"gold":80.}}
+	city.exchange={"family":"11","debt":8.,"ledger":{"margin":20.,"wages":6.}}
+	city.economy.buildings[1].ownerFamily="11"
+	var count:int=city.economy.buildings.size()
+	check(market.candidate(city,"inn",24.)=="11" and market.investment_funds(city)==60.,"A profitable merchant bids using liquid funds beyond debts and a cart float")
+	check(city.economy.buildings.size()==count and not city.has("landOffers") and city.familyAccounts["11"].gold==80.,"Bidding creates no land or buildings and spends nothing")
+	check(market.candidate(city,"house",24.)=="10","Merchant preference does not apply to a home")
+	city.familyAccounts["11"].housingDebt=59.
+	check(market.candidate(city,"inn",24.)=="10","Debt takes priority over merchant expansion")
+	city.familyAccounts["11"].housingDebt=0.
+	var business:=building("inn")
+	business.tenure="private"
+	business.ready=false
+	var stock:=W.city_stock(city)
+	var treasury:float=stock.gold
+	market.Budget.pay(city,"11",24.,business)
+	market.record_investment(city,business,"11",24.)
+	market.record_investment(city,business,"11",24.)
+	check(city.familyAccounts["11"].gold==56. and stock.gold==treasury+24. and city.exchange.ledger.invested==24. and city.exchange.ledger.businesses==1,"Actual funded business has one owner, one payment and one investment entry")
+	var saved:Dictionary=JSON.parse_string(JSON.stringify(city))
+	check(saved.exchange.ledger.invested==24. and market.investment_funds(saved)==36.,"Merchant investment and remaining funds survive reload")
+
 func _initialize()->void:
+	city_prices()
+	dangerous_roads()
+	merchant_investment()
 	empty_delivery()
 	households()
 	visits()

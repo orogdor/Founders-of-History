@@ -266,7 +266,52 @@ static func carry_light(figure:Node3D,age:int,on:bool,now:float,real_light:bool)
 	bulb.light_color=Color("ffe2b7") if age<6 else Color("ddeaff")
 	bulb.light_energy=1.13+.14*sin(now*7.) if age<2 else .91
 
-static func show_action(actor:Dictionary,action:String,age:int,face:Variant)->void:
+# One mesh per vessel and material, shared by every inn on the detail map.
+static var vessels:Dictionary={}
+static func vessel(parent:Node3D,kind:String,age:int)->MeshInstance3D:
+	var finish:=mini(age,2)
+	var key:="%s%d"%[kind,finish]
+	if not vessels.has(key):
+		var shape:=CylinderMesh.new()
+		shape.radial_segments=12
+		shape.rings=1
+		shape.top_radius=.058 if kind=="cup" else .112
+		shape.bottom_radius=.043
+		shape.height=.123 if kind=="cup" else .061
+		var material:=StandardMaterial3D.new()
+		material.albedo_color=[Color("966338"),Color("bb6540"),Color("c19453")][finish]
+		material.roughness=.74 if finish<2 else .41
+		material.metallic=.55 if finish==2 else 0.
+		shape.material=material
+		vessels[key]=shape
+	var prop:=MeshInstance3D.new()
+	prop.mesh=vessels[key]
+	parent.add_child(prop)
+	return prop
+
+static func serve(actor:Dictionary,prop:Node3D,kind:String,face:Variant,time:float)->void:
+	var root:Node3D=actor.root
+	var figure:Node3D=actor.figure
+	if face==null:return
+	var weight:=contact_weight(figure)
+	var front:=Vector3(face.x-root.position.x,0.,face.y-root.position.z).normalized()
+	var side:=front.cross(Vector3.UP)
+	var lift:=smoothstep(.15,.83,.5-.5*cos(time*TAU/4.7+float(actor.get("slot",0))))
+	var mouth:=front*.176+Vector3.UP*1.49
+	var hand:="hand_R" if kind=="cup" else "hand_L"
+	var palm:=grip(figure,hand)
+	if palm==null:return
+	if weight>.01:
+		var low:=root.to_local(palm_position(palm))
+		if kind=="cup":contact(actor,hand,low.lerp(mouth+side*.055,lift),weight)
+		else:
+			contact(actor,hand,front*.305-side*.133+Vector3.UP*1.06,weight)
+			contact(actor,"hand_R",(front*.306+Vector3.UP*1.14).lerp(mouth,lift),weight)
+	prop.position=root.to_local(palm_position(palm))+Vector3.UP*.043
+	if kind=="cup":
+		prop.basis=Basis(side.normalized(),-.71*lift) if side.length_squared()>.01 else Basis.IDENTITY
+
+static func show_action(actor:Dictionary,action:String,age:int,face:Variant,time:=0.)->void:
 	var figure:Node3D=actor.figure
 	var root:Node3D=actor.root
 	if action in C.MELODY:perform(actor,action,face)
@@ -283,7 +328,7 @@ static func show_action(actor:Dictionary,action:String,age:int,face:Variant)->vo
 			stick.position=root.to_local(palm_position(hand))
 			var down:=clampf(1.377-stick.position.y,0.,.38)
 			stick.rotation=Vector3(down,figure.rotation.y+(.14 if i==1 else -.14),0.)
-	var kind:="basket" if action=="shopping" else "toy" if action in Gestures.THROWS else ""
+	var kind:="cup" if action=="drink" else "bowl" if action=="eat" else "basket" if action in ["shopping","show_goods","loading"] else "toy" if action in Gestures.THROWS else ""
 	var old:Node3D=actor.get("townProp")
 	var id:="%s_%d"%[kind,age]
 	if old!=null and actor.get("propId")!=id:
@@ -292,9 +337,19 @@ static func show_action(actor:Dictionary,action:String,age:int,face:Variant)->vo
 		old=null
 	if kind=="":return
 	if old==null:
-		old=instance(root,kind,age)
+		old=vessel(root,kind,age) if kind in ["cup","bowl"] else instance(root,kind,age)
 		actor.townProp=old
 		actor.propId=id
+	if kind in ["cup","bowl"]:
+		serve(actor,old,kind,face,time)
+		return
+	if action=="loading" and face!=null:
+		var lift:=.5-.5*cos(time*2.7)
+		var front:=Vector3(face.x-root.position.x,0.,face.y-root.position.z).normalized()
+		var weight:=contact_weight(figure)
+		for index in 2:
+			var side:=front.cross(Vector3.UP)*(-.16 if index==0 else .16)
+			contact(actor,"hand_L" if index==0 else "hand_R",front*(.32+.17*lift)+side+Vector3.UP*(.83+.41*lift),weight)
 	var grip_node:=grip(figure,"hand_L" if kind=="basket" else "hand_R")
 	if grip_node==null:old.visible=false;return
 	old.visible=true

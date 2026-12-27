@@ -21,13 +21,15 @@ const SEA_RANGE:=72
 const ROAD_SHIFT:=8
 const SEA_SHIFT:=18
 const CAMP_TIME:=360.0
+const RISK_WEIGHT:=4.*CAMP_TIME
 const TOWN_REST:=300.0
 const INN_REST:=240.0
 
 # Sea planning must also run when the town's only port is in a district.
 # Wholesale values in gold per unit. Common local provisions form the base;
 # worked materials and scarce finished wares carry more value in the same cart.
-const UNIT_VALUE=preload("res://scripts/market_prices.gd").UNIT_VALUE
+const Prices=preload("res://scripts/market_prices.gd")
+const UNIT_VALUE=Prices.UNIT_VALUE
 
 static func load_value(goods:Dictionary)->float:
 	var value:=0.
@@ -121,16 +123,20 @@ static func trade_signals(state: Dictionary,city: Dictionary) -> Dictionary:
 	return {"offers":offers,"requests":requests}
 
 # Scarcity at the buyer and stock above the seller's own reserve set the dispatch price.
-static func unit_quote(key:String,held:float,target:float,surplus:float,reserve:float)->float:
+static func unit_quote(key:String,held:float,target:float,surplus:float,reserve:float,buyer:Dictionary={},seller:Dictionary={})->float:
 	var shortage:=clampf(1.-held/maxf(1.,target),0.,1.)
 	var abundance:=clampf(surplus/maxf(8.,reserve),0.,2.)
-	var factor:=1.+0.40*shortage-0.16*abundance
+	var premium:=Prices.premium(buyer,key)+maxf(0.,Prices.trend(buyer,key))
+	var discount:=minf(0.,Prices.trend(seller,key))*minf(1.,abundance)
+	var factor:=1.+(.40+premium)*shortage-.16*abundance+discount
 	return snappedf(float(UNIT_VALUE.get(key,1.))*factor,0.01)
 
 static func import_quote(state:Dictionary,buyer:Dictionary,seller:Dictionary,key:String)->float:
 	var target:=float(demand(state,buyer).get(key,0))
 	var reserve:=float(demand(state,seller).get(key,0))
-	return unit_quote(key,float(city_stock(buyer).get(key,0)),target,float(city_stock(seller).get(key,0))-reserve,reserve)
+	var held:=float(city_stock(buyer).get(key,0))+float(incoming_goods(state,buyer).get(key,0))
+	var surplus:=minf(Taxes.export_limit(seller,key),float(city_stock(seller).get(key,0))-reserve)
+	return unit_quote(key,held,target,surplus,reserve,buyer,seller)
 
 static func incoming_goods(state:Dictionary,city:Dictionary)->Dictionary:
 	var result:Dictionary={}
@@ -213,7 +219,7 @@ static func stop_matrix(stops:Array)->PackedInt32Array:
 		data.append_array(PackedInt32Array([stop.c,stop.r,port.get("c",0),port.get("r",0),int(stop.port),stop.restSeconds,fee]))
 	return Compute.run(Compute.ROUTES,data,count*count,count)
 
-static func merchant_route(state: Dictionary,from: Dictionary,to: Dictionary,team: int,find_path: Callable,cells: Array=[],distances: PackedInt32Array=PackedInt32Array(),category:="visitor",load_units:=0.) -> Variant:
+static func merchant_route(state: Dictionary,from: Dictionary,to: Dictionary,team: int,find_path: Callable,cells: Array=[],distances: PackedInt32Array=PackedInt32Array(),category:="visitor",load_units:=0.,threats:Dictionary={}) -> Variant:
 	var stops: Array=[]
 	var rates:={}
 	var capacities:={}
@@ -223,7 +229,7 @@ static func merchant_route(state: Dictionary,from: Dictionary,to: Dictionary,tea
 			stops.append({"id":"city:"+str(int(endpoint.id)),"cityId":endpoint.id,"team":endpoint.team,"c":endpoint.c,"r":endpoint.r,"port":false,"restSeconds":CAMP_TIME,"tariff":0.})
 	for city in state.cities:
 		if city.get("tradeDisabled",false) or not Diplomacy.merchant_access(state,team,city):continue
-		var rest:=INN_REST if lodging(city) else CAMP_TIME
+		var rest:=INN_REST if Roads.rest_stop(city,city) else CAMP_TIME
 		var tariff:=Taxes.rate(city,category)*20.
 		stops.append({"id":"city:"+str(int(city.id)),"cityId":city.id,"team":city.team,"c":city.c,"r":city.r,"port":false,"restSeconds":rest,"tariff":tariff})
 		if not cells.is_empty() and distances.size()==cells.size():
@@ -242,11 +248,14 @@ static func merchant_route(state: Dictionary,from: Dictionary,to: Dictionary,tea
 				for berth:Dictionary in context.economy.buildings:
 					if Ports.is_berth(berth) and Ports.active(berth) and Ports.depth(berth)>=required:capacity+=Ports.rate(berth)
 				capacities[port_id]=maxf(rates[port_id],capacity)
-				stops.append({"id":port_id,"cityId":city.id,"team":city.team,"c":context.c,"r":context.r,"port":true,"exit":exit,"restSeconds":rest,"tariff":tariff if dock.get("harborOffice",false) else 0.})
+				var dock_rest:=INN_REST if Roads.rest_stop(city,context) else CAMP_TIME
+				stops.append({"id":port_id,"cityId":city.id,"team":city.team,"c":context.c,"r":context.r,"port":true,"exit":exit,"restSeconds":dock_rest,"tariff":tariff if dock.get("harborOffice",false) else 0.})
 	var first:="city:"+str(int(from.id));var target:="city:"+str(int(to.id));var start: Dictionary={}
 	for stop in stops:
 		if stop.id==first:start=stop;break
 	if start.is_empty():return null
+	if not threats.has(team):threats[team]=Exchange.hazards(state,team)
+	var areas:Dictionary=threats[team]
 	var work:=Ports.backlog(state) if not rates.is_empty() else {}
 	var elapsed:={}
 	elapsed[first]=0.
@@ -271,11 +280,19 @@ static func merchant_route(state: Dictionary,from: Dictionary,to: Dictionary,tea
 				path=find_path.call(current,next,team)
 				if path!=null and path.size()>ROAD_RANGE:path=null
 			var road_time:=0.
+			var risk:=0.
 			var handling:=0.
 			if path!=null:
 				var cursor:Dictionary=current
 				for step:Dictionary in path:
-					road_time+=Movement.duration(Vector2i(int(cursor.c),int(cursor.r)),Vector2i(int(step.c),int(step.r)),3.,Roads.road_boost(state,cursor,step,float(state.time)))
+					var cell:=Vector2i(int(step.c),int(step.r))
+					road_time+=Movement.duration(Vector2i(int(cursor.c),int(cursor.r)),cell,3.,Roads.road_boost(state,cursor,step,float(state.time)))
+					if not areas.is_empty():
+						var danger:=float(areas.get(cell,0.))
+						if danger>0.:
+							var escort:Dictionary=state.get("portRoads",{}).get(Roads.road_key(cursor,step),{})
+							if escort.get("secure",false) and int(escort.get("team",-1))==team:danger*=.5
+							risk=minf(.25,risk+danger)
 					cursor=step
 			if current.port and next.port and (distance(current.exit,next.exit) if edge_index<0 else links[edge_index+1])<=SEA_RANGE and not cells.is_empty():
 				var sea: Variant=Naval.sea_path(cells,distances,state.research[team].known,Vector2i(int(current.exit.c),int(current.exit.r)),Vector2i(int(next.exit.c),int(next.exit.r)),true)
@@ -285,9 +302,13 @@ static func merchant_route(state: Dictionary,from: Dictionary,to: Dictionary,tea
 					# Dockhands keep working while this shipment is en route.
 					var wait:=maxf(0.,float(work.get(next.id,0.))/float(capacities[next.id])-float(elapsed[current.id])-sailing)
 					var service:=wait+load_units/rate+float(docking[next.id])
-					if path==null or sailing+service<road_time+floori(float(maxi(0,path.size()-1))/ROAD_SHIFT)*CAMP_TIME:
+					# Road ambushes do not threaten a ship at sea.
+					# Compare risks without changing real travel time.
+					var sea_risk:=float(areas.get(Vector2i(next.c,next.r),0.))
+					if path==null or sailing+service+sea_risk*RISK_WEIGHT<road_time+risk*RISK_WEIGHT+floori(float(maxi(0,path.size()-1))/ROAD_SHIFT)*CAMP_TIME:
 						path=[current.exit];path.append_array(sea);path.append({"c":next.c,"r":next.r})
 						mode="sea"
+						risk=sea_risk
 						handling=service
 			if path==null:continue
 			var travel:float=path.size()*1.5 if mode=="sea" else road_time
@@ -296,11 +317,11 @@ static func merchant_route(state: Dictionary,from: Dictionary,to: Dictionary,tea
 			var stop_cost:=float(next.restSeconds)+float(next.tariff)*35. if edge_index<0 else links[edge_index+2]/10000.
 			var duration:=travel+camps*CAMP_TIME+handling
 			var resting:bool=next.cityId!=to.id and not path.is_empty()
-			var cost:=float(best[current.id])+duration+(stop_cost if resting else 0.0)
+			var cost:=float(best[current.id])+duration+risk*RISK_WEIGHT+(stop_cost if resting else 0.0)
 			if cost>=float(best.get(next.id,INF)):continue
 			elapsed[next.id]=float(elapsed[current.id])+duration+(float(next.restSeconds) if resting else 0.)
 			best[next.id]=cost
-			var leg:={"stop":next,"mode":mode,"path":path,"travelSeconds":travel}
+			var leg:={"stop":next,"mode":mode,"path":path,"travelSeconds":travel,"risk":risk}
 			if mode=="sea":
 				leg.handlingSeconds=handling
 				leg.secondsPerUnit=1./float(rates[next.id])
@@ -357,20 +378,20 @@ static func pay_visit(state: Dictionary,cargo: Dictionary,city: Dictionary,rest:
 
 static func lodging(city:Dictionary)->bool:
 	for b:Dictionary in buildings(city):
-		if b.type in ["inn","hotel"] and Needs.Access.open(b):return true
+		if b.type in ["taberna","inn","hotel"] and Needs.Access.open(b):return true
 	return false
 
 static func rest_city(state: Dictionary,cargo: Dictionary) -> Dictionary:
 	for city: Dictionary in state.cities:
-		if int(city.c)!=int(cargo.c) or int(city.r)!=int(cargo.r):continue
-		if not city.get("tradeDisabled",false) and Diplomacy.merchant_access(state,int(cargo.team),city) and lodging(city):
+		if not Roads.rest_stop(city,cargo):continue
+		if not city.get("tradeDisabled",false) and Diplomacy.merchant_access(state,int(cargo.team),city):
 			return city
 	return {}
 
 static func begin_rest(state: Dictionary,cargo: Dictionary,city: Dictionary) -> void:
 	var duration:=CAMP_TIME
 	cargo.status="Resting at anchor" if cargo.mode=="sea" else "Resting in a roadside camp"
-	if not city.is_empty() and lodging(city):
+	if not city.is_empty() and Roads.rest_stop(city,cargo):
 		duration=INN_REST
 		cargo.status="Rest stop · "+str(city.get("name","linn"))
 		pay_visit(state,cargo,city,true)
@@ -390,7 +411,7 @@ static func staffed_shops(city: Dictionary) -> int:
 
 # A private commission buys only exportable stock. Payment and freight leave the
 # family's purse when the cart sets out. The purchased load stays in transit.
-static func family_shipment(state:Dictionary,to:Dictionary,towns:Array,path:Callable,cells:Array,distances:PackedInt32Array,reserved:Dictionary)->bool:
+static func family_shipment(state:Dictionary,to:Dictionary,towns:Array,path:Callable,cells:Array,distances:PackedInt32Array,reserved:Dictionary,threats:Dictionary={})->bool:
 	var accounts:Dictionary=to.get("familyAccounts",{})
 	if not accounts.values().any(func(w):return w.has("materialOrder")):return false
 	if state.shipments.any(func(c):return c.has("privateFamily") and c.to==to.id):return false
@@ -412,11 +433,11 @@ static func family_shipment(state:Dictionary,to:Dictionary,towns:Array,path:Call
 			var keep:=float(demand(state,src).get(good,0))
 			var surplus:=float(pile.get(good,0))-keep-float(reserved.get("%d/%s"%[src.id,good],0))
 			if surplus<quantity:continue
-			var route:Variant=merchant_route(state,src,to,int(to.team),path,cells,distances,"visitor",quantity)
+			var route:Variant=merchant_route(state,src,to,int(to.team),path,cells,distances,"visitor",quantity,threats)
 			if route==null or route.is_empty():continue
 			var steps:=0
 			for leg:Dictionary in route:steps+=leg.path.size()
-			var value:=quantity*unit_quote(good,0.,quantity,surplus,keep)
+			var value:=quantity*unit_quote(good,0.,quantity,surplus,keep,to,src)
 			var freight:=1.+steps*.12
 			var purse:=ceilf((route.size()+ceilf(float(steps)/ROAD_SHIFT)+2.)*1.6)
 			if float(wallet.get("gold",0))<value+freight+purse+4.:continue
@@ -506,6 +527,7 @@ static func plan(state: Dictionary,find_path: Callable,cells: Array=[],distances
 	if not state.has("nextShipment"):state.nextShipment=0
 	if state.cities.size()<2:return 0
 	var towns: Array=[];var count:=0
+	var threats:Dictionary={}
 	var shop_slots := {}
 	var reserved:Dictionary={}
 	for cargo:Dictionary in state.shipments:
@@ -532,7 +554,7 @@ static func plan(state: Dictionary,find_path: Callable,cells: Array=[],distances
 		var dst:=city_stock(destination);var need:Dictionary=targets[destination.id];var inbound:=incoming_goods(state,destination)
 		var order:=priority_order(state,destination,inbound)
 		var relief:=relief_needed(destination,inbound) if order.is_empty() or order.get("automatic",false) else 0.
-		if relief<=0. and family_shipment(state,destination,towns,find_path,cells,distances,reserved):count+=1;continue
+		if relief<=0. and family_shipment(state,destination,towns,find_path,cells,distances,reserved,threats):count+=1;continue
 		var ranked: Array=[];var index:=0
 		for key in need:
 			if float(need[key])<=0.:continue
@@ -600,7 +622,7 @@ static func plan(state: Dictionary,find_path: Callable,cells: Array=[],distances
 				var free:=Economy.storage_limit_for_counts(limits[destination.id],key)-storage_used(dst,key)-occupying
 				for other in goods:
 					if other==key or (key in Economy.DATA.data.food_keys and other in Economy.DATA.data.food_keys):free-=float(goods[other])
-				var unit_price:=unit_quote(key,float(dst.get(key,0))+float(inbound.get(key,0)),float(need.get(key,0)),surplus,float(reserve.get(key,0)))
+				var unit_price:=unit_quote(key,float(dst.get(key,0))+float(inbound.get(key,0)),float(need.get(key,0)),surplus,float(reserve.get(key,0)),destination,from)
 				var quantity:=floori(minf(minf(wanted,surplus),minf(room,minf(budget/unit_price,free))))
 				if not agreement.is_empty() and wanted>.0001 and quantity==0 and surplus>=1 and room>=1 and free>=1 and budget>=unit_price:quantity=1
 				if quantity<1:continue
@@ -608,7 +630,7 @@ static func plan(state: Dictionary,find_path: Callable,cells: Array=[],distances
 				meals-=quantity*nutrition
 				prices[key]=unit_price;cost+=quantity*unit_price
 			if goods.is_empty():continue
-			var legs: Variant=merchant_route(state,from,destination,int(destination.team),find_path,cells,distances,"visitor",Ports.load_size({"goods":goods}))
+			var legs: Variant=merchant_route(state,from,destination,int(destination.team),find_path,cells,distances,"visitor",Ports.load_size({"goods":goods}),threats)
 			if legs==null:continue
 			if from.team!=destination.team:dst.gold=float(dst.get("gold",0))-cost;src.gold=float(src.get("gold",0))+cost
 			for key in goods:
@@ -634,7 +656,7 @@ static func plan(state: Dictionary,find_path: Callable,cells: Array=[],distances
 			dispatched=true
 			break
 		# A blocked emergency route must not suspend unrelated private freight.
-		if relief>0. and not dispatched and family_shipment(state,destination,towns,find_path,cells,distances,reserved):count+=1
+		if relief>0. and not dispatched and family_shipment(state,destination,towns,find_path,cells,distances,reserved,threats):count+=1
 	return count
 
 static func advance(state: Dictionary,cargo: Dictionary,dt: float,can_traverse: Callable,cells: Array=[],distances: PackedInt32Array=PackedInt32Array()) -> void:
@@ -664,6 +686,10 @@ static func advance(state: Dictionary,cargo: Dictionary,dt: float,can_traverse: 
 		if int(cargo.shiftSteps)>=limit:
 			begin_rest(state,cargo,rest_city(state,cargo));continue
 		var next: Dictionary=cargo.path[0]
+		if city.get("besieged",false) or preload("res://scripts/frontier_control.gd").blocked(state,int(cargo.team),next):
+			cargo.status="Trade route blockaded"
+			cargo.blocked=true
+			return
 		if int(next.c)==int(cargo.c) and int(next.r)==int(cargo.r):
 			cargo.path.pop_front();continue
 		var length:=1.5 if cargo.mode=="sea" else Movement.duration(Vector2i(int(cargo.c),int(cargo.r)),Vector2i(int(next.c),int(next.r)),3.0,Roads.road_boost(state,cargo,next,float(state.time)))
@@ -742,7 +768,7 @@ static func receive(state: Dictionary,cargo: Dictionary) -> void:
 		if final:index=legs.size()-1
 		elif dock.get("harborOffice",false):pay_visit(state,cargo,city)
 	if index+1<legs.size():
-		if not leg.stop.get("port",false) and not leg.path.is_empty() and not lodging(city):
+		if not leg.stop.get("port",false) and not leg.path.is_empty() and not Roads.rest_stop(city,cargo):
 			pay_visit(state,cargo,city)
 		# A port and its parent town can share the same tile. Changing mode at
 		# the same stop never creates a second night's lodging.
@@ -820,6 +846,7 @@ static func tick(state: Dictionary,dt: float,find_path: Callable,can_traverse: C
 	state.tradeClock=float(state.get("tradeClock",0))+dt
 	if state.tradeClock>=15:
 		state.tradeClock=fmod(float(state.tradeClock),15.0)
+		Prices.review(state)
 		Exchange.tick(WorldMerchants,state,find_path,cells,distances)
 		FreeTrade.plan(WorldMerchants,state,find_path,cells,distances)
 		plan(state,find_path,cells,distances)
