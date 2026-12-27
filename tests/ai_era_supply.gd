@@ -84,7 +84,46 @@ func late_transition_jobs()->void:
 	Labor.allocate(state,city)
 	check(machine.assigned==0.,"An era requirement cannot override a closed workplace")
 
+# Feed a staffed industrial town only raw inputs for the last transition.
+# The workers walk to the job, consume stock and deliver actual cargo.
+func industrial_deliveries()->void:
+	var economy:=Economy.initial_state(31,"tectonic",2)
+	var realm:Dictionary=economy.realms[1]
+	realm.pop=18.
+	realm.resources={"wood":70.,"stone":50.,"bread":85.,"water":78.,"ore":45.,"coal":57.,"plank":12.}
+	var stock:Dictionary=realm.resources
+	for item in [["hall",0,15],["smelter",-22,-12],["steelworks",0,-12],["engineworks",22,-12]]:
+		var works:=building(item[0])
+		works.x=item[1];works.z=item[2]
+		works.timer=0.
+		economy.buildings.append(works)
+	var city:={"id":1,"c":1,"r":1,"team":1,"economy":economy,"world":{"resources":[],"workers":{},"revision":0}}
+	var study:=Science.new_research()
+	for topic:String in Science.DATA.data.techs:
+		if int(Science.DATA.data.techs[topic].age)<=5:study.known.append(topic)
+	var game:={"ages":[0,5],"research":[Science.new_research(),study],"time":44000.,"cities":[city]}
+	var nav:=preload("res://scripts/local_navigation.gd").new(-50,-45,101,91,func(_x,_z):return true)
+	var production:=preload("res://scripts/lumber_production.gd").new()
+	check(Science.start_research(game,1,"modernity").has("ok"),"A prepared industrial realm may research Modernity")
+	Science.tick_research(game,60000.)
+	check(study.get("ageWait") is Dictionary and game.ages[1]==5,"Research alone cannot advance without steel and machines")
+	var moved:={}
+	for step in 3200:
+		game.time+=.5
+		economy.time=game.time
+		if step%4==0:Labor.allocate(game,city)
+		production.tick(game,city,nav,.5,[])
+		for cargo:Dictionary in economy.cargo:moved[cargo.key]=true
+		if step%4==0:Science.tick_research(game,2.)
+		if game.ages[1]==6:break
+	check(moved.has("iron") and moved.has("steel") and moved.has("machines"),"Real workers deliver all three intermediate loads")
+	check(game.ages[1]==6 and study.get("ageWait")==null,"The final era is paid after the machines arrive")
+	check(stock.ore==0. and stock.coal==0. and stock.plank==0. and stock.get("iron",0.)==0.,"No raw fuel, ore or wood is fabricated")
+	check(stock.get("steel",0.)==1. and stock.get("machines",0.)==.5,"Fifteen batches of iron, nine of steel and six of machines pay the final transition exactly")
+
+
 func run()->void:
+	industrial_deliveries()
 	late_transition_jobs()
 	research_through_modernity()
 	var gates:=["bronze","iron","civics","renaissance","industrialization","modernity",""]
