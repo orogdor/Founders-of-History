@@ -182,7 +182,8 @@ var river_crossings: Array[Node] = []
 const EarlyBuild=preload("res://scripts/early_house_build.gd")
 var construction_models: Array=[]
 var field_meshes:Dictionary={}
-var mill_rotors: Array[Node3D]=[]
+const WorkshopDrives=preload("res://scripts/workshop_drives.gd")
+var workshop_drives:=WorkshopDrives.new()
 var workshop_stages: Dictionary={}
 var hall_model: Node3D
 var builder_person: Node3D
@@ -1332,7 +1333,7 @@ func sync_buildings(city: Dictionary,age:=0,slowly:=false) -> void:
 	var former:=building_root
 	building_root=Node3D.new();building_root.visible=not slowly
 	construction_models.clear()
-	mill_rotors.clear()
+	workshop_drives.clear()
 	add_child(building_root)
 	var trades:=household_trades(city,owner_node) if age>0 else {}
 	var cover_areas: Array=[]
@@ -1515,10 +1516,8 @@ func sync_buildings(city: Dictionary,age:=0,slowly:=false) -> void:
 		else:
 			if not kept:conform_designed_yard(model)
 			if ready:add_street_frontage(model,b)
-		if ready and b.type in ["watermill","windmill"]:
-			var pattern := "IronMillWheel*" if b.type=="watermill" else "MillSails"
-			for rotor in model.find_children(pattern,"Node3D",true,false):
-				mill_rotors.append(rotor)
+		if ready and b.type in WorkshopDrives.KINDS:
+			workshop_drives.register(model,b.type,building_index)
 
 	if slowly:await go_on
 	kept_houses=known;house_traces=traces
@@ -2448,6 +2447,8 @@ func update_workers(city: Dictionary,time: float,age:=0,nav=null) -> void:
 	var workers: Dictionary=city.world.get("workers",{})
 	var buildings: Array=city.economy.get("buildings",[])
 	WorkshopMotion.clear_stale(self,workshop_stages,workers,buildings)
+	if not workshop_drives.mechanisms.is_empty():
+		workshop_drives.advance(workers,buildings,time,get_viewport().get_camera_3d() if is_inside_tree() else null)
 	for key in worker_models:
 		worker_models[key].visible=false
 	for key in workers:
@@ -2522,8 +2523,6 @@ func update_workers(city: Dictionary,time: float,age:=0,nav=null) -> void:
 
 
 func update_building_animations(time: float) -> void:
-	for rotor in mill_rotors:
-		if is_instance_valid(rotor):rotor.rotation.z=time*0.9
 	for entry in construction_models:
 		if not is_instance_valid(entry.model):continue
 		var ratio:=clampf(float(entry.building.get("progress",0))/maxf(1.0,float(entry.duration)),0,1)

@@ -342,7 +342,7 @@ static func style_plan(plan: Dictionary,kind: String,age: int) -> void:
 	# textures found in the old blueprints.
 	if kind=="house":
 		match age:
-			4: make_officers_house(plan)
+			4: make_renaissance_house(plan)
 			5: make_industrial_house(plan)
 			6: make_modern_house(plan)
 	add_architecture(plan,kind,age)
@@ -416,31 +416,34 @@ static func make_aegean_house(plan: Dictionary) -> void:
 	plan.columns="post"
 	plan.periodOrnament="aegeanHousehold"
 
-static func make_officers_house(plan: Dictionary) -> void:
+static func make_renaissance_house(plan: Dictionary) -> void:
 	Aside.breathe()
-	set_house(plan,[room(252,169,708,413),room(562,120,708,169)],
-		[opening("door",481,413,"double"),opening("window",335,413,"sash"),opening("window",625,413,"sash"),
-		opening("window",252,292,"sash"),opening("window",708,290,"sash"),
-		opening("window",421,169,"sash"),opening("window",641,120,"sash")],
-		[point(183,87),point(775,87),point(775,544),point(183,544)],
-		[item("bed",336,225),item("table",536,296),item("hearthStove",654,212),item("bench",325,479),
-		item("barrel",750,463),item("desk",663,146)])
-	plan["wallStyle"]="lappedPine"
-	plan["roofForm"]="hip"
+	# Narrow street front, arched entry and an offset passage through the
+	# screen between the main room and the rear sleeping chamber.
+	set_house(plan,[room(261,81,699,473)],
+		[opening("door",587,473,"arched"),opening("window",351,473,"lattice"),opening("window",455,473,"lattice"),
+		opening("window",261,209,"lattice"),opening("window",699,366,"lattice"),
+		opening("window",363,81,"lattice"),opening("window",574,81,"lattice")],
+		[point(183,40),point(775,40),point(775,577),point(183,577)],
+		[item("bed",354,177),item("table",461,375),item("hearthStove",327,340),item("bench",353,530),
+		item("barrel",680,524),item("desk",595,165)])
+	plan["inner"]=[{"a":point(261,277),"b":point(516,277)},{"a":point(633,277),"b":point(699,277)}]
+	plan["wallStyle"]="portBrick"
+	plan["roofForm"]="gable"
 	plan["roofMat"]="slate"
 	plan["roofHeight"]=124
 	plan["wallScale"]=129
 
 static func make_industrial_house(plan: Dictionary) -> void:
 	Aside.breathe()
-	set_house(plan,[room(210,158,750,431),room(527,104,750,158)],
+	set_house(plan,[room(210,129,750,431)],
 		[opening("door",292,431,"plank"),opening("window",403,431,"sash"),opening("window",561,431,"sash"),
-		opening("door",667,431,"plank"),opening("window",318,158,"sash"),opening("window",634,104,"sash"),
+		opening("door",667,431,"plank"),opening("window",318,129,"sash"),opening("window",544,129,"sash"),
 		opening("window",750,301,"sash")],
 		[point(151,59),point(804,59),point(804,507),point(151,507)],
-		[item("hearthStove",449,213),item("hearthStove",644,215),item("bed",290,231),item("table",579,320),
-		item("bench",503,491),item("workerChimney",658,163),item("workerChimney",405,158)])
-	plan["inner"]=[{"a":point(487,158),"b":point(487,431)}]
+		[item("hearthStove",407,213),item("hearthStove",644,215),item("bed",290,231),item("table",579,320),
+		item("bench",503,491),item("workerChimney",644,158),item("workerChimney",407,158)])
+	plan["inner"]=[{"a":point(487,129),"b":point(487,431)}]
 	plan["wallStyle"]="millBrick"
 	plan["roofMat"]="slate"
 	plan["roofForm"]="gable"
@@ -450,7 +453,7 @@ static func make_industrial_house(plan: Dictionary) -> void:
 static func make_modern_house(plan: Dictionary) -> void:
 	Aside.breathe()
 	set_house(plan,[room(205,156,501,444),room(501,156,754,359)],
-		[opening("door",477,444,"plank"),opening("window",308,444,"pictureWindow"),opening("window",205,290,"glazed"),
+		[opening("door",419,444,"plank"),opening("window",308,444,"pictureWindow"),opening("window",205,290,"glazed"),
 		opening("window",617,359,"pictureWindow"),opening("window",754,252,"glazed"),
 		opening("door",615,156,"double")],
 		[point(142,87),point(817,87),point(817,537),point(142,537)],
@@ -484,7 +487,7 @@ static func add_architecture(plan: Dictionary,kind: String,age: int) -> void:
 			plan["items"]=cargo
 			plan["items"].append(item("dockCrane",609,514) if kind=="warehouse" else item("dockCrane",681,458))
 			plan["items"].append(item("barrel",681,519))
-	elif age==4 and kind in ["house","inn","barracks","stable","hall"]:
+	elif age==4 and kind in ["inn","barracks","stable","hall"]:
 		plan["periodOrnament"]="veranda"
 	elif age==4 and kind in ["academy","guildhall","university","public_school"]:
 		plan["items"].append(item("civicClock",480,275))
@@ -532,7 +535,11 @@ static func decorate_workplace(plan: Dictionary,kind: String,age: int) -> void:
 			plan["items"].append(scaled_location(plan,"navalBales",0.26,0.48))
 		else:
 			plan["items"].append(item("navalBales",810,273) if kind=="trade_yard" else item("navalBales",670,404))
-	elif age==5 and kind in ["steelworks","engineworks","powerplant","master_workshop","refinery","autofactory","electronics_factory"]:
+	elif age==5 and kind=="engineworks":
+		# The steam engine and its drive occupy the centre bay. Leave the
+		# side entrance clear instead of adding a second generic drive.
+		frontage(plan,["loadingDoor",""])
+	elif age==5 and kind in ["steelworks","powerplant","master_workshop","refinery","autofactory","electronics_factory"]:
 		plan["items"].append(scaled_location(plan,"factoryLathe",0.49,0.38))
 		plan["items"].append(scaled_location(plan,"factorySwitchboard",0.17,0.50))
 		plan["items"].append(scaled_location(plan,"factoryDrive",0.77,0.35))

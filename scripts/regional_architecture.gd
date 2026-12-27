@@ -31,7 +31,7 @@ static func wall_finish(good:String,age:int)->String:
 		"clay":
 			return ["","mudbrick","mudbrick","medievalLime","portBrick","millBrick","portBrick"][age]
 		"stone":
-			return ["","aegeanStone","romanTravertine","medievalMasonry","limestone","stone","boardConcrete"][age]
+			return ["","aegeanStone","romanTravertine","medievalMasonry","limestone","limestone","boardConcrete"][age]
 		"plank":
 			return "plank" if age<=2 else "norseTimber" if age==3 else "navalPlank"
 	return "wood" if age<=2 else "norseTimber" if age==3 else "lappedPine"
@@ -92,7 +92,10 @@ static func quote(kind:String,age:int,plan:Dictionary,base:Dictionary,stock:Dict
 # Keep specialist roofs and the open centre of an atrium. Other ordinary
 # buildings can use the house profile when their flat deck no longer fits.
 static func uses_local_cover(kind:String,plan:Dictionary,age:int,zone:String)->bool:
-	if kind in MONUMENTS or kind in WORKS or not Homes.ordinary_roof(plan):return false
+	if not Homes.ordinary_roof(plan):return false
+	# Never replace a sawtooth, vault, pediment or other specialist roof.
+	# Ordinary terraces on workshops and civic buildings still need drainage.
+	if kind in MONUMENTS or kind in WORKS:return age>=4 and Homes.needs_pitch(plan,age,zone)
 	return Homes.residential(plan) or Homes.needs_pitch(plan,age,zone)
 
 # Keep foundation, door and plot coordinates unchanged. Only the envelope
@@ -107,6 +110,7 @@ static func adapt(kind:String,age:int,plan:Dictionary,zone:String,good:String)->
 	if Homes.residential(result):
 		if good=="clay" and zone=="dry" and age==3:result.wallStyle="mudbrick"
 		if good=="wood" and zone=="monsoon" and age==3:result.wallStyle="stave"
+		if good in ["wood","plank"] and age==4:result.wallStyle="halftimber"
 		if good in ["wood","plank"] and age==6:result.wallStyle="modernCedar" if good=="wood" else "darkCladding"
 	if result.get("upper") is Dictionary:
 		result.upper.wallStyle=result.wallStyle

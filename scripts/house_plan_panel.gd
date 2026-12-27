@@ -40,7 +40,7 @@ const HOUSE_DESCRIPTIONS := [
  "Plastered family home with a low storeroom and a walled stone yard.",
  "Roman home with an atrium and a stone mosaic.",
  "Longhouse with sleeping platforms, a hearth and a loom.",
- "19th-century home with board cladding and a veranda.",
+ "Renaissance brick house with a gable, lattice windows and a rear chamber.",
  "Brick workers' housing with stoves and chimneys.",
  "Home with concrete, a timber facade and panoramic windows.",
 ]

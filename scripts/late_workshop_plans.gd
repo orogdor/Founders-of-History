@@ -11,14 +11,6 @@ static func machine(plan:Dictionary,kind:String)->String:
 	if tool.is_empty() or tool not in Catalogue.data.choices.get(str(plan.get("id","")),[]):return ""
 	return tool
 
-static func clear_doorway(plan:Dictionary,rect:Rect2,unit:float)->bool:
-	for door:Dictionary in plan.get("openings",[]):
-		if door.get("type","")!="door":continue
-		var point:=Plan.point(door.point)
-		var space:=maxf(.95*unit,.5*float(door.get("spanPx",0))+.25*unit)
-		if rect.grow(space).has_point(point):return false
-	return true
-
 static func fit(plan:Dictionary,kind:String)->void:
 	var tool:=machine(plan,kind)
 	if tool.is_empty():return
@@ -40,8 +32,6 @@ static func fit(plan:Dictionary,kind:String)->void:
 		if not usable.has_area():continue
 		for fraction:Vector2 in [Vector2(0,0),Vector2(1,0),Vector2(0,.5),Vector2(1,.5),Vector2(.5,0),Vector2(0,1),Vector2(1,1),Vector2(.5,.5)]:
 			var at:=usable.position+usable.size*fraction
-			var footprint:=Rect2(at-size*.5,size)
-			if not clear_doorway(plan,footprint,unit):continue
 			if not Edit.fits_items(plan.items,tool,at):continue
 			if Edit.item_zone(plan,tool,at,geometry)!="house":continue
 			plan.items.append({"type":tool,"point":Plan.dict_point(at)})

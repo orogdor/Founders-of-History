@@ -18,8 +18,27 @@ static func frame(m: Node3D,p:Vector3,w:float,d:float,h:float,skin:String) -> vo
 		block(m,p+Vector3(x*(w*.5-.087),.16,0),Vector3(.08,.082,d-.12),skin)
 	block(m,p+Vector3(0,h,0),Vector3(w,.11,d),skin)
 
+static func mechanism(m:Node3D,first:int,p:Vector3,motion:String,speed:float)->void:
+	# Leave the moving assembly separate from its fixed frame. Compact all
+	# matching spokes and segments once, before the finished model is cached.
+	var parts:=m.get_children().slice(first)
+	var pivot:=Node3D.new()
+	pivot.name="WorkDrive"
+	pivot.position=p
+	pivot.set_meta("drive",motion)
+	pivot.set_meta("shaft_speed",speed)
+	pivot.set_meta("centre",p.x if motion=="pick" else p.y)
+	pivot.set_meta("height",p.y)
+	m.add_child(pivot,true)
+	for mesh:MeshInstance3D in parts:
+		mesh.reparent(pivot,false)
+		mesh.position-=p
+		mesh.set_meta("period_static","machine")
+	preload("res://scripts/house_period_mesh_batches.gd").compact(pivot)
+
 static func wheel(m:Node3D,p:Vector3,r:float) -> void:
-	# Two rims assembled from tangent lengths, with six open spokes.
+	var first:=m.get_child_count()
+	# Tangent rim segments and six open spokes.
 	for i in 16:
 		var angle:=TAU*i/16.
 		var at:=p+Vector3(cos(angle),sin(angle),0.)*r
@@ -27,6 +46,7 @@ static func wheel(m:Node3D,p:Vector3,r:float) -> void:
 	for i in 3:
 		block(m,p,Vector3(2*r,.036,.047),"machineGreen").rotation.z=PI*i/3.
 	drum(m,p,.18,.079,"metalTrim",Vector3.BACK)
+	mechanism(m,first,p,"flywheel",4.4)
 
 static func dairy(m:Node3D,p:Vector3,age:int) -> void:
 	var c:=p+Vector3(-.26,0,0)
@@ -55,7 +75,9 @@ static func dairy(m:Node3D,p:Vector3,age:int) -> void:
 	drum(m,b+Vector3.UP*.661,.209,.179,"clockFace")
 	drum(m,b+Vector3.UP*.783,.046,.183,vessel)
 	drum(m,b+Vector3.UP*1.1,.61,.039,"castIron")
+	var first:=m.get_child_count()
 	block(m,b+Vector3.UP*1.38,Vector3(.482,.048,.045),band)
+	mechanism(m,first,b+Vector3.UP*1.38,"handle",1.3)
 
 static func press(m:Node3D,p:Vector3,age:int) -> void:
 	var finish:="wood" if age==4 else "machineGreen" if age==5 else "labWhite"
@@ -69,7 +91,10 @@ static func press(m:Node3D,p:Vector3,age:int) -> void:
 		drum(m,p+Vector3(.0,1.55,-.18),.76,.066,"castIron")
 		for i in 7:drum(m,p+Vector3(.0,1.32+i*.045,-.18),.021,.08,"metalTrim")
 		Parts.beam(m,p+Vector3(.0,1.46,-.18),p+Vector3(-.554,1.47,.461),.065,finish)
+		var first:=m.get_child_count()
+		drum(m,p+Vector3(0,1.332,-.18),.35,.043,"castIron")
 		block(m,p+Vector3(0,1.135,-.18),Vector3(.967,.096,.414),finish)
+		mechanism(m,first,p+Vector3(0,1.135,-.18),"press",2.5)
 		block(m,p+Vector3(0,.82,.16),Vector3(1.,.017,.44),"clockFace")
 		for col in 2:
 			for line in 5:
@@ -81,6 +106,11 @@ static func press(m:Node3D,p:Vector3,age:int) -> void:
 			drum(m,p+Vector3(0,1.+.197*(i%2),-.22+i*.22),1.18,.143,["clockInk","metalTrim","clockFace"][i],Vector3.RIGHT)
 		if age==5:wheel(m,p+Vector3(.446,.746,.43),.259)
 		else:
+			var first:=m.get_child_count()
+			var at:=p+Vector3(0,1.,.22)
+			# Registration stripe on the impression cylinder.
+			block(m,at+Vector3.BACK*.143,Vector3(.989,.014,.003),"maritimePaint")
+			mechanism(m,first,at,"roller",-4.)
 			block(m,p+Vector3(0,1.44,.023),Vector3(1.35,.17,.81),finish)
 			for i in 4:
 				block(m,p+Vector3(-.429+.28*i,1.44,.437),Vector3(.211,.075,.015),["maritimePaint","romanRed","machineYellow","clockInk"][i])
@@ -107,8 +137,13 @@ static func engines(m:Node3D,p:Vector3,age:int) -> void:
 			var c:=p+Vector3(-.437+i*.287,1.166,0.)
 			drum(m,c,.087,.11,"castIron")
 			Parts.beam(m,c+Vector3(0,-.214,.274),c+Vector3(.111,-.469,.41),.067,"bellBronze")
+		var first:=m.get_child_count()
 		drum(m,p+Vector3(.681,.666,.0),.184,.328,"castIron",Vector3.RIGHT)
 		drum(m,p+Vector3(.819,.666,.0),.098,.091,"metalTrim",Vector3.RIGHT)
+		for i in 6:
+			var pin:=p+Vector3(.777,.666+sin(i*PI/3.)*.194,cos(i*PI/3.)*.194)
+			drum(m,pin,.026,.034,"bellBronze",Vector3.RIGHT)
+		mechanism(m,first,p+Vector3(.681,.666,.0),"crank",3.4)
 		block(m,p+Vector3(-.811,.711,.0),Vector3(.205,.756,.423),"labWhite")
 		block(m,p+Vector3(-.811,.92,.212),Vector3(.162,.168,.02),"windowGlass")
 
@@ -125,8 +160,10 @@ static func circuits(m:Node3D,p:Vector3) -> void:
 	for x:float in [-.424,.424]:
 		block(m,p+Vector3(x,1.291,-.274),Vector3(.098,.68,.157),"labWhite")
 	block(m,p+Vector3(0,1.593,0.),Vector3(1.046,.134,.782),"labWhite")
+	var first:=m.get_child_count()
 	block(m,p+Vector3(0,1.429,.0),Vector3(.209,.217,.227),"machineGreen")
 	drum(m,p+Vector3(0,1.203,0),.242,.039,"metalTrim")
+	mechanism(m,first,p+Vector3(0,1.429,0),"pick",3.9)
 	for i in 3:
 		drum(m,p+Vector3(.412,1.722+.102*i,-.268),.093,.052,["sageTrim","machineYellow","romanRed"][i])
 	for i in 4:

@@ -180,8 +180,49 @@ func draw_plan_fence(fence: Dictionary) -> void:
   return
  draw_line(a,b,Color("626459" if kind=="stoneLine" else "61462d"),10 if kind=="palisadeLine" else 5)
 
+func draw_machine(type: String,bounds: Rect2) -> void:
+ var ink:=Color("3b3830")
+ var light:=Color("e2d4b8")
+ var oak:=Color("a97d52")
+ var half:=bounds.size*.5
+ var p:=bounds.get_center()
+ draw_rect(bounds,oak if type in ["letterpress","cheeseVat"] else Color("697978"))
+ draw_rect(bounds,ink,false,2.)
+ match type:
+  "cheeseVat":
+   for centre:Vector2 in [p-Vector2(half.x*.36,0),p+Vector2(half.x*.52,0)]:
+    var radius:=half.y*(.84 if centre.x<p.x else .45)
+    draw_circle(centre,radius,light)
+    draw_circle(centre,radius,ink,false,3.)
+    draw_line(centre+Vector2(-radius*.76,-radius*.6),centre+Vector2(radius*.76,radius*.6),oak,5.)
+  "letterpress":
+   draw_rect(bounds.grow(-10),light)
+   for i in 4:
+    var row:=p+Vector2(-half.x*.55,(i-1.5)*half.y*.33)
+    draw_line(row,row+Vector2(half.x,0),ink,2.)
+   draw_line(p-Vector2(half.x,0),p+Vector2(half.x,0),ink,7.)
+   draw_circle(p,8.,oak)
+  "engineStand":
+   draw_rect(Rect2(p-Vector2(half.x*.87,half.y*.57),Vector2(half.x*.63,half.y*1.14)),light)
+   draw_line(p,p+Vector2(-half.x*.29,0),ink,5.)
+   var flywheel:=p+Vector2(half.x*.43,0)
+   draw_circle(flywheel,half.y*.72,ink,false,5.)
+   for i in 3:
+    var axis:=Vector2.from_angle(PI*i/3.)*half.y*.68
+    draw_line(flywheel+axis,flywheel-axis,light,3.)
+  "circuitLine":
+   for i in 3:
+    var board:=p+Vector2((i-1)*half.x*.625,0)
+    draw_rect(Rect2(board-Vector2(half.x*.26,half.y*.66),Vector2(half.x*.52,half.y*1.32)),Color("88a069"))
+    for j in 3:
+     var chip:=board+Vector2((j-1)*half.x*.14,0)
+     draw_line(chip+Vector2.UP*half.y*.35,chip+Vector2.DOWN*half.y*.35,ink,6.)
+
 func draw_plan_item(item: Dictionary) -> void:
  var type:=str(item.get("type",""));var p:=Plan.point(item.point);var dims:Array=Catalog.data.itemSizes.get(type,[20,20]);var bounds:=Rect2(p-Vector2(float(dims[0]),float(dims[1]))/2,Vector2(float(dims[0]),float(dims[1])))
+ if type in Catalog.data.machineItems:
+  draw_machine(type,bounds)
+  return
  if preload("res://scripts/domestic_furniture.gd").known(type):
   preload("res://scripts/domestic_symbols.gd").draw(self,type,bounds,item.get("turnAround",false))
   return

@@ -202,7 +202,12 @@ static func item_zone(design: Dictionary,type: String,p: Vector2,geometry:Dictio
   for wall in geometry.walls:
    if crosses_rect(wall.a,wall.b,rect):return ""
   for opening in design.get("openings",[]):
-   if opening.get("type")=="door" and rect.grow(27.).has_point(Plan.point(opening.point)):return ""
+   if opening.get("type")!="door":continue
+   var clearance:=27.
+   if machine:
+    var unit:=Plan.units_per_m(design)
+    clearance=maxf(.95*unit,.5*float(opening.get("spanPx",0))+.25*unit)
+   if rect.grow(clearance).has_point(Plan.point(opening.point)):return ""
   var stairs:Variant=design.get("stairs")
   if stairs==null and design.get("upper") is Dictionary:stairs=design.upper.get("stairs")
   if stairs is Dictionary and stairs.has("start") and stairs.has("end"):

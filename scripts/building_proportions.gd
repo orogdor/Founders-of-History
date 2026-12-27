@@ -387,6 +387,9 @@ class Builder:
 					break
 		if survey.has("roomsAcross") and not p.inner.is_empty():front.x=r.position.x+r.size.x*.72
 		var style:="plank" if age<2 else "arched" if age==2 else "double"
+		if kind=="house":
+			if age==4:style="arched"
+			elif age==5:style="plank"
 		match form:
 			"apse" when survey.get("sideEntry",false):
 				# Anglo-Saxon chapel. The porch leads into the nave from
@@ -461,7 +464,7 @@ class Builder:
 				if absf(pos.y-front.y)<.05 and absf(pos.x-front.x)<2.:continue
 				if absf(b.y-a.y)>.01 and (form in ["store","twin","works"]) and length<2.8:continue
 				var glass:="hole" if age==0 else "shutter" if age==1 else "lattice" if age in [2,3] else "factoryWindow" if age>=5 else "sash"
-				if kind=="house" and age>=4:glass="pictureWindow" if age==6 and forward else "glazed" if age==6 else "sash"
+				if kind=="house" and age>=4:glass="lattice" if age==4 else "pictureWindow" if age==6 and forward else "glazed" if age==6 else "sash"
 				if form in ["bastion","vault","store","guard"]:glass="slit"
 				if not survey.is_empty() or age>=4:
 					var at:=Geo.point(point(pos))
