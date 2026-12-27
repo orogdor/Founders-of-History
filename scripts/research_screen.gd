@@ -796,7 +796,7 @@ func refresh_detail(r:Dictionary)->void:
 	var t:Dictionary=DATA.data.techs[selected]
 	var contents:=""
 	if not notice.is_empty():contents+=notice+"\n\n"
-	if int(t.age)>Research.MAX_AGE:contents+=tr("Later eras can be browsed. This campaign ends in the Iron Age.")+"\n\n"
+	if int(t.age)>Research.MAX_AGE:contents+=tr("This era is available for preview only.")+"\n\n"
 	var merchandise:=market_detail()
 	var query:=search.text.strip_edges().to_lower()
 	if not query.is_empty() and merchandise.to_lower().contains(query):

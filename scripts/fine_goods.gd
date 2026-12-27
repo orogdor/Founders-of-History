@@ -23,7 +23,12 @@ const RECIPES:={
 		{"age":1,"works":["tailor"],"inputs":{"cloth":2.0}},
 		{"age":2,"works":["tailor","weaver"],"inputs":{"cloth":1.0,"wool_cloth":1.0}},
 	],
-	"spiced_wine":[{"age":3,"works":["inn","taberna"],"inputs":{"wine":2.0,"spices":1.0}}],
+	"spiced_wine":[
+		# Cloves are traded in the Middle Ages. The mixed spice crop
+		# and its dedicated garden only arrive in the Renaissance.
+		{"age":3,"works":["inn","taberna"],"inputs":{"wine":2.0,"cloves":1.0}},
+		{"age":4,"works":["inn","taberna"],"inputs":{"wine":2.0,"spices":1.0}},
+	],
 }
 ## Hero gear is made to order in small numbers; luxuries in market lots.
 const CAP:={"fine_weapon":3.0,"fine_armour":3.0,"travel_cloak":3.0,"painted_pottery":12.0,"fine_garments":12.0,"spiced_wine":12.0}

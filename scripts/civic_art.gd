@@ -269,7 +269,7 @@ static func carry_light(figure:Node3D,age:int,on:bool,now:float,real_light:bool)
 # One mesh per vessel and material, shared by every inn on the detail map.
 static var vessels:Dictionary={}
 static func vessel(parent:Node3D,kind:String,age:int)->MeshInstance3D:
-	var finish:=mini(age,2)
+	var finish:=clampi(age,0,6)
 	var key:="%s%d"%[kind,finish]
 	if not vessels.has(key):
 		var shape:=CylinderMesh.new()
@@ -279,9 +279,14 @@ static func vessel(parent:Node3D,kind:String,age:int)->MeshInstance3D:
 		shape.bottom_radius=.043
 		shape.height=.123 if kind=="cup" else .061
 		var material:=StandardMaterial3D.new()
-		material.albedo_color=[Color("966338"),Color("bb6540"),Color("c19453")][finish]
-		material.roughness=.74 if finish<2 else .41
-		material.metallic=.55 if finish==2 else 0.
+		# Wood, red clay, bronze, glazed earthenware, faience, enamel, porcelain.
+		material.albedo_color=[Color("966338"),Color("bb6540"),Color("c19453"),Color("667447"),Color("bccfdd"),Color("345a80"),Color("f6efe3")][finish]
+		material.roughness=[.74,.74,.41,.38,.28,.33,.23][finish]
+		material.metallic=.55 if finish==2 else .25 if finish==5 else 0.
+		if age>=3:
+			shape.radial_segments=18
+			shape.bottom_radius=[.051,.036,.055,.042][finish-3]
+			if kind=="cup":shape.height=[.138,.102,.127,.096][finish-3]
 		shape.material=material
 		vessels[key]=shape
 	var prop:=MeshInstance3D.new()
@@ -311,6 +316,79 @@ static func serve(actor:Dictionary,prop:Node3D,kind:String,face:Variant,time:flo
 	if kind=="cup":
 		prop.basis=Basis(side.normalized(),-.71*lift) if side.length_squared()>.01 else Basis.IDENTITY
 
+const STUDY_PROPS:={"guild_meeting":"ledger","lecture":"ledger","broadsheet":"notice","star_chart":"stars",
+	"technical_class":"blueprint","timetable":"notice","rail_parcel":"parcel","lab_demo":"tablet","flight_manifest":"clipboard"}
+
+# Build each small object once, with its paper, brass corners, lines and
+# binding batched into a single coloured mesh. No per-resident textures.
+static func block(surface:SurfaceTool,box:BoxMesh,where:Vector3,size:Vector3,tint:Color)->void:
+	var arrays:=box.get_mesh_arrays()
+	var points:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+	var normals:PackedVector3Array=arrays[Mesh.ARRAY_NORMAL]
+	for index:int in arrays[Mesh.ARRAY_INDEX]:
+		surface.set_normal(normals[index])
+		surface.set_color(tint)
+		surface.add_vertex(where+points[index]*size)
+
+static func study_mesh(kind:String)->Mesh:
+	if assets.has(kind):return assets[kind]
+	var shape:=SurfaceTool.new()
+	shape.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var box:=BoxMesh.new()
+	box.size=Vector3.ONE
+	var paper:=Color("e9d8ae")
+	var ink:=Color("403126")
+	var brass:=Color("ca9947")
+	if kind=="parcel":
+		block(shape,box,Vector3.ZERO,Vector3(.34,.18,.26),Color("ad7949"))
+		block(shape,box,Vector3.ZERO,Vector3(.009,.186,.266),paper)
+		block(shape,box,Vector3.ZERO,Vector3(.346,.187,.009),paper)
+		block(shape,box,Vector3(.08,.091,-.064),Vector3(.104,.003,.055),Color("eddfbc"))
+	else:
+		var cover:Color={"ledger":Color("702d22"),"tablet":Color("222837"),"blueprint":Color("1a4c76"),"stars":Color("152849")}.get(kind,ink)
+		var leaf:Color={"tablet":Color("448baf"),"blueprint":cover,"stars":cover}.get(kind,paper)
+		var text:=paper if kind in ["tablet","blueprint","stars"] else ink
+		var thick:=.032 if kind=="ledger" else .011
+		block(shape,box,Vector3(0,-thick*.5,0),Vector3(.312,thick,.233),cover)
+		block(shape,box,Vector3.ZERO,Vector3(.284,.004,.207),leaf)
+		if kind=="stars":
+			for i in 16:
+				var point:=Vector3(.122*sin(2.4*i),.003,.084*cos(4.1*i))
+				block(shape,box,point,Vector3(.009,.002,.009),brass if i%3==0 else paper)
+		else:
+			for i in 6:
+				block(shape,box,Vector3(-.052,.003,.026*(i-2)),Vector3(.139-.014*(i%3),.002,.007),text)
+			block(shape,box,Vector3(.084,.003,.015),Vector3(.062,.002,.091),text)
+			if kind=="ledger":block(shape,box,Vector3(-.142,0.,0.),Vector3(.015,.01,.231),brass)
+			if kind=="clipboard":block(shape,box,Vector3(0.,.004,.095),Vector3(.089,.008,.031),brass)
+	shape.index()
+	var shared:=shape.commit()
+	shared.surface_set_material(0,pigment())
+	assets[kind]=shared
+	return shared
+
+static func hold_study(actor:Dictionary,prop:Node3D,kind:String,face:Variant,time:float)->void:
+	var root:Node3D=actor.root
+	var figure:Node3D=actor.figure
+	var left:=grip(figure,"hand_L")
+	var right:=grip(figure,"hand_R")
+	prop.visible=left!=null and right!=null and face!=null
+	if not prop.visible:return
+	var front:=Vector3(face.x-root.position.x,0.,face.y-root.position.z).normalized()
+	if front==Vector3.ZERO:front=Vector3.BACK
+	var side:=front.cross(Vector3.UP)
+	var parcel:=kind=="parcel"
+	var rise:=sin(time*2.35+float(actor.slot))
+	var height:=1.0+rise*.13 if parcel else 1.16+rise*.022
+	var center:=front*.335+Vector3.UP*height
+	var gap:=side*(.167 if parcel else .139)
+	var weight:=contact_weight(figure)
+	if weight>.01:
+		contact(actor,"hand_L",center-gap,weight)
+		contact(actor,"hand_R",center+gap,weight)
+	prop.position=root.to_local((palm_position(left)+palm_position(right))*.5)+Vector3.UP*(.063 if parcel else .024)
+	prop.basis=Basis(-side,Vector3.UP,front).rotated(-side,0. if parcel else -.48+.055*rise)
+
 static func show_action(actor:Dictionary,action:String,age:int,face:Variant,time:=0.)->void:
 	var figure:Node3D=actor.figure
 	var root:Node3D=actor.root
@@ -329,6 +407,7 @@ static func show_action(actor:Dictionary,action:String,age:int,face:Variant,time
 			var down:=clampf(1.377-stick.position.y,0.,.38)
 			stick.rotation=Vector3(down,figure.rotation.y+(.14 if i==1 else -.14),0.)
 	var kind:="cup" if action=="drink" else "bowl" if action=="eat" else "basket" if action in ["shopping","show_goods","loading"] else "toy" if action in Gestures.THROWS else ""
+	if STUDY_PROPS.has(action):kind=STUDY_PROPS[action]
 	var old:Node3D=actor.get("townProp")
 	var id:="%s_%d"%[kind,age]
 	if old!=null and actor.get("propId")!=id:
@@ -337,9 +416,17 @@ static func show_action(actor:Dictionary,action:String,age:int,face:Variant,time
 		old=null
 	if kind=="":return
 	if old==null:
-		old=vessel(root,kind,age) if kind in ["cup","bowl"] else instance(root,kind,age)
+		if STUDY_PROPS.has(action):
+			var item:=MeshInstance3D.new()
+			item.mesh=study_mesh(kind)
+			root.add_child(item)
+			old=item
+		else:old=vessel(root,kind,age) if kind in ["cup","bowl"] else instance(root,kind,age)
 		actor.townProp=old
 		actor.propId=id
+	if STUDY_PROPS.has(action):
+		hold_study(actor,old,kind,face,time)
+		return
 	if kind in ["cup","bowl"]:
 		serve(actor,old,kind,face,time)
 		return

@@ -19,16 +19,40 @@ const ACTIONS:={"fair":"talk","performance":"bench","fetch_water":"water","learn
 const TRADES:={"lumber":"chop","forester":"plant","quarry":"mine","mine":"mine","coppermine":"mine","tinmine":"mine","coal":"mine","claypit":"dig",
 	"farm":"farm","vegetable_garden":"farm","flax_farm":"farm","berries":"gather","pasture":"herd","study":"study","market":"trade","merchant_house":"trade",
 	"watchtower":"guard","barracks":"train","mason":"dress_stone",
-	"hunter":"hunt","fisher":"fishing","trading_post":"trade","library":"study","scriptorium":"study","well":"water","smith":"forge","bronze_foundry":"forge"}
+	"hunter":"hunt","fisher":"fishing","trading_post":"trade","library":"study","scriptorium":"study","well":"water","smith":"forge","bronze_foundry":"forge",
+	"armor_workshop":"forge","master_workshop":"forge","infirmary":"study","trade_yard":"trade","inn":"talk",
+	"chapel":"talk","keep":"guard","powdermill":"mill","guildhall":"talk","university":"study","academy":"study","school":"study","public_school":"study","high_school":"study",
+	"laboratory":"study","polytechnic":"study","observatory":"study","printer":"study","monastery":"study",
+	"steelworks":"forge","engineworks":"build","electronics_factory":"study","autofactory":"build","powerplant":"study",
+	"refinery":"study","airfield":"study","railstation":"trade","oilwell":"build","nitrate":"mine",
+	"coffee_farm":"farm","cocoa_farm":"farm","silk_farm":"gather","rubber_farm":"gather","spice_garden":"farm",
+	"perfumery":"study","chocolatier":"trade","dairy":"trade","silk_weaver":"trade","windmill":"mill","watermill":"mill"}
 ## Tool (or the recruit's weapon) in the hand at the workplace, put away for the way home.
 static func show_tool(figure: Node3D,kind: String,action: String,working: bool,era: int) -> void:
-	if working and str(figure.get_meta("job_kind",""))!=kind and Humans.is_real(figure):
-		if action in ["train","guard"]:
+	var armed:=action in ["train","guard"]
+	if action in ["study","talk"]:working=false
+	if working and (str(figure.get_meta("job_kind",""))!=kind or int(figure.get_meta("jobVisualAge",-1))!=era) and Humans.is_real(figure):
+		if int(figure.get_meta("jobVisualAge",-1))!=era and figure.has_meta("held_weapon"):
+			var previous:Variant=figure.get_meta("held_weapon")
+			if is_instance_valid(previous):Humans.detach(previous)
+			figure.remove_meta("held_weapon")
+		figure.set_meta("jobVisualAge",era)
+		figure.set_meta("bareHands",false)
+		if armed:
 			figure.set_meta("job_kind",kind)
 			if not figure.has_meta("held_weapon"):preload("res://scripts/world_marker_models.gd").hold_weapon(figure,["spear_flint","spear_bronze","spear_iron","spear_iron","halberd","musket","rifle"][clampi(era,0,6)],1,{})
-		elif action!="study":Humans.equip_job(figure,kind if action!="build" else "builder",era);figure.set_meta("job_kind",kind)
+		else:
+			var tool_kind:=kind
+			if era>=3 and Humans.tool_name(kind,era).is_empty():
+				if action=="farm":tool_kind="farm"
+				elif action=="build":tool_kind="builder"
+				else:figure.set_meta("bareHands",true)
+			elif era<3 and action=="build":tool_kind="builder"
+			if not figure.get_meta("bareHands",false):Humans.equip_job(figure,tool_kind,era)
+			figure.set_meta("job_kind",kind)
 	for held in ["job_tool","held_weapon"]:
-		if figure.has_meta(held) and is_instance_valid(figure.get_meta(held)):(figure.get_meta(held) as Node3D).visible=working
+		if figure.has_meta(held) and is_instance_valid(figure.get_meta(held)):
+			(figure.get_meta(held) as Node3D).visible=working and not figure.get_meta("bareHands",false) and (held=="held_weapon")==armed
 const Residents = preload("res://scripts/settlement_residents.gd")
 const Diplomacy = preload("res://scripts/diplomacy_rules.gd")
 var site: Dictionary = {}
@@ -127,7 +151,7 @@ func refresh_people() -> void:
 		var person: Dictionary=people[index]
 		var young:=Residents.Families.child(person,now)
 		var job:="" if young else str(person.get("jobKind",""))
-		var means:="" if young else str(person.get("means",""))
+		var means:="" if young and era<3 else str(person.get("means",""))
 		if i<actors.size() and actors[i].resident==int(person.id) and actors[i].young==young:
 			actors[i].index=index
 			var figure: Node3D=actors[i].figure
@@ -326,6 +350,13 @@ func update_resident_dialog()->void:
 	activities["fair"]=tr("Visiting the market fair")
 	activities["performance"]=tr("Watching the play")
 	var lines:=PackedStringArray([activities.get(person.activity,"At home"),"Home (%d, %d) m"%[roundi(home.x),roundi(home.y)],work])
+	if person.has("means"):
+		var rank:=Residents.Economy.Society.label(person.means,int(life.get("publicAge",0)))
+		lines.append("%s · %s"%[tr(person.get("profession","Resident")),rank])
+		var wallet:Dictionary=site.get("familyAccounts",{}).get(str(int(person.familyId)),{})
+		if wallet.has("lastExtra"):
+			var good:=preload("res://scripts/research_catalog.gd").good(wallet.lastExtra.good)
+			lines.append(tr("Last family purchase · %s · %.2f gold")%[good,wallet.lastExtra.cost])
 	if job.size()>=2:
 		var metres:=home.distance_to(Vector2(job[0],job[1]))
 		lines.append("From home to work as the crow flies %d m%s"%[roundi(metres)," · long way to work" if metres>=65. else ""])
@@ -527,6 +558,7 @@ func _process(delta: float) -> void:
 			elif act=="work":action="talk"
 			elif plan.get("groundSeated",false):action="sit"
 		if visiting:action={"square_chat":"talk","loading":"shopping","drink":"talk","eat":"talk","parade":"watch_scan"}.get(act,act)
+		if visiting and CivicArt.STUDY_PROPS.has(act):action="shopping" if act=="rail_parcel" else "study"
 		if moving:action="play" if plan.get("chasing",false) and act=="play" else ""
 		var sewing:=false
 		var workpiece: Dictionary={}
@@ -548,7 +580,7 @@ func _process(delta: float) -> void:
 			var age:=int(site.residentLife.get("publicAge",0))
 			var use:=action if visiting else ""
 			if visiting:actor.planCenter=plan.civicCenter-tile_offset
-			CivicArt.show_action(actor,act if visiting and act in ["drink","eat","loading"] else use,age,stage,time)
+			CivicArt.show_action(actor,act if visiting and (act in ["drink","eat","loading"] or CivicArt.STUDY_PROPS.has(act)) else use,age,stage,time)
 			var commons:Node3D=get_parent().commons
 			CivicGames.interact(actor,use,age,stage,commons,time)
 			if visiting and commons!=null:commons.sounds.follow(commons,actor,use,age,time)

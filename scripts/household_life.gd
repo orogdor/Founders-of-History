@@ -3,8 +3,29 @@ const Aside=preload("res://scripts/aside.gd")
 
 const Budget=preload("res://scripts/house_family_budget.gd")
 const Nav=preload("res://scripts/local_navigation.gd")
-const Trades=["smith","weaver","mason","pottery_kiln","tailor","carpenter","saw","jeweler","tannery","bronze_foundry","master_workshop","armor_workshop","bakery","mill","cartwright"]
-const PROFESSIONS={"market":"Merchant","merchant_house":"Merchant","trading_post":"Merchant","trade_yard":"Merchant","farm":"Farmer","pasture":"Farmer","orchard":"Farmer","vegetable_garden":"Farmer","watchtower":"Guard","barracks":"Guard","gatehouse":"Guard","study":"Scholar","school":"Scholar","library":"Scholar","academy":"Scholar","child":"Child"}
+const Trades=["smith","weaver","mason","pottery_kiln","tailor","carpenter","saw","jeweler","tannery","bronze_foundry","master_workshop","armor_workshop","bakery","mill","cartwright",
+	"windmill","silk_weaver","powdermill","siegeworkshop","printer","perfumery","chocolatier",
+	"steelworks","engineworks","autofactory","refinery","powerplant","electronics_factory","laboratory"]
+const PROFESSIONS={"market":"Merchant","merchant_house":"Merchant","trading_post":"Merchant","trade_yard":"Merchant","farm":"Farmer","pasture":"Farmer","orchard":"Farmer","vegetable_garden":"Farmer","watchtower":"Guard","barracks":"Guard","gatehouse":"Guard","study":"Scholar","school":"Scholar","library":"Scholar","academy":"Scholar","child":"Child",
+	"guildhall":"Guild officer","university":"Lecturer","scriptorium":"Scribe","public_school":"Schoolteacher",
+	"high_school":"Secondary teacher","polytechnic":"Technical instructor","observatory":"Astronomer",
+	"railstation":"Station agent","airfield":"Ground crew","oilwell":"Driller","nitrate":"Saltpetre worker",
+	"silk_farm":"Silkworm rearer","spice_garden":"Spice grower","coffee_farm":"Coffee grower","cocoa_farm":"Cacao grower",
+	"rubber_farm":"Rubber tapper","dairy":"Dairy worker","infirmary":"Healer","monastery":"Monastic scholar",
+	"chapel":"Cleric","keep":"Guard","inn":"Innkeeper","harbor":"Harbour worker","dock":"Dockworker","fisher":"Fisher"}
+const Skills:={"windmill":"Miller","silk_weaver":"Silk weaver","powdermill":"Powder maker",
+	"siegeworkshop":"Siege engineer","printer":"Printer","perfumery":"Perfumer","chocolatier":"Chocolatier",
+	"steelworks":"Steelworker","engineworks":"Machinist","autofactory":"Vehicle assembler","refinery":"Refinery operator",
+	"powerplant":"Plant operator","electronics_factory":"Electronics technician","laboratory":"Researcher"}
+
+static func trade_title(kind:String,skill:int,era:int)->String:
+	if not Skills.has(kind):return "Master" if skill>=30 else "Artisan" if skill>=8 else "Apprentice"
+	if skill<8:return "Trainee" if era>=5 else "Apprentice"
+	if skill>=30:
+		if kind=="laboratory":return "Senior researcher"
+		if kind in ["steelworks","engineworks","autofactory","refinery","powerplant","electronics_factory"]:return "Shift supervisor"
+		return "Master"
+	return Skills[kind]
 
 # The same family account survives a change of head. When the last member
 # marries into a different family, move its assets, obligations and titles once.
@@ -35,6 +56,10 @@ static func succession(city:Dictionary,people:Array,shipments:Array=[])->void:
 		var source:Dictionary=accounts[former]
 		var dest:Dictionary=accounts[heir]
 		if source.get("nobleHouse",false):dest.nobleHouse=true
+		# A change of head cannot trigger an extra market distribution.
+		if float(source.get("nextExtra",0))>float(dest.get("nextExtra",0)):
+			dest.nextExtra=source.nextExtra
+			if source.has("lastExtra"):dest.lastExtra=source.lastExtra
 		var inherited:=int(source.get("inheritances",0))+int(heirs[former].direct)
 		dest.inheritances=int(dest.get("inheritances",0))+inherited
 		if heirs[former].direct:
@@ -126,7 +151,10 @@ static func work(person:Dictionary,city:Dictionary,job:Array,by_door:Dictionary,
 	var kind:=str(person.get("jobKind","unemployed"))
 	var site:Dictionary=by_door.get(Vector2i(job[0],job[1]),{}) if job.size()>=2 else {}
 	person.means=Budget.Society.social_class(wallet,int(city.get("reviewEra",0)))
+	var era:=int(city.get("reviewEra",0))
 	person.profession=PROFESSIONS.get(kind,"Labourer" if job.size()>=2 else "Unemployed")
+	if kind=="infirmary" and era>=5:person.profession="Clinician"
+	if kind=="school" and era>=3:person.profession="Schoolteacher"
 	person.wage=0.
 	person.wageGap=0.
 	person.erase("mentorName")
@@ -149,7 +177,7 @@ static func work(person:Dictionary,city:Dictionary,job:Array,by_door:Dictionary,
 					person.erase("mentorName")
 		if not first:skill+=1
 		person.practice[kind]=skill
-		person.profession="Master" if skill>=30 else "Artisan" if skill>=8 else "Apprentice"
+		person.profession=trade_title(kind,skill,era)
 		wage=.85 if skill>=30 else .65 if skill>=8 else .45
 		site.skillBonus=maxf(float(site.get("skillBonus",0)),minf(.15,skill*.005))
 	if first:return
@@ -203,7 +231,7 @@ static func census(city:Dictionary,people:Array,era:int)->void:
 		if not classes.has(key):
 			var wallet:Dictionary=city.familyAccounts.get(key,{})
 			var rank:=Budget.Society.social_class(wallet,era)
-			if rank=="Landed elite" and era>=3:wallet.nobleHouse=true
+			if rank=="Landed elite" and era in [3,4]:wallet.nobleHouse=true
 			classes[key]=rank
 			counts[rank]+=1
 		person.means=classes[key]

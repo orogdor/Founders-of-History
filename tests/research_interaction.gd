@@ -177,7 +177,7 @@ func run():
 	await settle()
 	check(panel.elements.empty.visible and not panel.elements.route.visible and panel.detail.get_parsed_text().is_empty(),"empty results")
 	await tap(panel.age_buttons[6])
-	check(panel.age==6 and panel.elements.start.disabled and panel.elements.queue.disabled and panel.elements.route.disabled,"preview cannot be researched")
+	check(panel.age==6 and panel.elements.start.disabled and panel.elements.queue.disabled and not panel.elements.route.disabled,"modern research offers a route without skipping prerequisites")
 	await tap(panel.age_buttons[0])
 	panel.filter.select(1)
 	panel.branch_changed(1)

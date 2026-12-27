@@ -218,7 +218,7 @@ const ERA_OFFERS:=[[],
 	[{"id":"buy_iron","label":"Buy 8 iron","give":{"gold":20},"get":{"iron":8}},{"id":"sell_weapons","label":"Sell 5 weapons","give":{"weapons":5},"get":{"gold":26}},{"id":"buy_coal","label":"Buy 10 coal","give":{"gold":12},"get":{"coal":10}}],
 	[{"id":"buy_cloth","label":"Buy 6 cloth","give":{"gold":18},"get":{"cloth":6}},{"id":"sell_grain","label":"Sell 20 grain","give":{"grain":20},"get":{"gold":12}}],
 	[{"id":"buy_paper","label":"Buy 8 paper","give":{"gold":20},"get":{"paper":8}},{"id":"buy_spices","label":"Buy 4 spices","give":{"gold":24},"get":{"spices":4}}],
-	[{"id":"buy_steel","label":"Buy 6 steel","give":{"gold":30},"get":{"steel":6}},{"id":"sell_machines","label":"Sell 3 machines","give":{"machines":3},"get":{"gold":40}}],
+	[{"id":"buy_steel","label":"Buy 6 steel","give":{"gold":30},"get":{"steel":6}},{"id":"buy_machines","label":"Buy 3 machines","give":{"gold":48},"get":{"machines":3}},{"id":"sell_machines","label":"Sell 3 machines","give":{"machines":3},"get":{"gold":40}}],
 	[{"id":"buy_fuel","label":"Buy 8 fuel","give":{"gold":28},"get":{"fuel":8}}]
 ]
 

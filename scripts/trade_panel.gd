@@ -230,7 +230,7 @@ func show_orders()->void:
 	goods.add_item(tr("Choose a good"))
 	for key:String in W.Economy.DATA.data.resource_names:
 		if key in ["gold","power"]:continue
-		if Access.DATA.data.goods.has(key) and not Access.eligible(key,age):continue
+		if not Access.cargo_allowed(key,age):continue
 		Art.add_choice(goods,Goods.texture(key),caption(key))
 		goods.set_item_metadata(goods.item_count-1,key)
 		if key==selected:goods.select(goods.item_count-1)
@@ -267,7 +267,7 @@ func show_offers()->void:
 		var reserves:=W.demand(host.game,partner)
 		for key:String in W.city_stock(partner):
 			if key in ["gold","power"] or not W.Economy.DATA.data.resource_names.has(key):continue
-			if Access.DATA.data.goods.has(key) and not Access.eligible(key,age):continue
+			if not Access.cargo_allowed(key,age):continue
 			var surplus:=minf(Policy.export_limit(partner,key),float(W.city_stock(partner)[key])-float(reserves.get(key,0)))
 			if surplus>=1.:choices[key]=int(choices.get(key,0))+floori(surplus)
 	if choices.is_empty():
@@ -309,6 +309,8 @@ func local_price_note(key:String)->String:
 	var trend:=W.Prices.trend(city,key)
 	if trend>0.:summary+=" · "+tr("Persistent shortage")
 	elif trend<0.:summary+=" · "+tr("Persistent surplus")
+	if city.get("marketSpecialties",{}).has(key):summary+=" · "+tr("Local speciality")
+	if city.get("marketInputs",{}).has(key):summary+=" · "+tr("Workshop demand")
 	return summary
 
 func risk_note(risk:float)->String:
@@ -467,6 +469,16 @@ func show_routes()->void:
 	if W.lodging(city):note(tr("Inn · %d min rest, saving %d min per stop.")%[W.INN_REST/60.,(W.CAMP_TIME-W.INN_REST)/60.])
 	else:note(tr("Camp · %d min rest. Staff an inn to shorten the stop.")%[W.CAMP_TIME/60.])
 	note(tr("Entry duty · independent %.1f%% · visiting %.1f%%")%[100.*Policy.rate(city,"independent"),100.*Policy.rate(city,"visitor")])
+	if age>=3:
+		var depots:=[tr("Village cart"),tr("Carters' inn"),tr("Trade yard"),tr("Station depot"),tr("Freight depot")]
+		for key:String in city.get("districts",{}):
+			var ctx:Dictionary=city.districts[key]
+			if not ctx.has("village"):continue
+			var village:Dictionary=ctx.village
+			var stage:=clampi(int(village.get("stage",0)),0,depots.size()-1)
+			var waiting:=0.
+			for quantity in ctx.get("villageStore",{}).values():waiting+=float(quantity)
+			note(tr("%s · %s · %.1f in store · %.0f per cart · %d deliveries")%[key,depots[stage],waiting,village.get("payload",8.),ctx.get("completedCollections",0)])
 	if city.has("exchange"):
 		var ledger:Dictionary=city.exchange.get("ledger",{})
 		var capital:=Market.investment_funds(city)
@@ -687,7 +699,7 @@ func find_food()->void:
 		var stock:=W.city_stock(other)
 		var need:=W.demand(host.game,other)
 		for key:String in W.Economy.DATA.data.food_keys:
-			if Access.DATA.data.goods.has(key) and not Access.eligible(key,age):continue
+			if not Access.cargo_allowed(key,age):continue
 			var surplus:=minf(Policy.export_limit(other,key),float(stock.get(key,0))-float(need.get(key,0)))
 			var offered:=minf(12.,floorf(surplus))*float(W.Economy.DATA.data.food_nutrition[key])
 			if offered>meals:

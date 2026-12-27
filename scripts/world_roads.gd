@@ -11,15 +11,30 @@ const REVIEW_SECONDS:=180.0
 const RECENT_SECONDS:=REVIEW_SECONDS*3.0
 const WORK_GAIN:=8.0
 
+# Permanent work on a fully paved trade road, in addition to the crew's
+# normal stone bill. A road crossing the border benefits both sides. The
+# improvements stay with the segment when it changes owner.
+const SURFACING:=[
+ {"age":3,"tech":"city_trade","materials":{"cutstone":2.}},
+ {"age":4,"tech":"postal_relays","materials":{"cutstone":2.,"plank":2.}},
+ {"age":5,"tech":"steam_engine","materials":{"cutstone":2.,"steel":1.,"machines":1.}},
+ {"age":6,"tech":"motorway_networks","materials":{"steel":2.,"machines":1.,"fuel":2.}},
+]
+const ROAD_BONUS:=[0.,.04,.07,.10,.14]
+const STORE_MINIMUM:={"cutstone":5.,"plank":20.,"steel":12.,"machines":10.,"fuel":12.}
+
 # Merchants must be on the actual tile of a staffed inn. A district's
 # overnight stay is still accounted for by its parent town.
 static func rest_stop(city:Dictionary,cargo:Dictionary)->bool:
+ if city.get("besieged",false) or city.get("tradeDisabled",false):return false
  var place:Dictionary=city
  if int(city.c)!=int(cargo.c) or int(city.r)!=int(cargo.r):
   place=city.get("districts",{}).get("%d:%d"%[int(cargo.c),int(cargo.r)],{})
  if place.is_empty() or place.get("besieged",false) or place.get("tradeDisabled",false):return false
+ if place.get("team",city.get("team"))!=city.get("team"):return false
  for building:Dictionary in place.get("economy",{}).get("buildings",[]):
-  if building.type in ["taberna","inn","hotel"] and Access.open(building):return true
+  if building.type not in ["taberna","inn","hotel"] or building.get("shopClosed",false):continue
+  if building.get("team",city.get("team"))==city.get("team") and Access.open(building):return true
  return false
 
 static func road_key(a: Dictionary,b: Dictionary) -> String:
@@ -47,9 +62,13 @@ static func road_strength(state: Dictionary,a: Dictionary,b: Dictionary,now: flo
  return age_traffic(float(edge.heat),now-float(edge.last)) if edge!=null else 0.0
 
 static func road_boost(state: Dictionary,a: Dictionary,b: Dictionary,now: float) -> float:
- if not state.get("portRoads",{}).is_empty() and state.portRoads.has(road_key(a,b)):return 1.8
- var level:=road_level(road_strength(state,a,b,now))
- return SPEEDS[level]
+ var key:=road_key(a,b)
+ if state.get("portRoads",{}).has(key):return 1.8
+ var edge:Dictionary=state.get("worldRoads",{}).get(key,{})
+ if edge.is_empty():return SPEEDS[0]
+ var level:=road_level(age_traffic(float(edge.heat),now-float(edge.last)))
+ if level<4:return SPEEDS[level]
+ return SPEEDS[level]+ROAD_BONUS[clampi(int(edge.get("surfaceGrade",0)),0,SURFACING.size())]
 
 static func record_step(state: Dictionary,a: Dictionary,b: Dictionary,kind: String,now: float) -> void:
  if absi(int(a.c)-int(b.c))+absi(int(a.r)-int(b.r))!=1:return
@@ -87,6 +106,26 @@ static func traffic(state:Dictionary,point:Dictionary,now:float)->Dictionary:
   if now-float(edge.get("lastFreight",-INF))<=RECENT_SECONDS:freight+=1
  return {"use":busy,"links":links,"freight":freight}
 
+# Calculate once per crew search, outside the hot movement path. Use the
+# best affordable local treatment, never downgrade an existing segment.
+static func surface_grade(state:Dictionary,city:Dictionary)->int:
+ var team:=int(city.team)
+ var age:=int(state.ages[team])
+ if age<3 or team>=state.get("research",[]).size():return 0
+ var known:Variant=state.research[team].get("known",[])
+ var stock:Dictionary=city.economy.realms[team].resources
+ for i in range(SURFACING.size()-1,-1,-1):
+  var course:Dictionary=SURFACING[i]
+  if age<int(course.age) or course.tech not in known:continue
+  var affordable:=true
+  for key:String in course.materials:
+   var reserve:=maxf(float(STORE_MINIMUM[key]),float(city.get("transitionReserve",{}).get(key,0)))
+   if float(stock.get(key,0))-float(course.materials[key])<reserve:
+    affordable=false
+    break
+  if affordable:return i+1
+ return 0
+
 # A crew may work one link farther along a road to a neighbouring district.
 # Bronze crews can build a trunk route. Iron crews can finish a paved road.
 static func repair_job(state:Dictionary,city:Dictionary,ctx:Dictionary,now:float,worked:Dictionary={})->Dictionary:
@@ -94,6 +133,7 @@ static func repair_job(state:Dictionary,city:Dictionary,ctx:Dictionary,now:float
  var best:={}
  var score:=0.
  var level:=3 if int(state.ages[city.team])==1 else 4
+ var available_grade:=-1
  var sources:=[ctx]
  var streets:Dictionary=state.get("worldRoads",{})
  for offset:Vector2i in OFFSETS:
@@ -110,12 +150,19 @@ static func repair_job(state:Dictionary,city:Dictionary,ctx:Dictionary,now:float
    var edge:Dictionary=streets[key]
    if now-float(edge.get("lastPass",edge.last))>RECENT_SECONDS:continue
    var use:=age_traffic(float(edge.heat),now-float(edge.last))
-   if use<=0. or road_level(use)>=level:continue
+   if use<=0.:continue
+   var recent_freight:=now-float(edge.get("lastFreight",-INF))<=RECENT_SECONDS
+   var grade:=0
+   if road_level(use)>=level:
+    if level<4 or not recent_freight:continue
+    if available_grade<0:available_grade=surface_grade(state,city)
+    if available_grade<=int(edge.get("surfaceGrade",0)):continue
+    grade=available_grade
    var priority:=use
-   if now-float(edge.get("lastFreight",-INF))<=RECENT_SECONDS:priority+=75.
+   if recent_freight:priority+=75.
    if road_level(use+WORK_GAIN)>road_level(use):priority+=12.
    if priority>score:
-    best={"start":source,"end":point,"key":key}
+    best={"start":source,"end":point,"key":key,"grade":grade}
     score=priority
  return best
 
@@ -145,6 +192,11 @@ static func maintain(state:Dictionary,city:Dictionary)->int:
    var best:=repair_job(state,city,ctx,now,worked)
    if best.is_empty():continue
    stock.stone-=1.
+   if best.grade>0:
+    var materials:Dictionary=SURFACING[best.grade-1].materials
+    for key:String in materials:stock[key]-=materials[key]
+    state.worldRoads[best.key].surfaceGrade=best.grade
+    state.roadRevision=int(state.get("roadRevision",0))+1
    record_step(state,best.start,best.end,"roadworks",now)
    worked[best.key]=true
    b.lastRoadSegment=best.key

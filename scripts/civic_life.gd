@@ -15,7 +15,12 @@ const LABELS:={
 	"hoop_toss":"Throwing hoops","skittles":"Playing skittles","ball_kick":"Kicking a ball",
 	"cheer":"Cheering on a friend","lyre":"Plucking the lyre",
 	"psaltery":"Playing the psaltery","dulcimer":"Playing the hammered dulcimer",
-	"piano":"Playing the keyboard"
+	"piano":"Playing the keyboard",
+	"guild_meeting":"Reviewing the guild ledger","lecture":"Attending a public lecture",
+	"broadsheet":"Reading a printed notice","star_chart":"Consulting a star chart",
+	"technical_class":"Studying a machine drawing","timetable":"Checking train times",
+	"rail_parcel":"Handling a railway parcel","lab_demo":"Following a science demonstration",
+	"flight_manifest":"Checking the flight manifest"
 }
 
 static func spot(group:Array,p:Dictionary,offset:Vector2,face:Vector2,action:String)->void:

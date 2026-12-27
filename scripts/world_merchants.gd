@@ -67,12 +67,13 @@ static func demand(state: Dictionary,city: Dictionary) -> Dictionary:
 	var basket:=0.
 	for key:String in Needs.DATA.data.goods:
 		if key in Economy.DATA.data.food_keys:basket+=float(need.get(key,0))
-	var limit:=Economy.storage_limit(buildings(city),"bread")*.4
+	var sites:=buildings(city)
+	var limit:=Economy.storage_limit(sites,"bread")*.4
 	if basket>limit:
 		for key:String in Needs.DATA.data.goods:
 			if key in Economy.DATA.data.food_keys and need.has(key):need[key]=maxf(1.,floorf(need[key]*limit/basket))
 	if age>=1:need.pottery=maxf(3,pop*0.3)
-	for b in buildings(city):
+	for b in sites:
 		if not b.get("ready",false) or b.get("disabled",false) or b.get("virtual",false) or float(b.get("hp",0))<=0:continue
 		var input: Dictionary=Economy.DATA.data.buildings.get(b.type,{}).get("input",{})
 		for key in input:need[key]=maxf(float(need.get(key,0)),float(input[key])*(12 if b.type in ["steelworks","engineworks","powerplant","refinery"] else 4))
@@ -90,7 +91,7 @@ static func demand(state: Dictionary,city: Dictionary) -> Dictionary:
 				var target:=float(costs[key])
 				if team==0:target=minf(target,float(city_stock(city).get(key,0)))
 				need[key]=maxf(float(need.get(key,0)),target)
-	var requests: Array=[city.get("aiImportRequestsV128",{}),city.get("importRequests",{})]
+	var requests: Array=[city.get("aiImportRequestsV128",{}),city.get("importRequests",{}),city.get("marketInputs",{})]
 	if team>0:requests.append(city.get("transitionReserve",{}))
 	if team>0 and float(state.get("time",0.))<float(city.get("bridgeSupplyUntil",0.)) and not city.get("besieged",false):
 		requests.append(city.get("bridgeSupply",{}))
@@ -104,6 +105,8 @@ static func demand(state: Dictionary,city: Dictionary) -> Dictionary:
 	for agreement:Dictionary in city.get("supplyAgreements",{}).values():
 		if agreement.get("automatic",false):continue
 		need[agreement.key]=maxf(float(agreement.target),float(need.get(agreement.key,0)))
+	for key:String in need.keys():
+		if not Needs.Access.cargo_allowed(key,age):need.erase(key)
 	return need
 
 static func trade_signals(state: Dictionary,city: Dictionary) -> Dictionary:
@@ -130,7 +133,8 @@ static func unit_quote(key:String,held:float,target:float,surplus:float,reserve:
 	var abundance:=clampf(surplus/maxf(8.,reserve),0.,2.)
 	var premium:=Prices.premium(buyer,key)+maxf(0.,Prices.trend(buyer,key))
 	var discount:=minf(0.,Prices.trend(seller,key))*minf(1.,abundance)
-	var factor:=1.+(.40+premium)*shortage-.16*abundance+discount
+	var regional:=Prices.regional(buyer,key,1.-shortage)+Prices.regional(seller,key,1.+abundance)
+	var factor:=1.+(.40+premium)*shortage-.16*abundance+discount+regional
 	return snappedf(float(UNIT_VALUE.get(key,1.))*factor,0.01)
 
 static func import_quote(state:Dictionary,buyer:Dictionary,seller:Dictionary,key:String)->float:
@@ -141,17 +145,12 @@ static func import_quote(state:Dictionary,buyer:Dictionary,seller:Dictionary,key
 	return unit_quote(key,held,target,surplus,reserve,buyer,seller)
 
 static func incoming_goods(state:Dictionary,city:Dictionary)->Dictionary:
-	var result:Dictionary={}
-	for cargo:Dictionary in state.get("shipments",[]):
-		if cargo.has("privateFamily") or cargo.get("to",-1)!=city.id:continue
-		if cargo.has("exchangeCity") and (cargo.get("returning",false) or not cargo.get("sell",false)):continue
-		for key:String in cargo.get("goods",{}):result[key]=float(result.get(key,0))+float(cargo.goods[key])
-	return result
+	return Needs.Access.incoming_goods(state,city)
 
 # Quote and accept against the same available stock, storage, and funds.
 # Other shipments already travelling to this town also need space.
 static func offer(state:Dictionary,city:Dictionary,source:Dictionary,key:String)->Dictionary:
-	if key in ["power","gold"] or not Economy.DATA.data.resource_names.has(key):return {}
+	if not Needs.Access.cargo_allowed(key,int(state.ages[city.team])) or not Economy.DATA.data.resource_names.has(key):return {}
 	if city.id==source.id or city.get("tradeDisabled",false) or source.get("tradeDisabled",false):return {}
 	if state.has("explored") and not Taxes.connected(state,city,source):return {}
 	if not Diplomacy.merchant_access(state,int(city.team),source):return {}
@@ -175,7 +174,7 @@ static func request_import(state: Dictionary,city: Dictionary,source: Dictionary
 	return true
 
 static func agree(state:Dictionary,city:Dictionary,source:Dictionary,key:String,target:float)->bool:
-	if not Taxes.connected(state,city,source) or key in ["power","gold"] or not Economy.DATA.data.resource_names.has(key):return false
+	if not Taxes.connected(state,city,source) or not Needs.Access.cargo_allowed(key,int(state.ages[city.team])) or not Economy.DATA.data.resource_names.has(key):return false
 	if target<1. or target>Economy.storage_limit(buildings(city),key):return false
 	if not city.has("supplyAgreements"):city.supplyAgreements={}
 	city.supplyAgreements[key]={"source":source.id,"target":target,"key":key}
@@ -504,7 +503,11 @@ static func renew_supply(state:Dictionary,town:Dictionary,towns:Array,targets:Di
 	var stock:=city_stock(town)
 	var best:Dictionary={}
 	var score:=0.
-	for key:String in ["bread","wood","stone","plank","iron","bronze","grain","fish","meat","copper","tin","clay"]:
+	var goods:=["bread","wood","stone","plank","iron","bronze","grain","fish","meat","copper","tin","clay"]
+	for orders:Dictionary in [town.get("transitionReserve",{}),town.get("marketInputs",{})]:
+		for good:String in orders:
+			if good not in goods:goods.append(good)
+	for key:String in goods:
 		if deals.has(key):continue
 		var goal:=float(targets[town.id].get(key,0))
 		var gap:=goal-float(stock.get(key,0))-float(inbound.get(key,0))
@@ -515,7 +518,7 @@ static func renew_supply(state:Dictionary,town:Dictionary,towns:Array,targets:Di
 			if spare<2.:continue
 			var price:=0. if town.team==source.team else import_quote(state,town,source,key)
 			if price>0. and Taxes.funds(town)<price*2.:continue
-			var priority:=2. if town.get("transitionReserve",{}).has(key) else 1.
+			var priority:=2. if town.get("transitionReserve",{}).has(key) else 1.25 if town.get("marketInputs",{}).has(key) else 1.
 			var value:=priority*minf(gap,spare)/goal/(1.+distance(town,source)*.035+price*.2)
 			if value>score:
 				score=value
@@ -606,6 +609,7 @@ static func plan(state: Dictionary,find_path: Callable,cells: Array=[],distances
 			if sending_aid:requests=[]
 			for rank in requests:
 				var key: String=rank.key
+				if not need.has(key) and not Needs.Access.cargo_allowed(key,int(state.ages[destination.team])):continue
 				var goal:=float(need.get(key,0))
 				var agreement:Dictionary=destination.get("supplyAgreements",{}).get(key,{})
 				if not once.is_empty() and key==once.key:

@@ -224,18 +224,22 @@ static func hire_in_peace(state:Dictionary,city:Dictionary)->bool:
 static func open_shop(b:Dictionary)->bool:
 	return b.get("ready",false) and not b.get("disabled",false) and not b.get("virtual",false) and float(b.get("hp",0))>0.
 
-const SMITHIES:={"bronze_foundry":"bronze","smelter":"iron","smith":"weapons"}
+const SMITHIES:={"bronze_foundry":"bronze","smelter":"iron","smith":"weapons","powdermill":"gunpowder","steelworks":"steel","engineworks":"machines","autofactory":"vehicles","refinery":"fuel"}
 ## The town orders metal from its own craftsmen: it buys what they have made, and a
 ## shop that closed for want of custom gets an advance to open again.
 static func order_arms(state:Dictionary,city:Dictionary)->void:
 	Aside.breathe()
 	var team:=int(city.team)
 	var age:=int(state.ages[team])
-	if age<1 or age>3 or float(state.time)<float(city.get("armsReviewAt",0)):return
+	if age<1 or float(state.time)<float(city.get("armsReviewAt",0)):return
 	city.armsReviewAt=float(state.time)+36.
 	var old:=old_squads(state,team)
 	var goal:=clampf(6.+old*3.,12.,45.)
-	city.armsBronze=goal if age<=2 else 12.
+	city.armsBronze=goal if age<=2 else 0.
+	var targets:Dictionary={"bronze":goal} if age==1 else {"bronze":goal,"iron":goal,"weapons":12.}
+	if age>=3:
+		targets=preload("res://scripts/ai_growth_policy.gd").arms_metal(city,age)
+		if targets.is_empty():return
 	var stock:Dictionary=city.economy.realms[team].resources
 	var sites:=District.all_buildings(city)
 	if not sites.any(func(b):return open_shop(b) and (b.type in ["barracks","archery"] or SMITHIES.has(b.type))):return
@@ -243,7 +247,7 @@ static func order_arms(state:Dictionary,city:Dictionary)->void:
 	for shop:Dictionary in sites:
 		if not SMITHIES.has(shop.type) or not open_shop(shop):continue
 		var good:String=SMITHIES[shop.type]
-		var target:=goal if good!="weapons" else 12.
+		var target:=float(targets.get(good,0.))
 		var missing:=target-float(stock.get(good,0))
 		if missing<=0.:continue
 		if shop.has("tenure") and float(stock.get("gold",0))>=60. and float(shop.get("arsenalOrderAt",-INF))+240.<=float(state.time):
@@ -255,8 +259,8 @@ static func order_arms(state:Dictionary,city:Dictionary)->void:
 				shop.shopClosed=false
 				shop.lossReviews=0
 				shop.arsenalOrderAt=state.time
-	for good:String in (["bronze"] if age==1 else ["bronze","iron","weapons"]):
-		var missing:=(goal if good!="weapons" else 12.)-float(stock.get(good,0))
+	for good:String in targets:
+		var missing:=float(targets[good])-float(stock.get(good,0))
 		if missing>0.:Market.buy_for_planner(city,good,missing)
 
 ## Old squads in a garrison town are re-equipped as soon as the metal is there. This

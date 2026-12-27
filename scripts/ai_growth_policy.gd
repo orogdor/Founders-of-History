@@ -120,8 +120,12 @@ static func source_staffed(type:String,buildings:Array)->bool:
 
 # The metal a rival's barracks need for soldiers of its own era.
 static func arms_metal(city:Dictionary,age:int)->Dictionary:
-	if age<1 or age>2:return {}
+	if age<1:return {}
 	for b:Dictionary in city.economy.buildings:
-		if b.type in ["barracks","archery"] and b.get("ready",false) and not b.get("disabled",false) and float(b.get("hp",0))>0.:
+		if b.type in ["barracks","archery","crossbow_range","siegeworkshop","armor_workshop"] and b.get("ready",false) and not b.get("disabled",false) and float(b.get("hp",0))>0.:
+			if age>=6:return {"steel":24.,"machines":6.,"fuel":12.,"vehicles":2.,"weapons":8.}
+			if age==5:return {"steel":18.,"gunpowder":14.,"machines":2.}
+			if age==4:return {"iron":19.,"gunpowder":12.,"weapons":6.}
+			if age==3:return {"iron":14.,"weapons":9.}
 			return {"bronze":12.} if age==1 else {"bronze":6.,"iron":12.}
 	return {}

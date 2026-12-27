@@ -186,16 +186,17 @@ static func investment_funds(city:Dictionary)->float:
 
 static func investment_target(city:Dictionary,kind:String)->bool:
 	if kind in ["house","field"] or not eligible(kind):return false
+	if city.has("reviewEra") and int(Economy.Access.BUILD_AGE.data.age.get(kind,0))>int(city.reviewEra):return false
 	if kind in TRADING_SITES or kind in ["inn","taberna"]:return true
 	var spec:Dictionary=Economy.DATA.data.buildings.get(kind,{})
 	var key:=str(spec.get("out",""))
-	if key.is_empty():return false
+	if key.is_empty() or key=="power":return false
 	var export_order:Dictionary=city.get("exchange",{}).get("wanted",{}).get(key,{})
 	var price:=unit_price(city,key)
 	var inputs:=basket(city,spec.get("input",{}))+.1*float(spec.get("workers",1))
 	var local_sale:=price*(1.-float(city.get("goodsTax",{}).get(key,.1)))
 	if local_sale*float(spec.get("rate",1))<=inputs:return false
-	return price>float(Prices.UNIT_VALUE.get(key,1.)) or (float(export_order.get("qty",0))>=2. and float(export_order.get("price",0))>price)
+	return price>float(Prices.UNIT_VALUE.get(key,1.)) or float(city.get("marketInputs",{}).get(key,0))>float(city.economy.realms[city.team].resources.get(key,0)) or (float(export_order.get("qty",0))>=2. and float(export_order.get("price",0))>price)
 
 # Called only after placement and payment, never when previewing a bid.
 static func record_investment(city:Dictionary,building:Dictionary,family:String,fee:float)->void:
@@ -562,7 +563,7 @@ static func review_prices(city:Dictionary,sites:Array)->void:
 	# has left the seller's cupboard and the stock key is absent.
 	# Do not count the same material twice when an import order is
 	# already intended to build up a reserve or fulfil a contract.
-	for request:Dictionary in [city.get("transitionReserve",{}),city.get("importRequests",{}),city.get("aiImportRequestsV128",{})]:
+	for request:Dictionary in [city.get("marketInputs",{}),city.get("transitionReserve",{}),city.get("importRequests",{}),city.get("aiImportRequestsV128",{})]:
 		for key:String in request:demand[key]=maxf(float(demand.get(key,0)),float(request[key]))
 	for contract:Dictionary in city.get("supplyAgreements",{}).values():
 		demand[contract.key]=maxf(float(demand.get(contract.key,0)),float(contract.target))

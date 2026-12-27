@@ -7542,7 +7542,7 @@ func buy_planner_supplies(city:Dictionary)->void:
 		if float(stock.get(good,0))<target:
 			LandMarket.buy_for_planner(city,good,target-float(stock.get(good,0)))
 	var active:Variant=game.research[int(city.team)].get("active")
-	if active in ["bronze","iron"]:
+	if active!=null and EraEconomy.DATA.data.era_techs.has(active):
 		var deficit:=EraEconomy.age_deficit(game,int(city.team),active)
 		for material:String in deficit:
 			if material!="bread":LandMarket.buy_for_planner(city,material,float(deficit[material]))

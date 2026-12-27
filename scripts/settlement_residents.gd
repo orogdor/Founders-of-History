@@ -109,6 +109,8 @@ static func prepare(site: Dictionary, now: float, age:=0) -> Dictionary:
 		var village_houses:=0
 		var jobs := [];var work_sites:=[];var work_total:=0.
 		var square := [0, 7]
+		var secondary:Array=[]
+		var public_school:Array=[]
 		var front:=Vector2.DOWN
 		var school: Array=[];var leisure: Array=[];var well_door:Array=[]
 		var meal_site:=square;var supplied:bool=not site.economy.realms[int(site.team)].get("needsShortage",false) if city else true
@@ -140,7 +142,12 @@ static func prepare(site: Dictionary, now: float, age:=0) -> Dictionary:
 					if not b.get("disabled",false) and assigned>0:
 						work_sites.append({"point":door,"amount":assigned,"kind":str(b.type)});work_total+=assigned
 			if b.type=="well" and not b.get("disabled",false):well_door=door
-			if b.type in ["school","public_school","academy"] and not b.get("disabled",false):school=door
+			if b.type in ["school","public_school","academy","high_school"] and not b.get("disabled",false):
+				if age<3 and b.type=="academy":school=door
+				elif age>=int(preload("res://data/build_rules.json").data.age[b.type]) and float(b.get("assigned",0))>=.25:
+					if b.type=="high_school":secondary=door
+					elif b.type=="public_school":public_school=door
+					else:school=door
 			if b.type in ["inn","taberna","trading_post","market","chapel","well","story_circle","theater"] and not b.get("disabled",false):leisure.append(door)
 			if b.type in ["market","trading_post","merchant_house"] and not b.get("disabled",false):meal_site=door
 		if not city and not site.has("residentPopulation"):
@@ -187,7 +194,10 @@ static func prepare(site: Dictionary, now: float, age:=0) -> Dictionary:
 		life.familyHomes=family_homes
 		life.unitLimits=unit_limits
 		life.jobs = jobs;life.jobKinds=job_kinds;life.supplied=supplied;life.mealSite=meal_site
+		if not public_school.is_empty():school=public_school
 		life.square = square;life.school=school;life.leisure=leisure
+		life.secondarySchool=secondary
+		life.publicSchool=public_school
 		life.squareFront=[front.x,front.y]
 		life.drawWater=city and site.get("waterFetchSource","")=="well";life.wellDoor=well_door
 		life.layoutAt = now + (20.0 if city else 60.0)
@@ -280,7 +290,11 @@ static func baseline_routine(person: Dictionary, life: Dictionary, now: float) -
 		return {"activity":"eat","goal":home} if life.get("supplied",true) else {"activity":"hungry","goal":point(life.get("mealSite",life.square))}
 	if hour>=19.0:return {"activity":"family","goal":home}
 	if Families.child(person,now):
-		if hour<12.0 and not life.get("school",[]).is_empty():return {"activity":"learn","goal":point(life.school)}
+		var school:Array=life.get("school",[])
+		var older:=float(person.get("adultAt",0))-now<=Families.DAY*2.
+		if older and not life.get("secondarySchool",[]).is_empty():school=life.secondarySchool
+		var full_day:bool=not school.is_empty() and (school==life.get("secondarySchool",[]) or school==life.get("publicSchool",[]))
+		if not school.is_empty() and (hour<12. or (full_day and hour<15.)):return {"activity":"learn","goal":point(school)}
 		return {"activity":"play","goal":square+Vector2(id%4-2,2+id%3)}
 	if hour < 17.0:
 		var workplace:=job_for(person,life)
@@ -469,14 +483,14 @@ static func move_resident(state: Dictionary, site: Dictionary, person: Dictionar
 		if plan.activity == "panic":
 			until = minf(until, float(person.until))
 		else:
-			if life.has("commons"):
+			if life.has("commons") or int(life.get("places",{}).get("age",0))>=3:
 				var actual:=fposmod(480.+start,1440.)
 				for edge in [420.,480.,720.,780.,900.,1020.,1080.,1140.,1200.,1440.]:
 					if actual+.00001<edge:
 						until=minf(until,start+edge-actual)
 						break
 			var minute := fposmod(480.0 + start - float(person.phase) - Shifts.offset(str(person.get("jobKind","")),int(person.id)), 1440)
-			for boundary in [360,372,420,480,720,732,780,1020,1080,1140,1260,1800]:
+			for boundary in [360,372,420,480,720,732,780,900,1020,1080,1140,1260,1800]:
 				if boundary > minute + 0.00001:
 					until = minf(until, start + boundary - minute)
 					break

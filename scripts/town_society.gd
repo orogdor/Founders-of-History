@@ -17,14 +17,51 @@ static func disposable(wallet:Dictionary)->float:
 static func social_class(wallet:Dictionary,era:int)->String:
 	var wealth:=disposable(wallet)
 	var estates:=int(wallet.get("holdings",0))
-	if era>=1 and ((estates>=2 and wealth>=ESTATE_WEALTH) or (era>=3 and estates>0 and wallet.get("nobleHouse",false))):
+	if era>=1 and ((estates>=2 and wealth>=ESTATE_WEALTH) or (era in [3,4] and estates>0 and wallet.get("nobleHouse",false))):
 		return "Landed elite"
 	return "Prosperous" if wealth>=38. else "Modest" if wealth>=6. else "Poor"
 
 static func label(rank:String,era:int)->String:
-	if rank=="Landed elite" and era>=3:return TranslationServer.translate("Nobility")
+	if rank=="Landed elite":
+		if era>=6:return TranslationServer.translate("Business owners")
+		if era==5:return TranslationServer.translate("Proprietors")
+		if era>=3:return TranslationServer.translate("Nobility")
 	if rank=="Modest":return TranslationServer.translate("Middle class")
 	return TranslationServer.translate(rank)
+
+# Small discretionary orders at the same staffed market as the family
+# meal. Earlier goods remain on sale. A household spends only spare gold
+# and leaves enough stock for the next two ordinary market distributions.
+const ORDERS:=[
+	["silkcloth","sugar","cinnamon","cloves","spiced_wine"],
+	["perfume","tea","cacao_drink"],
+	["chocolate"],
+	["electronics"]]
+static func buy_extra(city:Dictionary,realm:Dictionary,wallet:Dictionary,era:int,rank:String)->void:
+	var now:=float(city.get("reviewTime",0))
+	if era<3 or now<float(wallet.get("nextExtra",0)) or realm.get("needsShortage",false):return
+	var budget:=minf(disposable(wallet)-8.,.08 if rank=="Modest" else .18)
+	if budget<=0.:return
+	var stock:Dictionary=realm.resources
+	var reserve:=.04*float(realm.get("pop",0))
+	var choice:=""
+	var best:=-INF
+	for period in range(mini(era,6)-2):
+		for good:String in ORDERS[period]:
+			if float(stock.get(good,0))<reserve+.02 or not Access.eligible(good,era):continue
+			var price:=float(city.get("localQuotes",{}).get(good,1.))
+			if price<=0. or price*.02>budget:continue
+			var score:=float(period)+(price if rank!="Modest" else -price)
+			if wallet.get("lastExtra",{}).get("good")==good:score-=5.
+			if score>best:best=score;choice=good
+	if choice.is_empty():return
+	var cost:=.02*float(city.get("localQuotes",{}).get(choice,1.))
+	stock[choice]-=.02
+	stock.gold=float(stock.get("gold",0))+cost
+	wallet.gold-=cost
+	wallet.lastExtra={"good":choice,"at":now,"cost":cost}
+	wallet.nextExtra=now+300.
+	Access.record(realm,choice)
 
 # The purchase replaces part of the current meal. A closed market, empty
 # purse or missing product always falls back to the ordinary ration.
@@ -32,6 +69,7 @@ static func order(city:Dictionary,realm:Dictionary,wallet:Dictionary,meal:float)
 	if meal<=.00001 or wallet.is_empty() or realm.get("foodShortage",false):return 0.
 	var era:=int(city.get("reviewEra",0))
 	var rank:=social_class(wallet,era)
+	if era>=3:buy_extra(city,realm,wallet,era,rank)
 	var budget:=minf(disposable(wallet)-6.,float({"Modest":.04,"Prosperous":.12,"Landed elite":.18}.get(rank,0.)))
 	if budget<=0.:return 0.
 	var stock:Dictionary=realm.resources

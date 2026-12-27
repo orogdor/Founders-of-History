@@ -76,7 +76,7 @@ func routes()->void:
 			if t.has("artBuilding"):check(kind in Catalog.affected(id),"missing workplace link "+id)
 	check(products.size()==Catalog.Market.DATA.data.goods.size() and recipes.size()==Catalog.Market.LINES.size(),"incomplete trading catalogue")
 	for kind:String in catalog.initial:items[kind]=true
-	check(Catalog.for_building("house")==["frame_joints","courtyard_drains","tenement_frames"],"housing preview leaked or missing topic")
+	check(Catalog.for_building("house")==["frame_joints","courtyard_drains","tenement_frames","modular_frames"],"housing preview leaked or missing topic")
 	check("stagecraft" in Catalog.for_building("theater") and "shared_stories" in Catalog.for_building("story_circle"),"missing venue link")
 	check("tannery" in Catalog.affected("hide_dressing") and "hide_dressing" in Catalog.for_building("tannery"),"hide bonus not linked to tannery")
 	for kind:String in items:
@@ -140,7 +140,7 @@ func routes()->void:
 						clear=false
 						break
 			check(direct and clear,"route crosses card or goes backwards "+edge.from+" "+edge.to)
-	check(all.size()==DATA.data.techs.size() and available==159 and branches.size()==8,"unexpected coverage")
+	check(all.size()==DATA.data.techs.size() and available==DATA.data.techs.size() and branches.size()==8,"unexpected coverage")
 	check(r.known.is_empty() and r.active==null and r.queue.is_empty(),"planning changed game state")
 	for lang in ["en","et"]:
 		TranslationServer.set_locale(lang)
@@ -355,7 +355,7 @@ func bonuses()->void:
 	venue.disabled=true
 	town.economy.buildings=[venue]
 	check(is_equal_approx(Rules.science_rate(game,0),Rules.city_science(town,r.known).total) and is_equal_approx(Rules.science_rate(game,0),32.4),"disabled venue or incorrect city total")
-	r.known=["frame_joints","courtyard_drains","tenement_frames"]
+	r.known=["frame_joints","courtyard_drains","tenement_frames","modular_frames"]
 	check(is_equal_approx(Effects.building_rate(r.known,{"type":"house"}),1.16),"ground floor")
 	check(is_equal_approx(Effects.building_rate(r.known,{"type":"house","houseDesignV354":{"upper":{"rooms":[{}]}}}),1.31),"extra storey")
 	check(Effects.building_rate(r.known,{"type":"study"})==1.,"construction bonus leaked")
@@ -385,12 +385,13 @@ func rivals()->void:
 		var r:Dictionary=game.research[1]
 		for kind in ["tailor","house","story_circle","market","mason","weaver","vegetable_garden"]:
 			city.economy.buildings.append({"type":kind,"assigned":1,"ready":true,"hp":1.})
-		for step in 170:
+		city.economy.realms[1].resources.merge({"plank":500.,"iron":200.,"steel":50.,"machines":25.},true)
+		for step in DATA.data.techs.size()+5:
 			game.time+=10000.
 			var topic=AI.plan(game,1,seed_id==2)
 			if topic==null:break
 			Rules.tick_research(game,3000.)
-		check(r.known.size()==159 and game.ages[1]==2 and game.research[0].known.is_empty(),"AI missed playable topics "+str(seed_id)+" learned "+str(r.known.size()))
+		check(r.known.size()==DATA.data.techs.size() and game.ages[1]==Rules.MAX_AGE and game.research[0].known.is_empty(),"AI missed playable topics "+str(seed_id)+" learned "+str(r.known.size()))
 
 func _initialize()->void:
 	routes()

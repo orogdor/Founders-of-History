@@ -4,9 +4,8 @@ const Aside=preload("res://scripts/aside.gd")
 const ResearchEffects=preload("res://scripts/research_effects.gd")
 
 const DATA := preload("res://data/research.json")
-## Viimane avatud ajastu (2 = rauaaeg). Hilisemad ajastud on lukus, kuni nende inimeste riided ja
-## hooned on valmis; avamiseks tõsta see arv (kuni 6).
-const MAX_AGE := 2
+# Every authored era is playable. Future concepts have no research gate yet.
+const MAX_AGE := 6
 
 # The legacy catalogue mixes Estonian and English names. Isolate old
 # Estonian-to-English keys from the rest of the game's UI.

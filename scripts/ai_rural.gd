@@ -14,10 +14,10 @@ const METAL:=[["coppermine","tinmine"],["mine"]]
 static func missing_metal(state:Dictionary,city:Dictionary)->Array:
  Aside.breathe()
  var team:=int(city.team);var age:=int(state.ages[team])
- if team<=0 or age<1 or age>2 or float(city.economy.realms[team].pop)<14.:return []
+ if team<=0 or age<1 or float(city.economy.realms[team].pop)<14.:return []
  var present:=realm_works(state,team)
  var result:=[]
- for era in range(age-1,-1,-1):
+ for era in range(mini(age,METAL.size())-1,-1,-1):
   for type:String in METAL[era]:
    if not present.has(type):result.append(type)
  return result
@@ -67,7 +67,7 @@ static func useful(state: Dictionary,city: Dictionary) -> Dictionary:
   if float(stock.get("copper",0))<20:needed.coppermine=true
   if float(stock.get("tin",0))<16:needed.tinmine=true
  if age>=2 and float(stock.get("ore",0))<15:needed.mine=true
- if age>=6 and float(stock.get("oil",0))<20:needed.oilwell=true
+ if age>=5 and "oil_drilling" in research.known and float(stock.get("oil",0))<20:needed.oilwell=true
  if "shipbuilding" in research.known:needed.harbor=true;needed.dock=true
  elif "fishing" in research.known and age>=1:needed.dock=true
  var happiness:=Needs.calculate(city,age)

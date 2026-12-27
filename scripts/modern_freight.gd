@@ -6,12 +6,81 @@ const Roads=preload("res://scripts/world_roads.gd")
 const Movement=preload("res://scripts/world_movement.gd")
 const KEYS=["bread","water","wood","stone","plank","grain","flour","ore","coal","iron","weapons","paper","saltpeter","gunpowder","steel","machines","oil","fuel","vehicles","clay","pottery","cutstone","copper","tin","bronze","carts"]
 
+const Grid=preload("res://scripts/campaign_grid.gd")
+const RAIL_SPAN:=45
+
 static func ready(city: Dictionary,type: String) -> bool:
- for b in Merchants.buildings(city):
-  if b.type==type and int(b.get("team",city.team))==int(city.team) and b.get("ready",false) and float(b.get("hp",0))>0:return true
+ if city.get("besieged",false) or city.get("tradeDisabled",false) or not city.get("economy",{}).has("buildings"):return false
+ for b:Dictionary in Merchants.buildings(city):
+  if b.get("type","")!=type or int(b.get("team",city.team))!=int(city.team):continue
+  if b.get("virtual",false) or b.get("disabled",false) or b.get("shopClosed",false):continue
+  if b.get("ready",false) and float(b.get("hp",0))>0:return true
  return false
+
 static func link_key(a: Dictionary,b: Dictionary) -> String:
  return str(mini(int(a.id),int(b.id)))+":"+str(maxi(int(a.id),int(b.id)))
+
+# Quote construction before spending anything. The AI passes true only for
+# terminals that have not yet been ordered. An existing order is already paid.
+static func rail_shares(a:Dictionary,b:Dictionary,length:int,order_a:=false,order_b:=false)->Array:
+ if length<=0 or length>RAIL_SPAN or a.id==b.id or int(a.team)!=int(b.team):return []
+ var cost:={"steel":maxi(5,ceili(length*.85)),"machines":maxi(2,ceili(length/8.))}
+ var free:=[{},{}]
+ var station:Dictionary=Econ.DATA.data.buildings.railstation.cost
+ for i in 2:
+  var town:Dictionary=a if i==0 else b
+  var stock:Dictionary=town.economy.realms[int(town.team)].resources
+  var order:bool=order_a if i==0 else order_b
+  if order:
+   # The other town can cover track, but cannot commission this terminal.
+   for item:String in station:
+    var reserved:=maxf(0.,float(town.get("transitionReserve",{}).get(item,0.)))
+    if float(stock.get(item,0.))<reserved+float(station[item]):return []
+  for key:String in cost:
+   var held:=maxf(0.,float(town.get("transitionReserve",{}).get(key,0.)))
+   if order:held+=float(station.get(key,0.))
+   free[i][key]=maxi(0,floori(float(stock.get(key,0.))-held))
+ # Preserve a solvent original payer. A solvent partner can stand in for
+ # it. When neither can fund the whole line, split each material by stock.
+ var first:={}
+ var second:={}
+ var sole:=-1
+ for i in 2:
+  if free[i].steel>=cost.steel and free[i].machines>=cost.machines:
+   sole=i
+   break
+ for key:String in cost:
+  var need:=int(cost[key])
+  if int(free[0][key])+int(free[1][key])<need:return []
+  var left:=need if sole==0 else 0
+  if sole<0:left=clampi(ceili(float(need)*.5),maxi(0,need-int(free[1][key])),mini(need,int(free[0][key])))
+  first[key]=left
+  second[key]=need-left
+ return [first,second]
+
+static func rail_point(point:Variant)->bool:
+ if not point is Dictionary:return false
+ if typeof(point.get("c")) not in [TYPE_INT,TYPE_FLOAT] or typeof(point.get("r")) not in [TYPE_INT,TYPE_FLOAT]:return false
+ return point.c>=0 and point.c<Grid.COLS and point.r>=0 and point.r<Grid.ROWS and int(point.c)==point.c and int(point.r)==point.r
+
+# Validate the actual stored alignment, including both terminals. A bridge
+# loss or a flooded ford need only close the links passing through that tile.
+static func usable_track(a:Dictionary,b:Dictionary,tiles:Variant,can_traverse:Callable=Callable())->bool:
+ if not tiles is Array or tiles.size()<2 or tiles.size()>RAIL_SPAN+1:return false
+ if not rail_point(a) or not rail_point(b):return false
+ var dx:=0
+ var dy:=0
+ for i in tiles.size():
+  var p:Variant=tiles[i]
+  if not rail_point(p):return false
+  if i==0:
+   if p.c!=a.c or p.r!=a.r:return false
+  elif absi(int(p.c)-dx)+absi(int(p.r)-dy)!=1:return false
+  if can_traverse.is_valid() and not can_traverse.call(int(a.team),p):return false
+  dx=int(p.c)
+  dy=int(p.r)
+ return dx==int(b.c) and dy==int(b.r)
+
 static func build_rails(state: Dictionary,find_path: Callable) -> int:
  if not state.has("railLinks"):state.railLinks={}
  if not state.has("railEdges"):state.railEdges={}
@@ -22,25 +91,100 @@ static func build_rails(state: Dictionary,find_path: Callable) -> int:
   for j in range(i+1,cities.size()):
    var a: Dictionary=cities[i];var b: Dictionary=cities[j];var key:=link_key(a,b);var team:=int(a.team)
    if team!=int(b.team) or state.railLinks.has(key) or "railways" not in state.research[team].known:continue
-   var path: Variant=find_path.call(a,b,team)
-   if path==null or path.is_empty() or path.size()>45:continue
-   var steel:=maxi(5,ceili(path.size()*0.85));var machines:=maxi(2,ceili(path.size()/8.0));var stock: Dictionary=a.economy.realms[team].resources
-   if float(stock.get("steel",0))<steel or float(stock.get("machines",0))<machines:continue
-   stock.steel=float(stock.steel)-steel;stock.machines=float(stock.machines)-machines
+   var path:Variant=find_path.call(a,b,team)
+   if not path is Array or path.is_empty() or path.size()>RAIL_SPAN:continue
    var tiles: Array=[{"c":a.c,"r":a.r}]
-   for p in path:tiles.append({"c":p.c,"r":p.r})
+   var valid:=true
+   for p in path:
+    if not rail_point(p):
+     valid=false
+     break
+    tiles.append({"c":p.c,"r":p.r})
+   if not valid or not usable_track(a,b,tiles):continue
+   var shares:=rail_shares(a,b,path.size())
+   if shares.is_empty():continue
+   for index in 2:
+    var payer:Dictionary=a if index==0 else b
+    var stock:Dictionary=payer.economy.realms[team].resources
+    for resource:String in shares[index]:
+     if shares[index][resource]>0:stock[resource]-=shares[index][resource]
    state.railLinks[key]={"from":a.id,"to":b.id,"team":team,"tiles":tiles}
    for n in range(1,tiles.size()):state.railEdges[Roads.road_key(tiles[n-1],tiles[n])]=team
    state.railRevision=int(state.get("railRevision",0))+1;built+=1
  return built
+
+# Build from operational stations and stored links. railEdges is for drawing
+# and cannot express either a transfer or ownership of overlapping alignments.
+static func rail_network(state:Dictionary,team:int,can_traverse:Callable)->Dictionary:
+ var graph:={}
+ var links:Variant=state.get("railLinks",{})
+ if not can_traverse.is_valid() or not links is Dictionary or links.is_empty():return graph
+ var stations:={}
+ for city:Dictionary in state.get("cities",[]):
+  if int(city.get("team",-1))!=team or typeof(city.get("id")) not in [TYPE_INT,TYPE_FLOAT]:continue
+  var id:=int(city.id)
+  if city.id!=id or not rail_point(city) or not ready(city,"railstation"):continue
+  stations[id]=city
+  graph[id]=[]
+ for key in links:
+  if typeof(key)!=TYPE_STRING:continue
+  var link:Variant=links[key]
+  if not link is Dictionary or link.get("team")!=team:continue
+  if typeof(link.get("from")) not in [TYPE_FLOAT,TYPE_INT] or typeof(link.get("to")) not in [TYPE_FLOAT,TYPE_INT]:continue
+  var start:=int(link.from)
+  var end:=int(link.to)
+  if link.from!=start or link.to!=end or start==end or not stations.has(start) or not stations.has(end):continue
+  var a:Dictionary=stations[start]
+  var b:Dictionary=stations[end]
+  if key!=link_key(a,b) or not usable_track(a,b,link.get("tiles"),can_traverse):continue
+  graph[start].append({"from":start,"to":end,"tiles":link.tiles,"backward":false})
+  graph[end].append({"from":end,"to":start,"tiles":link.tiles,"backward":true})
+ return graph
+
+# Travel takes one second per tile. Minimize total tiles, including transfers.
+# Keep references only for this dispatch pass, never in the save.
+static func rail_tree(graph:Dictionary,start:int)->Dictionary:
+ var previous:={}
+ if not graph.has(start):return previous
+ var costs:={}
+ var pending:={}
+ pending[start]=true
+ costs[start]=0
+ while not pending.is_empty():
+  var current:int=pending.keys()[0]
+  for id:int in pending:
+   if costs[id]<costs[current] or (costs[id]==costs[current] and id<current):current=id
+  pending.erase(current)
+  for leg:Dictionary in graph[current]:
+   var dest:=int(leg.to)
+   var total:int=int(costs[current])+leg.tiles.size()-1
+   if costs.has(dest) and int(costs[dest])<=total:continue
+   costs[dest]=total
+   previous[dest]=leg
+   pending[dest]=true
+ return previous
+
+static func rail_itinerary(previous:Dictionary,start:int,dest:int)->Variant:
+ if start==dest or not previous.has(dest):return null
+ var legs:=[]
+ while dest!=start:
+  var leg:Dictionary=previous[dest]
+  legs.push_front(leg)
+  dest=int(leg.from)
+ var path:=[]
+ for leg:Dictionary in legs:
+  var tiles:Array=leg.tiles
+  for step in range(1,tiles.size()):
+   var point:Dictionary=tiles[tiles.size()-1-step if leg.backward else step]
+   path.append({"c":int(point.c),"r":int(point.r)})
+ return path
+
 static func rail_route(state: Dictionary,from: Dictionary,to: Dictionary,can_traverse: Callable) -> Variant:
- var link: Variant=state.get("railLinks",{}).get(link_key(from,to))
- if link==null:return null
- var points: Array=link.tiles.duplicate(true)
- if int(from.id)!=int(link.from):points.reverse()
- for p in points:
-  if not can_traverse.call(int(from.team),p):return null
- return points.slice(1)
+ if not from.has("id") or not to.has("id") or not from.has("team") or not to.has("team"):return null
+ if int(from.team)!=int(to.team) or from.id==to.id:return null
+ var network:=rail_network(state,int(from.team),can_traverse)
+ var tree:=rail_tree(network,int(from.id))
+ return rail_itinerary(tree,int(from.id),int(to.id))
 static func air_cost(a: Dictionary,b: Dictionary) -> int:
  return 6+ceili((absi(int(a.c)-int(b.c))+absi(int(a.r)-int(b.r)))/8.0)
 static func duration(a: Dictionary,b: Dictionary) -> float:
@@ -82,6 +226,8 @@ static func suggest(from: Dictionary,to: Dictionary,inbound: Array,max_load: flo
  return result
 static func plan(state: Dictionary,can_traverse: Callable) -> int:
  var towns: Array=[];var sent:=0
+ var networks:={}
+ var trees:={}
  for city in state.cities:
   if not city.get("tradeDisabled",false):towns.append(city)
  towns.sort_custom(func(a,b):return int(a.id)<int(b.id))
@@ -97,7 +243,12 @@ static func plan(state: Dictionary,can_traverse: Callable) -> int:
    for cargo in state.shipments:
     if int(cargo.from)==int(from.id):busy=true;break
    if busy:continue
-   var route: Variant=rail_route(state,from,to,can_traverse)
+   var team:=int(from.team)
+   var source:=int(from.id)
+   var token:=Vector2i(team,source)
+   if not networks.has(team):networks[team]=rail_network(state,team,can_traverse)
+   if not trees.has(token):trees[token]=rail_tree(networks[team],source)
+   var route:Variant=rail_itinerary(trees[token],source,int(to.id))
    var mode: String="rail" if route!=null else "air" if air_available(state,from,to) else ""
    if mode.is_empty():continue
    var stock:=Merchants.city_stock(from);var fuel:=air_cost(from,to) if mode=="air" else 0

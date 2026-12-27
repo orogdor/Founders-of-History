@@ -97,7 +97,7 @@ static func resource_priorities(state: Dictionary,team: int,city: Dictionary) ->
  Aside.breathe()
  var stock: Dictionary=city.economy.realms[team].resources;var pop:=float(city.economy.realms[team].get("pop",3));var age:=int(state.ages[team]);var science: Dictionary=state.research[team]
  var age_wait: Variant=science.get("ageWait");var needs: Dictionary=Era.age_deficit(state,team,str(age_wait.id)) if age_wait is Dictionary else {}
- var targets={"bread":maxf(16,pop*6),"water":maxf(18,pop*5),"wood":65,"stone":40,"plank":30 if age>=1 else 0,"bronze":12 if age>=1 else 0,"weapons":12 if age>=2 else 0,"iron":18 if age>=2 else 0,"coal":12 if age>=2 else 0,"gunpowder":10 if age>=4 else 0,"steel":15 if age>=5 else 0,"machines":12 if age>=5 else 0,"oil":12 if age>=6 else 0,"fuel":10 if age>=6 else 0}
+ var targets={"bread":maxf(16,pop*6),"water":maxf(18,pop*5),"wood":65,"stone":40,"plank":30 if age>=1 else 0,"bronze":12 if age>=1 else 0,"weapons":12 if age>=2 else 0,"iron":18 if age>=2 else 0,"coal":12 if age>=2 else 0,"gunpowder":10 if age>=4 else 0,"steel":15 if age>=5 else 0,"machines":12 if age>=5 else 0,"oil":12 if age>=5 else 0,"fuel":10 if age>=5 else 0,"vehicles":4 if age>=6 else 0,"paper":24 if age>=4 else 0}
  if age>=1:targets.clay=12. if age==2 else 6.
  # Mature towns often hold less than five minutes of meals in public
  # storage even when every family has been served. Keep a regular food
@@ -116,7 +116,7 @@ static func resource_priorities(state: Dictionary,team: int,city: Dictionary) ->
  result.sort_custom(func(a,b):return a.pressure>b.pressure)
  return result
 
-const CHAINS={"wood":["lumber"],"stone":["quarry"],"bread":["hunter","fisher","farm","mill","bakery"],"water":["well"],"grain":["farm"],"plank":["lumber","saw"],"ore":["mine"],"coal":["coal"],"iron":["mine","coal","smelter"],"weapons":["smith"],"paper":["printer"],"saltpeter":["nitrate"],"gunpowder":["nitrate","coal","powdermill"],"steel":["mine","coal","smelter","steelworks"],"machines":["steelworks","engineworks"],"oil":["oilwell"],"fuel":["oilwell","refinery"],"clay":["claypit"],"pottery":["claypit","pottery_kiln"],"cutstone":["quarry","mason"],"copper":["coppermine"],"tin":["tinmine"],"bronze":["coppermine","tinmine","bronze_foundry"],"carts":["cartwright"]}
+const CHAINS={"wood":["lumber"],"stone":["quarry"],"bread":["hunter","fisher","farm","mill","bakery"],"water":["well"],"grain":["farm"],"plank":["lumber","saw"],"ore":["mine"],"coal":["coal"],"iron":["mine","coal","smelter"],"weapons":["smith"],"paper":["printer"],"saltpeter":["nitrate"],"gunpowder":["nitrate","coal","powdermill"],"steel":["mine","coal","smelter","steelworks"],"machines":["steelworks","engineworks"],"oil":["oilwell"],"fuel":["oilwell","refinery"],"vehicles":["oilwell","refinery","powerplant","autofactory"],"clay":["claypit"],"pottery":["claypit","pottery_kiln"],"cutstone":["quarry","mason"],"copper":["coppermine"],"tin":["tinmine"],"bronze":["coppermine","tinmine","bronze_foundry"],"carts":["cartwright"]}
 const DEFENSE=["palisade","woodgate","stonewall","reinforced_wall","gatehouse","watchtower","stonetower"]
 const SUPPORTED=["standing_stones","great_fountain","triumphal_arch","civic_watch_house","house","merchant_house","taberna","trading_post","tannery","lumber","quarry","well","hunter","fisher","farm","saw","mill","bakery","warehouse","cellar","forester","claypit","pottery_kiln","mason","coppermine","tinmine","bronze_foundry","cartwright","road_depot","coal","mine","smelter","smith","study","scriptorium","library","academy","barracks","archery","vegetable_garden","orchard","flax_farm","weaver","jeweler","dock","harbor","market","pasture","school","university","monastery","chapel","observatory","public_school","high_school","polytechnic","laboratory","printer","nitrate","powdermill","steelworks","engineworks","oilwell","refinery","powerplant","autofactory","watermill","windmill","guildhall","master_workshop","armor_workshop","infirmary","trade_yard","inn","railstation","airfield","stable","crossbow_range","siegeworkshop","gem_mine","dairy","spice_garden","coffee_farm","silk_farm","dye_garden","cocoa_farm","rubber_farm","silk_weaver","perfumery","chocolatier","electronics_factory"]
 # Direct producers can feed households without waiting for a processing chain.
@@ -271,7 +271,7 @@ static func starter_core_need(state:Dictionary,city:Dictionary,buildings:Array,p
 # and any grown town does once the realm is already waiting.
 static func vital_work(state:Dictionary,city:Dictionary,buildings:Array,homes:int)->String:
  var team:=int(city.team);var age:=int(state.ages[team]);var pop:=float(city.economy.realms[team].pop)
- if team<=0 or age<1 or age>3 or pop<14. or homes<3:return ""
+ if team<=0 or age<1 or age>4 or pop<14. or homes<3:return ""
  if not buildings.any(func(b):return b.type=="lumber" and b.get("ready",false) and float(b.get("hp",0))>0.):return ""
  if buildings.any(func(b):return b.type=="saw" and float(b.get("hp",0))>0. and not b.get("disabled",false)):return ""
  var wait:Variant=state.research[team].get("ageWait")
@@ -346,6 +346,26 @@ func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Ar
    add_candidate(metal,309,TranslationServer.translate("Metal for the army"),true)
    for candidate:Dictionary in candidates:
     if candidate.type==metal:return candidate
+ # The steel for an engine works is a production input, not a payment
+ # for Modernity. Reserve the workshop first or the realm can deadlock.
+ if team>0 and age>=2 and pending<6 and homes>=3 and pop>=14 and pressure!="food" and not realm.get("waterShortage",false):
+  var gate:Variant=science.get("ageWait")
+  var next_age:String=Era.DATA.data.era_techs.find_key(age+1) if age<6 else ""
+  var need:=Era.age_deficit(state,team,next_age)
+  if (gate is Dictionary or age>=5) and not need.is_empty():
+   var chain:=[]
+   if need.has("plank"):chain.append_array(["lumber","saw"])
+   if need.has("iron") or need.has("steel") or need.has("machines"):
+    chain.append_array(["mine","coal","smelter"])
+   if need.has("steel") or need.has("machines"):chain.append("steelworks")
+   if need.has("machines"):chain.append("engineworks")
+   for kind:String in chain:
+    if kind in excluded or buildings.any(func(b):return b.type==kind and float(b.hp)>0. and not b.get("disabled",false)):continue
+    if not str(build_rule.call(kind)).is_empty():continue
+    plan_foundation=[kind]
+    add_candidate(kind,307,TranslationServer.translate("Supply the next era"),true)
+    for candidate:Dictionary in candidates:
+     if candidate.type==kind:return candidate
  # Never let a full queue hold back the one workshop the next era waits for.
  var vital:=vital_work(state,city,buildings,homes)
  if not vital.is_empty() and vital not in excluded and pending<8 and not realm.get("foodShortage",false):
@@ -436,7 +456,7 @@ func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Ar
   if float(trade.ledger.get("traded",0))>40.:add_candidate("merchant_house",161,"Growing local trade")
  if age>=1 and pop>=10 and not street_market:add_candidate("trading_post",254 if not shops else (180 if age in [1,2] else 172),"Trading post by a gate or street")
  if age>=1 and pop>=14 and float(stock.get("raw_hide",0))>=2:add_candidate("tannery",164,"Local leatherwork")
- if age>=2 and pop>=16:add_candidate("taberna",185 if age==2 else 177,"Market-goers and locals need a place to eat")
+ if age==2 and pop>=16:add_candidate("taberna",185,"Market-goers and locals need a place to eat")
  if age==2 and pop>=20 and Economy.ready(city.economy,team,"market"):
   add_candidate("merchant_house",163,"Trade yard, salesroom and living quarters")
  if age>=1 and Growth.independent_home(city):add_candidate("house",205,"A family can move from the shared hall into its own home")
@@ -467,6 +487,13 @@ func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Ar
  if age>=1 and pop>=10:
   var limited:=needs_cellar(city)
   add_candidate("cellar",296 if limited else 168,"Shared food cellar for the townsfolk")
+ if age>=3 and pop>=16 and pressure!="food" and not missing:
+  # Select the country's priorities even if an older workshop fills the
+  # equivalent role. The ordinary rules check sites, workers and discoveries.
+  for kind:String in preload("res://scripts/realm_strategy.gd").PROJECTS.get(city.get("nationalFocus",""),[]):
+   if kind in ["railstation","airfield"]:continue
+   var introduced:=int(preload("res://data/build_rules.json").data.age.get(kind,0))
+   if introduced>=3 and introduced<=age:add_candidate(kind,181.+float(introduced),TranslationServer.translate("National development"))
  if age>=3 and pop>=11:
   add_candidate("inn",129,"Historic guesthouse");add_candidate("trade_yard",126,"Merchants' yard")
  if age>=1 and pop>=12:add_candidate("road_depot",126,"Upkeep of the main streets and roads")
@@ -537,9 +564,9 @@ func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Ar
   if age>=1:development.append_array(["stonetower","stonewall","cartwright","coppermine","tinmine","bronze_foundry","road_depot","saw","warehouse","cellar","market","scriptorium","forester","mill","bakery","harbor"])
   if age>=2:development.append_array(["mine","coal","smelter","smith","academy","stable","siegeworkshop"])
   if age>=3:development.append_array(["guildhall","master_workshop","watermill","windmill","infirmary","trade_yard","inn","armor_workshop","crossbow_range","monastery","chapel","keep","gatehouse","siegeworkshop","reinforced_wall","university"])
-  if age>=4:development.append_array(["printer","observatory","nitrate","powdermill"])
-  if age>=5:development.append_array(["steelworks","engineworks","polytechnic","railstation"])
-  if age>=6:development.append_array(["oilwell","refinery","powerplant","autofactory","laboratory","airfield"])
+  if age>=4:development.append_array(["printer","observatory","nitrate","powdermill","spice_garden","perfumery"])
+  if age>=5:development.append_array(["steelworks","engineworks","polytechnic","public_school","high_school","oilwell","refinery","powerplant","coffee_farm","cocoa_farm","chocolatier"])
+  if age>=6:development.append_array(["autofactory","laboratory","electronics_factory","rubber_farm"])
   for i in development.size():
    if development[i]=="house" and homes>0:continue
    add_candidate(development[i],42-i*0.3,"Normal development")

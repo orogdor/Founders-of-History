@@ -47,7 +47,8 @@ static func plan(w:Variant,state:Dictionary,path:Callable,cells:Array,dist:Packe
 		var best:Dictionary={}
 		for key:String in need:
 			if other.get("supplyAgreements",{}).has(key) and not other.supplyAgreements[key].get("automatic",false):continue
-			if key not in Access.DATA.data.goods and key not in ["bread","grain","pottery"]:continue
+			if key not in Access.DATA.data.goods and key not in ["bread","grain","pottery"] and not Access.TRADE_AGE.has(key):continue
+			if not Access.cargo_allowed(key,int(state.ages[here.team])):continue
 			var carried:=float(trader.goods.get(key,0))
 			var surplus:=minf(Taxes.export_limit(here,key),float(stock.get(key,0))-float(reserve.get(key,0))) if can_buy else 0.
 			if carried<=0 and (surplus<1 or not trader.goods.is_empty()):continue

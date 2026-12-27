@@ -6,7 +6,9 @@ const Discoveries=preload("res://scripts/world_discoveries.gd")
 const Relations=preload("res://scripts/diplomacy_rules.gd")
 const Economy=preload("res://scripts/economy_rules.gd")
 const Taxes=preload("res://scripts/trade_policy.gd")
-const MERCHANDISE:=["grapes","wine","milk","mead","honey","olives","olive_oil","pepper","ginger","cinnamon","cloves","tea","cotton","cotton_cloth","sugar","amber","silkcloth","tanned_hide","cocoa","chocolate","cacao_drink","nuts","bananas","dates","grain","fish","wood","stone","plank","flour","bread","clay","pottery","copper","tin","bronze","ore","coal","iron","weapons","cloth","wool_cloth","cheese","gems","jewelry","spices","carts"]
+const MERCHANDISE:=["grapes","wine","milk","mead","honey","olives","olive_oil","pepper","ginger","cinnamon","cloves","tea","cotton","cotton_cloth","sugar","amber","silkcloth","tanned_hide","cocoa","chocolate","cacao_drink","nuts","bananas","dates","grain","fish","wood","stone","plank","flour","bread","clay","pottery","copper","tin","bronze","ore","coal","iron","weapons","cloth","wool_cloth","cheese","gems","jewelry","spices","carts",
+	"silk","cane","dyes","coffee","perfume","rubber","electronics","spiced_wine","fine_garments",
+	"paper","saltpeter","gunpowder","steel","machines","oil","fuel","vehicles"]
 const EXCHANGE_SITES:=["market","trading_post","merchant_house","trade_yard"]
 const VILLAGE_BASE:=Discoveries.VILLAGE_BASE
 
@@ -108,7 +110,7 @@ static func partners(w:Variant,state:Dictionary,hub:Dictionary,age:int)->Array:
 		if int(city.id)==int(hub.id) or city.get("tradeDisabled",false) or not Relations.merchant_access(state,int(hub.team),city):continue
 		var dist:int=w.distance(hub,city)
 		if dist>(10 if age==0 else 60):continue
-		result.append({"city":city,"distance":dist,"need":need(w,state,city),"stock":stock(w,city)})
+		result.append({"city":city,"distance":dist,"need":need(w,state,city),"stock":stock(w,city),"pending":w.incoming_goods(state,city)})
 	result.sort_custom(func(a,b):return a.distance<b.distance)
 	return result.slice(0,12)
 
@@ -123,6 +125,7 @@ static func local_market(w:Variant,state:Dictionary,hub:Dictionary,wanted:Dictio
 	var local:Dictionary=w.city_stock(hub)
 	var needs:Dictionary=w.demand(state,hub)
 	for key:String in MERCHANDISE:
+		if not Economy.Access.cargo_allowed(key,int(state.ages[hub.team])):continue
 		var held:=float(local.get(key,0))
 		var goal:=float(needs.get(key,0))
 		var price:=local_price(w,key,held,goal,hub)
@@ -159,9 +162,11 @@ static func options(w:Variant,state:Dictionary,hub:Dictionary,markets:Array)->Ar
 	var age:=int(state.ages[hub.team])
 	for market:Dictionary in markets:
 		for key:String in MERCHANDISE:
+			if not Economy.Access.cargo_allowed(key,age):continue
 			if age==0 and key not in ["wood","stone","grain","fish","bread","clay"]:continue
 			var target:=float(market.need.get(key,0))
-			var held:=float(market.stock.get(key,0))
+			var held:=float(market.stock.get(key,0))+float(market.get("pending",{}).get(key,0))
+			if target-held<2.:continue
 			var price:=local_price(w,key,held,target,market.city)
 			var demand:=floorf(minf(target-held,float(market.stock.get("gold",0))/price))
 			if demand<2.:continue
@@ -181,6 +186,8 @@ static func options(w:Variant,state:Dictionary,hub:Dictionary,markets:Array)->Ar
 			var held:=float(market.stock.get(key,0))
 			var price:=local_price(w,key,held,target,market.city)
 			var supply:=minf(held-maxf(3.,target),minf(room,20.))
+			if supply<2.:continue
+			supply=minf(supply,Taxes.export_limit(market.city,key))
 			var funds:=maxf(0.,float(wallet.get("gold",0))-(.55+float(market.distance)*.14))
 			var landed:=price*(1.+Taxes.rate(market.city,"visitor"))
 			for dest:Dictionary in destinations[key]:
@@ -479,8 +486,9 @@ static func tick(w:Variant,state:Dictionary,path:Callable,cells:Array,dist:Packe
 	var wanted:Dictionary={}
 	for market:Dictionary in markets:
 		for key:String in MERCHANDISE:
+			if not Economy.Access.cargo_allowed(key,age):continue
 			var target:=float(market.need.get(key,0))
-			var held:=float(market.stock.get(key,0))
+			var held:=float(market.stock.get(key,0))+float(market.get("pending",{}).get(key,0))
 			if target-held<2.:continue
 			var price:=local_price(w,key,held,target,market.city)
 			if price>float(wanted.get(key,{}).get("price",0)):wanted[key]={"qty":target-held,"price":price}

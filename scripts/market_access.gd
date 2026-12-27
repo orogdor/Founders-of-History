@@ -18,9 +18,69 @@ const LINES:={
 	"cacao_drink":["cocoa","inn",2.],"jewelry":["amber","jeweler",2.]
 }
 
+# Raw materials outside the household catalogue follow their first
+# producer. Power is consumed where it is generated, never carted.
+const TRADE_AGE:={"saltpeter":3,"gunpowder":3,"paper":4,"steel":5,"machines":5,"oil":5,"fuel":5,"vehicles":5}
+const BUILD_AGE=preload("res://data/build_rules.json")
+
+static func cargo_allowed(key:String,age:int)->bool:
+	if key in ["gold","power"]:return false
+	if TRADE_AGE.has(key):return int(TRADE_AGE[key])<=age
+	return int(DATA.data.goods.get(key,{}).get("age",0))<=age
+
+# Everyone planning a delivery sees the same inbound public stock.
+# Private commissions, a return cart and an empty buying trip do not
+# reserve space in the town's public store.
+static func incoming_goods(state:Dictionary,city:Dictionary)->Dictionary:
+	var result:Dictionary={}
+	for cart:Dictionary in state.get("villageWagons",[]):
+		if int(cart.to)!=int(city.id):continue
+		for key:String in cart.get("goods",{}):result[key]=float(result.get(key,0))+float(cart.goods[key])
+	for cargo:Dictionary in state.get("shipments",[]):
+		if cargo.has("privateFamily") or cargo.get("to",-1)!=city.id:continue
+		if cargo.has("exchangeCity") and (cargo.get("returning",false) or not cargo.get("sell",false)):continue
+		for key:String in cargo.get("goods",{}):result[key]=float(result.get(key,0))+float(cargo.goods[key])
+	return result
+
+# One market-minute snapshot for both prices and order planning. A
+# workshop's output is still made by normal worker production, never
+# granted by counting a building. Close a shop and its orders lapse.
+static func review_businesses(city:Dictionary,shops:Dictionary,products:Dictionary,age:int)->void:
+	var specialties:Dictionary={}
+	var inputs:Dictionary={}
+	for site:String in shops:
+		var recipe:Dictionary=ECONOMY.data.buildings.get(site,{})
+		if products.has(site) and eligible(products[site],age):specialties[products[site]]=site
+		var output:=str(recipe.get("out",""))
+		if output.is_empty() or not cargo_allowed(output,age):continue
+		if int(BUILD_AGE.data.age.get(site,0))>=3:specialties[output]=site
+		for good:String in recipe.get("input",{}):
+			if not cargo_allowed(good,age):continue
+			inputs[good]=float(inputs.get(good,0))+float(shops[site])*float(recipe.input[good])*3.
+	for product:String in LINES:
+		if not eligible(product,age) or city.get("pausedLines",{}).get(product,false):continue
+		for site:String in works(product):
+			if not shops.has(site):continue
+			var raw:String=LINES[product][0]
+			inputs[raw]=float(inputs.get(raw,0))+float(shops[site])*float(LINES[product][2])*3.
+			specialties[product]=site
+	for product:String in Fine.LUXURIES:
+		if city.get("pausedLines",{}).get(product,false):continue
+		var fine:=Fine.recipe(product,age)
+		if fine.is_empty():continue
+		for site:String in fine.works:
+			if not shops.has(site):continue
+			specialties[product]=site
+			for good:String in fine.inputs:
+				inputs[good]=maxf(float(inputs.get(good,0)),Fine.RESERVE+float(fine.inputs[good])*3.)
+	city.marketSpecialties=specialties
+	city.marketInputs=inputs
+
 static func works(product:String)->Array:
 	var sites:=[LINES[product][1]]
 	if EARLY_WORKS.has(product):sites.append(EARLY_WORKS[product])
+	if product=="sugar":sites.append_array(["watermill","windmill"])
+	if product=="cacao_drink":sites.append("taberna")
 	return sites
 
 static func eligible(key:String,age:int)->bool:
@@ -93,8 +153,13 @@ static func produce(city:Dictionary,age:int,dt:float,buildings:Array,capacity:fl
 	var cycles:=floori(city.marketClock/60.)
 	city.marketClock=fmod(city.marketClock,60.)
 	var shops:Dictionary={}
+	var origins:Dictionary={}
 	for b:Dictionary in buildings:
-		if open(b):shops[b.type]=int(shops.get(b.type,0))+1
+		if not open(b) or b.get("shopClosed",false) or int(BUILD_AGE.data.age.get(b.type,0))>age:continue
+		shops[b.type]=int(shops.get(b.type,0))+1
+		if age>=3 and b.has("villageSource"):
+			if not origins.has(b.type):origins[b.type]=[]
+			origins[b.type].append(b.villageSource)
 	var realm:Dictionary=city.economy.realms[city.team]
 	var stock:Dictionary=realm.resources
 	var belt:=absf(float(city.get("r",0))/maxf(1,preload("res://scripts/campaign_grid.gd").ROWS-1)-.5)
@@ -108,15 +173,17 @@ static func produce(city:Dictionary,age:int,dt:float,buildings:Array,capacity:fl
 		products.vegetable_garden=["pepper","ginger","cotton"][region]
 		products.spice_garden=["cloves","cinnamon","cane"][region]
 		products.coffee_farm="tea"
-	for building:String in products:
-		var good:String=products[building]
-		if not shops.has(building) or not eligible(good,age):continue
-		var add:=minf(24.-float(stock.get(good,0)),float(shops[building])*cycles*(2. if good in ["grapes","milk","honey","olives"] else 1.))
-		if good in ECONOMY.data.food_keys:
-			var used:=0.
-			for food:String in ECONOMY.data.food_keys:used+=float(stock.get(food,0))
-			add=minf(add,capacity-used)
-		if add>0:stock[good]=float(stock.get(good,0))+add
+	harvest_region(city,age,stock,products,shops,origins,cycles,capacity,1.)
+	if age>=3:
+		review_businesses(city,shops,products,age)
+		# Before plantation-scale farming, warm gardens can supply the
+		# medieval spice trade and Renaissance drinks in small lots.
+		if climate in ["wet","monsoon"]:
+			var early:={"orchard":["cloves","cinnamon","cane"][region]}
+			if age>=4:early.vegetable_garden=["cocoa","tea","coffee"][region]
+			harvest_region(city,age,stock,early,shops,origins,cycles,capacity,.5)
+			for site:String in early:
+				if shops.has(site):city.marketSpecialties[early[site]]=site
 	for product:String in LINES:
 		var line:Array=LINES[product]
 		if not eligible(product,age) or city.get("pausedLines",{}).get(product,false):continue
@@ -138,3 +205,30 @@ static func produce(city:Dictionary,age:int,dt:float,buildings:Array,capacity:fl
 		stock[product]=float(stock.get(product,0))+count
 	# Master-made gear and fine household goods from the same workshops.
 	Fine.produce(city,age,cycles,shops,stock)
+
+
+static func harvest_region(city:Dictionary,age:int,stock:Dictionary,harvests:Dictionary,shops:Dictionary,origins:Dictionary,cycles:int,capacity:float,scale:float)->void:
+	for building:String in harvests:
+		var good:String=harvests[building]
+		if not shops.has(building) or not eligible(good,age):continue
+		var yield_per_shop:=scale*float(cycles)*(2. if good in ["grapes","milk","honey","olives"] else 1.)
+		# Remote harvests occupy village storage and travel in actual
+		# freight. Do not copy their output directly into the city as well.
+		var local:=int(shops[building])
+		for origin:String in origins.get(building,[]):
+			var ctx:Dictionary=city.get("districts",{}).get(origin,{})
+			if not ctx.has("village"):continue
+			local-=1
+			if ctx.get("outpost",{}).get("held",false):continue
+			var store:Dictionary=ctx.villageStore
+			var left:=float(ctx.village.limit)
+			for quantity in store.values():left-=float(quantity)
+			if left<=0.:continue
+			if store.is_empty():ctx.lastCollection=ctx.economy.time
+			store[good]=float(store.get(good,0))+minf(left,yield_per_shop)
+		var add:=minf(24.-float(stock.get(good,0)),float(local)*yield_per_shop)
+		if good in ECONOMY.data.food_keys:
+			var used:=0.
+			for food:String in ECONOMY.data.food_keys:used+=float(stock.get(food,0))
+			add=minf(add,capacity-used)
+		if add>0:stock[good]=float(stock.get(good,0))+add

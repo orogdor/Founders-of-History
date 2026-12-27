@@ -7,6 +7,8 @@ const Builders=preload("res://scripts/district_builders.gd")
 const District=preload("res://scripts/district_context.gd")
 const Research=preload("res://scripts/research_rules.gd")
 const Limits=preload("res://data/build_rules.json")
+const Freight=preload("res://scripts/modern_freight.gd")
+const Growth=preload("res://scripts/ai_growth_policy.gd")
 
 static func preview(city: Dictionary,cell: Dictionary,angle: Variant=null) -> Dictionary:
  if not cell.get("river",false):return {"error":"A bridge can only be built on a river tile."}
@@ -108,6 +110,84 @@ static func queue_crossing(host,parent:Dictionary,site:Dictionary)->bool:
   return true
  return false
 
+static func local_sites(ctx:Dictionary)->Dictionary:
+ var present:={}
+ for b:Dictionary in ctx.economy.buildings:
+  if not b.get("virtual",false) and float(b.get("hp",0))>0:present[b.type]=true
+ return present
+
+# Late freight links require two terminals. Count orders already in progress
+# on either tile. A partner that still needs a terminal must be able to
+# commission its own, including its industrial prerequisites.
+static func endpoint(host,city:Dictionary,kind:String)->String:
+ if city.get("besieged",false) or city.get("tradeDisabled",false):return ""
+ for b:Dictionary in District.all_buildings(city):
+  if b.type!=kind or float(b.get("hp",0))<=0.:continue
+  if b.get("disabled",false) or int(b.get("team",city.team))!=int(city.team):return ""
+  return "ready" if b.get("ready",false) else "ordered"
+ var realm:Dictionary=city.economy.realms[city.team]
+ if float(realm.pop)<Growth.minimum_population(kind) or realm.get("foodShortage",false) or realm.get("waterShortage",false) or realm.get("needsShortage",false):return ""
+ if not can_invest(host.game,city,kind) or not host.city_build_error(city,kind).is_empty():return ""
+ return "possible"
+
+static func can_launch(city:Dictionary,terminal:String,fuel:int)->bool:
+ var bill:Dictionary=Econ.DATA.data.buildings.airfield.cost if terminal=="possible" else {}
+ var stock:Dictionary=city.economy.realms[city.team].resources
+ return float(stock.get("fuel",0))>=material_target(city,"fuel",fuel+6.+float(bill.get("fuel",0.)))
+
+static func transport_terminal(host,city:Dictionary)->String:
+ var team:=int(city.team)
+ var age:=int(host.game.ages[team])
+ if age<5 or team<=0 or host.game.get("cities",[]).size()<2:return ""
+ var known:Variant=host.game.research[team].known
+ var rail:bool="railways" in known and endpoint(host,city,"railstation")=="possible"
+ var air:bool=age>=6 and "aviation" in known and endpoint(host,city,"airfield")=="possible"
+ if not rail and not air:return ""
+ var passed_city:=false
+ var useful_air:=false
+ for other:Dictionary in host.game.cities:
+  if other.id==city.id:
+   passed_city=true
+   continue
+  if int(other.team)!=team or other.get("besieged",false) or other.get("tradeDisabled",false):continue
+  var rail_partner:=endpoint(host,other,"railstation") if rail else ""
+  var air_partner:=endpoint(host,other,"airfield") if air else ""
+  if rail_partner.is_empty() and air_partner.is_empty():continue
+  var payer:Dictionary=city if passed_city else other
+  var dest:Dictionary=other if passed_city else city
+  var distance:=absi(int(city.c-other.c))+absi(int(city.r-other.r))
+  var path:Variant=host.merchant_land_path(payer,dest,team) if distance<=Freight.RAIL_SPAN else null
+  if path!=null and not path.is_empty() and path.size()<=Freight.RAIL_SPAN:
+   if not rail_partner.is_empty():
+    var order_first:bool=passed_city or rail_partner=="possible"
+    var order_second:bool=not passed_city or rail_partner=="possible"
+    if not Freight.rail_shares(payer,dest,path.size(),order_first,order_second).is_empty():return "railstation"
+   continue
+  # Islands and regions beyond the normal rail limit can exchange by air.
+  if not air_partner.is_empty():
+   var fuel:=Freight.air_cost(city,other)
+   if can_launch(city,"possible",fuel) and can_launch(other,air_partner,fuel):useful_air=true
+ return "airfield" if useful_air else ""
+
+# Central freight facilities serve traffic on the town's own tile. A busy
+# market town in a district can have a local inn and storage of its own.
+static func town_services(options:Array,city:Dictionary,state:Dictionary)->void:
+ var age:=int(state.ages[city.team])
+ if age<3 or city.get("tradeDisabled",false):return
+ var traffic:=Roads.traffic(state,city,float(state.time))
+ if traffic.use<25. or traffic.freight<=0:return
+ var present:=local_sites(city)
+ var pop:=float(city.economy.realms[city.team].pop)
+ if present.has("market"):
+  if not present.has("hotel") and not present.has("inn") and pop>=Growth.minimum_population("inn"):
+   options.append({"ctx":city,"kind":"inn","score":traffic.use+150.})
+  if traffic.use>=60. and not present.has("trade_yard") and pop>=Growth.minimum_population("trade_yard"):
+   options.append({"ctx":city,"kind":"trade_yard","score":traffic.use+120.})
+ if age>=4 and traffic.use>=60. and not present.has("warehouse"):
+  options.append({"ctx":city,"kind":"warehouse","score":traffic.use+100.})
+ if traffic.links>=2 and not present.has("road_depot") and pop>=Growth.minimum_population("road_depot"):
+  options.append({"ctx":city,"kind":"road_depot","score":traffic.use})
+
 # Prefer inns and trading posts where caravans actually pass through
 # populated districts. A road depot also serves military and builder routes.
 static func plan_infrastructure(host,parent:Dictionary)->bool:
@@ -119,11 +199,12 @@ static func plan_infrastructure(host,parent:Dictionary)->bool:
  parent.erase("bridgeSupply")
  var realm:Dictionary=parent.economy.realms[team]
  if float(realm.pop)<12. or realm.get("foodShortage",false) or realm.get("waterShortage",false) or realm.get("needsShortage",false):return false
- if host.game.get("worldRoads",{}).is_empty():return false
- if can_invest(host.game,parent,"bridge"):
+ var roads:bool=not host.game.get("worldRoads",{}).is_empty()
+ if not roads and int(host.game.ages[team])<5:return false
+ if roads and can_invest(host.game,parent,"bridge"):
   for site:Dictionary in ford_sites(host,parent).slice(0,2):
    if queue_crossing(host,parent,site):return true
- elif int(host.game.ages[team])>=int(Limits.data.age.bridge) and Research.DATA.data.build_tech.bridge in host.game.research[team].known:
+ elif roads and int(host.game.ages[team])>=int(Limits.data.age.bridge) and Research.DATA.data.build_tech.bridge in host.game.research[team].known:
   # Ask the normal paid markets for one crossing, only until the next survey.
   # Pending work, foreign territory and disconnected banks create no demand.
   for site:Dictionary in ford_sites(host,parent).slice(0,2):
@@ -139,16 +220,20 @@ static func plan_infrastructure(host,parent:Dictionary)->bool:
     parent.bridgeSupplyUntil=parent.roadSurveyAt
    break
  var options:=[]
+ var terminal:=transport_terminal(host,parent)
+ if not terminal.is_empty():options.append({"ctx":parent,"kind":terminal,"score":1000.})
+ town_services(options,parent,host.game)
  for ctx:Dictionary in parent.get("districts",{}).values():
   var key:=District.key(Vector2i(ctx.c,ctx.r))
   if host.territory_allocation.territory.get(key,{}).get("id")!=parent.id:continue
   var traffic:=Roads.traffic(host.game,ctx,now)
   if traffic.use<25.:continue
-  var present:={}
-  for b:Dictionary in ctx.economy.buildings:
-   if not b.get("virtual",false) and float(b.get("hp",0))>0:present[b.type]=true
+  var present:=local_sites(ctx)
   if not present.has("house"):continue
-  if traffic.freight>0 and not present.has("hotel") and not present.has("inn"):
+  var trading:bool=traffic.freight>0 and not parent.get("tradeDisabled",false) and not ctx.get("tradeDisabled",false)
+  if trading and int(host.game.ages[team])>=4 and traffic.use>=60. and present.has("inn") and not present.has("warehouse"):
+   options.append({"ctx":ctx,"kind":"warehouse","score":traffic.use+90.})
+  if trading and not present.has("hotel") and not present.has("inn"):
    if present.has("trading_post") or present.has("market"):
     if int(host.game.ages[team])>=3:
      options.append({"ctx":ctx,"kind":"inn","score":traffic.use+200.})
@@ -159,9 +244,12 @@ static func plan_infrastructure(host,parent:Dictionary)->bool:
   if not present.has("road_depot") and traffic.links>=2:
    options.append({"ctx":ctx,"kind":"road_depot","score":traffic.use})
  options.sort_custom(func(a,b):return a.score>b.score)
+ var attempts:=0
  for option:Dictionary in options:
   var ctx:Dictionary=option.ctx
   if not can_invest(host.game,parent,option.kind) or not host.city_build_error(ctx,option.kind).is_empty():continue
-  if host.district_land_path(parent,ctx,team,parent)==null:continue
-  return host.place_ai_building(ctx,host.ensure_city_runtime(ctx),option.kind,parent,false,16)
+  if not is_same(parent,ctx) and host.district_land_path(parent,ctx,team,parent)==null:continue
+  if host.place_ai_building(ctx,host.ensure_city_runtime(ctx),option.kind,parent,false,16):return true
+  attempts+=1
+  if attempts>=2:break
  return false

@@ -464,15 +464,26 @@ func update_town_goals(city:Dictionary,needs:Dictionary,buildings:Array,pop:floa
  if age<host.Research.MAX_AGE:
   var target:String=host.Research.DATA.data.era_ids[age+1]
   var research:Dictionary=host.game.research[city.team]
-  var needed:Array=host.Research.DATA.data.techs[target].requires
+  var topic:Dictionary=host.Research.DATA.data.techs[target]
+  var needed:Array=topic.requires
+  var alternatives:Array=topic.get("oneOf",[])
+  var left:int=host.Research.missing_topics(research,target,research.known)
   var done:=needed.filter(func(id):return id in research.known).size()
   var deficit:=preload("res://scripts/era_economy.gd").age_deficit(host.game,int(city.team),target)
-  next="%s · requirements %d/%d · %s ›"%[tr(Catalog.AGE_NAMES[age+1]),done,needed.size(),"stocks ready" if deficit.is_empty() else "stocks missing"]
+  var total:=needed.size()+int(not alternatives.is_empty())
+  var one_ready:=alternatives.any(func(id):return id in research.known)
+  done+=int(one_ready)
+  next=tr("%s · requirements %d/%d · %s ›")%[tr(Catalog.AGE_NAMES[age+1]),done,total,tr("stocks ready") if deficit.is_empty() else tr("stocks missing")]
   var reasons:=PackedStringArray()
   for id:String in needed:
-   if id not in research.known:reasons.append(host.Research.DATA.data.techs[id].name)
+   if id not in research.known:reasons.append(host.Research.translated(host.Research.DATA.data.techs[id].name))
+  if not alternatives.is_empty() and not one_ready:
+   var names:=PackedStringArray()
+   for id:String in alternatives:names.append(host.Research.translated(host.Research.DATA.data.techs[id].name))
+   reasons.append(tr("Requires one of: ")+tr(" or ").join(names))
+  if left>0:reasons.append(tr("More discoveries needed in the preceding age · %d")%left)
   if not deficit.is_empty():reasons.append(preload("res://scripts/build_feedback.gd").format(deficit))
-  tip="Open the era research." if reasons.is_empty() else "Still needed · "+", ".join(reasons)
+  tip=tr("Open the era research.") if reasons.is_empty() else tr("Still needed · ")+", ".join(reasons)
  town_goals.text="  ".join(labels)+"\n"+next
  town_goals.tooltip_text=tip
  town_goals.accessibility_name=town_goals.text+" · "+tip

@@ -14,6 +14,9 @@ static func offset(kind:String,id:int)->float:
 	match kind:
 		"bakery","fisher":return -120.
 		"inn":return 240.
+		# Continuous plants and transport keep a second crew on duty
+		# from 16 to 1. Both shifts still work eight hours per day.
+		"steelworks","powerplant","refinery","railstation","airfield":return 480. if id%2==1 else 0.
 		"watchtower","stonetower","gatehouse","keep":return 720. if id%2==0 else 0.
 	return 0.
 

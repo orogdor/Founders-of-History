@@ -26,7 +26,23 @@ static func total(stock:Dictionary)->float:
  for value in stock.values():amount+=float(value)
  return amount
 
-static func review(parent:Dictionary,now:float)->void:
+# County depots grow through real deliveries. Re-evaluate the facilities
+# at each review, so a ruined or closed freight yard loses its bonus.
+static func freight(services:Dictionary,age:int,trips:int,market:bool)->Dictionary:
+ var payload:=16. if market else 8.
+ var space:=48. if services.has("warehouse") else 24. if market else 12.
+ var stage:=0
+ if age>=3 and trips>=2 and services.has("hospitality"):stage=1
+ if age>=4 and trips>=4 and services.has("exchange"):stage=2
+ if age>=5 and trips>=6 and services.has("railstation") and services.has("warehouse"):stage=3
+ if age>=6 and trips>=8 and services.has("road_depot") and services.has("warehouse"):stage=4
+ return {"stage":stage,"payload":payload+stage*4.,"limit":space+stage*8.}
+
+static func review(parent:Dictionary,now:float,age:int=-1)->void:
+ if age<0:age=int(parent.get("reviewEra",0))
+ # Railway stations belong in town. A county warehouse can consolidate
+ # loads bound for that staffed station without building rails in a field.
+ var station:bool=age>=5 and parent.economy.buildings.any(func(b):return b.type=="railstation" and Economy.Access.open(b))
  var residents:=census(parent)
  var weighted:=0.
  var happiness:=float(parent.get("wellbeing",{}).get("happiness",60.))
@@ -35,6 +51,9 @@ static func review(parent:Dictionary,now:float)->void:
   var ctx:Dictionary=parent.districts[key]
   var kind:=Rural.village_kind(parent,ctx)
   for house:Dictionary in ctx.economy.buildings:
+   if not kind.is_empty() and age>=3 and house.type in ["farm","orchard","vegetable_garden","spice_garden","pasture","coffee_farm","forester","quarry"]:
+    house.villageSource=key
+   else:house.erase("villageSource")
    if house.type=="house":
     if kind.is_empty():house.erase("hamletKey")
     else:house.hamletKey=key
@@ -42,9 +61,12 @@ static func review(parent:Dictionary,now:float)->void:
    ctx.erase("village")
    continue
   var services:={}
+  if station:services.railstation=true
   for b:Dictionary in ctx.economy.buildings:
    if b.get("virtual",false) or not b.get("ready",false) or b.get("disabled",false) or float(b.hp)<=0.:continue
    if b.type in ["inn","taberna"] and float(b.get("assigned",0.))>=.5:services["hospitality"]=true
+   if b.type in ["trade_yard","merchant_house","market","trading_post"] and float(b.get("assigned",0.))>=.25:services["exchange"]=true
+   if b.type in ["railstation","road_depot"] and float(b.get("assigned",0.))<.25:continue
    services[b.type]=true
   var guarded:=false
   for tower in Defences.TOWERS:
@@ -58,7 +80,9 @@ static func review(parent:Dictionary,now:float)->void:
   if parent.get("besieged",false) and not guarded:mood-=12.
   var pop:=int(residents.get(key,0))
   mood=clampf(mood,0.,100.)
-  ctx.village={"population":pop,"happiness":mood,"kind":kind,"guarded":guarded,"blocked":blocked,"limit":48. if services.has("warehouse") else 24. if kind=="Market town" else 12.}
+  var trips:=int(ctx.get("completedCollections",0))
+  ctx.village=freight(services,age,trips,kind=="Market town")
+  ctx.village.merge({"population":pop,"happiness":mood,"kind":kind,"guarded":guarded,"blocked":blocked,"deliveries":trips})
   weighted+=(mood-happiness)*pop
  parent.villageAppeal=weighted/maxf(1.,float(realm.pop))
 
@@ -70,10 +94,40 @@ static func capacity(ctx:Dictionary,free:float)->float:
 
 static func deposit(ctx:Dictionary,stock:Dictionary,key:String,amount:float)->void:
  if amount<=0.:return
- if ctx.has("village"):
+ if ctx.has("village") and key not in ["power","gold"]:
   if ctx.villageStore.is_empty():ctx.lastCollection=ctx.economy.time
   ctx.villageStore[key]=float(ctx.villageStore.get(key,0.))+amount
  else:stock[key]=float(stock.get(key,0.))+amount
+
+# Reserve physical space once for all county wagons, including a shared
+# cellar for food. Skip a full stock line instead of trapping an entire
+# mixed shipment at the gate while workshops run out of other inputs.
+static func load_for(state:Dictionary,parent:Dictionary,store:Dictionary,room:float)->Dictionary:
+ var stock:Dictionary=parent.economy.realms[int(parent.team)].resources
+ var counts:=Economy.storage_counts(District.all_buildings(parent))
+ var incoming:=Economy.Access.incoming_goods(state,parent)
+ var cellar:=Economy.storage_limit_for_counts(counts,"bread")-Economy.food_storage_total(stock)-Economy.food_storage_total(incoming)
+ var urgency:Dictionary={}
+ var items:=store.keys()
+ for item:String in items:
+  var target:=maxf(float(parent.get("transitionReserve",{}).get(item,0)),float(parent.get("marketInputs",{}).get(item,0)))
+  target=maxf(target,float(parent.get("importRequests",{}).get(item,0)))
+  var held:=maxf(0.,float(stock.get(item,0))+float(incoming.get(item,0)))
+  var shortage:=maxf(0.,target-held)/maxf(1.,target)
+  var famine:bool=parent.economy.realms[int(parent.team)].get("foodShortage",false) and item in Economy.DATA.data.food_keys
+  urgency[item]=(2. if famine else 0.)+shortage+1./(held+1.)
+ items.sort_custom(func(a,b):return urgency[a]>urgency[b] if urgency[a]!=urgency[b] else a<b)
+ var load:={}
+ for good:String in items:
+  var food:=good in Economy.DATA.data.food_keys
+  var free:=cellar if food else Economy.storage_limit_for_counts(counts,good)-float(stock.get(good,0))-float(incoming.get(good,0))
+  var take:=minf(float(store[good]),minf(free,room))
+  if take<=0.:continue
+  load[good]=take
+  if food:cellar-=take
+  room-=take
+  if room<=0.:break
+ return load
 
 static func dispatch(state:Dictionary,parent:Dictionary,key:String,ctx:Dictionary,route:Callable)->void:
  if parent.get("besieged",false) or ctx.get("outpost",{}).get("held",false):return
@@ -82,19 +136,15 @@ static func dispatch(state:Dictionary,parent:Dictionary,key:String,ctx:Dictionar
  ctx.nextCollection=float(state.time)+20.
  for wagon:Dictionary in state.villageWagons:
   if wagon.to==parent.id and wagon.origin==key:return
+ var village:Dictionary=ctx.get("village",{})
+ var room:=float(village.get("payload",16. if village.get("kind")=="Market town" else 8.))
+ var load:=load_for(state,parent,store,room)
+ if load.is_empty():return
  var way:Variant=route.call(ctx,parent,int(parent.team),parent)
  if way==null or way.is_empty():return
- var load:={}
- var room:=16. if ctx.get("village",{}).get("kind","")=="Market town" else 8.
- for good in store.keys():
-  var take:=minf(float(store[good]),room)
-  if take<=0.:continue
-  load[good]=take
-  store[good]-=take
+ for good:String in load:
+  store[good]-=load[good]
   if float(store[good])<=.000001:store.erase(good)
-  room-=take
-  if room<=0.:break
- if load.is_empty():return
  state.villageSequence=int(state.get("villageSequence",0))+1
  ctx.lastCollection=state.time
  state.villageWagons.append({"id":-int(state.villageSequence),"origin":key,"c":ctx.c,"r":ctx.r,"team":parent.team,"from":parent.id,"to":parent.id,"mode":"road","goods":load,"cargo":true,"path":way,"travelClock":0.,"travelDuration":0.})
@@ -114,7 +164,10 @@ static func receive(parent:Dictionary,cart:Dictionary,now:float)->void:
   if float(cart.goods[good])<=.000001:cart.goods.erase(good)
   parent.villageReceived=float(parent.get("villageReceived",0.))+amount
   parent.lastVillageDelivery={"at":now,"key":good,"amount":amount,"origin":cart.origin}
- if cart.goods.is_empty():parent.villageTrips=int(parent.get("villageTrips",0))+1
+ if cart.goods.is_empty():
+  parent.villageTrips=int(parent.get("villageTrips",0))+1
+  var origin:Dictionary=parent.get("districts",{}).get(cart.origin,{})
+  if not origin.is_empty():origin.completedCollections=int(origin.get("completedCollections",0))+1
 
 static func tick(state:Dictionary,dt:float,route:Callable,passable:Callable)->void:
  if dt<=0.:return
@@ -124,7 +177,7 @@ static func tick(state:Dictionary,dt:float,route:Callable,passable:Callable)->vo
   state.nextVillageReview=now+15.
   for parent:Dictionary in state.cities:
    if parent.get("districts",{}).is_empty():continue
-   review(parent,now)
+   review(parent,now,int(state.ages[parent.team]))
    for key:String in parent.districts:
     dispatch(state,parent,key,parent.districts[key],route)
  if state.villageWagons.is_empty():return
