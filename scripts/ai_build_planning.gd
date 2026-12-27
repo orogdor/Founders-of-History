@@ -198,6 +198,14 @@ func add_candidate(type: String,priority: float,reason: String,essential_supply:
  if rule.is_empty() and age>0 and plan_city.has("buildSurveyClimate") and not Economy.can_afford(stock,cost):
   var source:Dictionary=HouseSites.roman_layout(HouseSites.preferred_roman(0,stock)).plan if type=="house" and age==2 else Regional.Styles.get_plan(Regional.Styles.designer_id(type,age))
   cost=Regional.quote(type,age,source,cost,stock,zone).cost
+ # Essential saws and charcoal burners must buy enough timber to cover
+ # both the works and the same housing floor used by the planner. A
+ # four-log margin alone cannot open a kiln in a town buying its lumber.
+ if team>0 and essential_supply and rule.is_empty() and type in ["saw","coal"]:
+  var target:=float(cost.get("wood",0.))+float(Economy.DATA.data.buildings.house.cost.wood)
+  if float(stock.get("wood",0.))<target:
+   if not plan_city.has("aiImportRequestsV128"):plan_city.aiImportRequestsV128={}
+   plan_city.aiImportRequestsV128.wood=maxf(float(plan_city.aiImportRequestsV128.get("wood",0.)),target)
  if not rule.is_empty() or pending>=12 or not Economy.can_afford(stock,cost):
   if rule.is_empty():
    if not plan_city.has("aiImportRequestsV128"):plan_city.aiImportRequestsV128={}

@@ -164,7 +164,39 @@ func competing_workshops()->void:
 	check(Planner.reserves_needed_foundation(game,city,"railstation",["railstation"]),"A competing rail project cannot spend the Modernity payment")
 	check(not Planner.reserves_needed_foundation(game,city,"engineworks",["engineworks"]),"A required machine producer is still buildable")
 
+# At a staffed logging yard the planner holds a house's worth of wood in
+# reserve. A charcoal kiln costs 45 logs and an ordinary request asks for
+# 49. Unless the request includes the reserve (55 total), rivals with iron
+# ore and rich timber households cannot open the next link in the chain.
+func kiln_and_housing()->void:
+	var economy:=Economy.initial_state(55,"inland",2)
+	var realm:Dictionary=economy.realms[1]
+	realm.pop=28.
+	realm.resources={"gold":80.,"wood":49.,"plank":100.,"stone":74.,"bread":100.,"water":90.,"ore":12.}
+	var stock:Dictionary=realm.resources
+	var yard:=building("lumber")
+	yard.assigned=2.
+	economy.buildings=[building("hall"),yard,building("well"),building("farm"),building("mine"),building("quarry"),building("saw")]
+	for i in 12:economy.buildings.append(building("house"))
+	var city:={"id":1,"c":1,"r":1,"team":1,"economy":economy,"localQuotes":{"wood":2.},"aiImportRequestsV128":{"wood":49.},"familyAccounts":{"2":{"gold":7.,"goods":{"wood":80.}}}}
+	var study:={"known":["iron","smelting","woodworking"],"active":"civics","ageWait":{"id":"civics","missing":{"iron":20.}}}
+	var game:={"seed":4242,"time":16200.,"ages":[0,2],"research":[{},study],"units":[],"cities":[city]}
+	var route:=func(kind):return "" if kind=="coal" else "Other site"
+	var planner:=Planner.new()
+	planner.choose(game,city,route)
+	var need:=float(city.aiImportRequestsV128.wood)-float(stock.wood)
+	check(need==6. and planner.candidates.all(func(c):return c.type!="coal"),"A short kiln order includes the housing reserve without spending it")
+	if need<=0.:return
+	Market.buy_for_planner(city,"wood",minf(8.,need))
+	check(stock.gold==68. and city.familyAccounts["2"].gold==19. and stock.wood==55. and Market.available(city,"wood")==74.,"The treasury pays full price for exactly the missing logs")
+	var candidate:Variant=Planner.new().choose(game,city,route)
+	check(candidate is Dictionary and candidate.type=="coal" and candidate.essential_supply,"The missing kiln is commissioned from real funds and timber")
+	Economy.spend_resources(stock,Economy.DATA.data.buildings.coal.cost)
+	check(stock.wood==Economy.DATA.data.buildings.house.cost.wood and stock.plank==73.,"The kiln leaves the housing reserve intact")
+
+
 func run()->void:
+	kiln_and_housing()
 	competing_workshops()
 	industrial_deliveries()
 	late_transition_jobs()
