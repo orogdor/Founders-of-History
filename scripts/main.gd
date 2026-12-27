@@ -1982,6 +1982,7 @@ func update_ship_markers() -> void:
 			var direction:=target-p
 			if direction.length_squared()>0.001:icon.rotation.y=atan2(direction.x,direction.z)
 			p=p.lerp(target,clampf(float(ship.get("clock",0))/Naval.step_duration(ship,grid),0.0,1.0))
+		else:icon.rotation.y=float(ship.get("heading",0.))
 		WorldMarkerModels.animate_ship(icon,ship,elapsed)
 		p.y+=sin(elapsed*1.6+float(ship.id))*0.018
 		icon.position=p

@@ -114,6 +114,44 @@ func aircraft()->void:
  host.update_merchant_markers()
  check(traffic.entries.is_empty() and host.merchant_markers.is_empty(),"Unload clears both markers")
 
+func fleet()->void:
+ host.ship_root=Node3D.new()
+ host.add_child(host.ship_root)
+ host.game.ages=[6]
+ host.game.research=[{"known":["shipbuilding","industrialization"]}]
+ var ship:={"id":21,"kind":"ram_galley","team":0,"hp":610.,"c":4,"r":3,"heading":1.21,"path":[]}
+ host.game.ships=[ship]
+ traffic.center=Vector2i(4,3)
+ host.ground=-2.
+ for refitted in [false,true]:
+  if refitted:
+   host.game.research[0].known.append("modernity")
+   ship.path=[{"c":5,"r":3}]
+   ship.clock=NavalRules.step_duration(ship,host.grid)*.5
+  host.elapsed=5.
+  host.detail_mode=false
+  host.update_ship_markers()
+  host.detail_mode=true
+  traffic.sync()
+  var world:Node3D=host.ship_markers["21"]
+  var local:Node3D=traffic.entries["fleet:21"].root
+  for marker:Node3D in [world,local]:
+   check(marker.has_node("PeriodShip/Radar")==refitted,"Both maps replace the old hull only when refitted")
+   var heading:=PI*.5 if refitted else 1.21
+   check(is_equal_approx(marker.rotation.y,heading),"Stored heading at rest and new course while under way")
+  check(world.get_node("PeriodShip/ArmouredHull").mesh==local.get_node("PeriodShip/ArmouredHull").mesh,"Both maps render the commissioned hull")
+  check(not world.has_node("PeriodShip/Wake") and local.get_node("PeriodShip/Wake").visible==refitted,"Wake appears only in detail and under way")
+  if refitted:
+   check(is_equal_approx(local.position.x,112.5) and is_equal_approx(local.position.y,.25),"Frigate follows the sea surface between adjacent tiles")
+   check(is_equal_approx(world.position.x,host.cell_position(Vector2i(4,3)).x+2.),"Frigate halfway through the same atlas edge")
+  else:check(local.has_node("PeriodShip/PeriodVapor"),"Show the steam plant before modernisation")
+ ship.hp=0.
+ host.detail_mode=false
+ host.update_ship_markers()
+ host.detail_mode=true
+ traffic.sync()
+ check(traffic.entries.is_empty() and host.ship_markers.is_empty(),"A sunken ship leaves neither map marker")
+
 func run()->void:
  Grid.set_size(Vector2i(12,9))
  host=TravelMap.new()
@@ -128,6 +166,7 @@ func run()->void:
  traffic.setup(host,Vector2i(4,3))
  trains()
  aircraft()
+ fleet()
  host.free()
  check(checks>=40,"Both eras and the entire flight were exercised")
  print("FREIGHT_VEHICLES %d checks, %d failures"%[checks,failures])
