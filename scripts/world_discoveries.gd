@@ -248,6 +248,32 @@ static func trade_town(state: Dictionary,landmark: Dictionary,team:=0) -> Dictio
 
 const VILLAGE_BASE:=1000000
 
+# A mature fair can hold two retail lots for resale. These are purchase
+# targets for travelling merchants, never part of the village's harvest.
+const FAIR_CAP:= {"machines":6., "steel":12.}
+const FAIR_RETAIL:= ["buy_machines","buy_steel"]
+
+static func industrial_fair(site:Dictionary,age:int)->bool:
+	return age>=5 and int(site.get("villageEconomy",{}).get("stage",0))>=2 and not site.get("destroyedV276",false) and village_type(site)=="traders"
+
+# Both purchase menus and the actual transaction recheck the buyer's
+# age, access and room, including goods already on the way to its stores.
+static func town_offers(state:Dictionary,site:Dictionary,town:Dictionary,age:int)->Array:
+	var offers:=village_offers(site,age)
+	if not offers.any(func(offer):return offer.id in FAIR_RETAIL):return offers
+	var allowed:bool=not town.is_empty() and int(state.ages[town.team])>=5 and not town.get("besieged",false) and not town.get("tradeDisabled",false)
+	if allowed and site.get("claimedBy")!=null:
+		allowed=preload("res://scripts/diplomacy_rules.gd").merchant_access(state,int(town.team),{"team":site.claimedBy})
+	if not allowed:return offers.filter(func(offer):return offer.id not in FAIR_RETAIL)
+	var sites:=preload("res://scripts/district_context.gd").all_buildings(town)
+	var pending:=EconomyRules.Access.incoming_goods(state,town)
+	var stock:Dictionary=town.economy.realms[town.team].resources
+	for offer:Dictionary in offers.duplicate():
+		if offer.id not in FAIR_RETAIL:continue
+		var key:String=offer.get.keys()[0]
+		if float(stock.get(key,0))+float(pending.get(key,0))+float(offer.get[key])>EconomyRules.storage_limit(sites,key):offers.erase(offer)
+	return offers
+
 static func village_id(site:Dictionary)->int:
 	return -VILLAGE_BASE-int(site.r)*Grid.COLS-int(site.c)
 
@@ -261,7 +287,7 @@ static func trade_with_village(state: Dictionary,landmark_id: String,offer_id: S
 	var town:=trade_town(state,landmark,team)
 	if town.is_empty():return {"error":"None of your towns is near the village (22 tiles)."}
 	var offer: Dictionary={}
-	for candidate in village_offers(landmark,village_age(state,landmark)):
+	for candidate in town_offers(state,landmark,town,village_age(state,landmark)):
 		if candidate.id==offer_id:offer=candidate;break
 	if offer.is_empty():return {"error":"This village does not trade these goods at the moment."}
 	var stock: Dictionary=town.economy.realms[team].resources
@@ -290,7 +316,7 @@ static func trade_with_village(state: Dictionary,landmark_id: String,offer_id: S
 		preload("res://scripts/trade_policy.gd").sale(state,-1,village if buying else town,town if buying else village,good,qty,gold/qty)
 	landmark.tradesV276=int(landmark.get("tradesV276",0))+1
 	town.lastVillageTrade={"village":landmark_id,"offer":offer_id,"at":state.get("time",0.)}
-	return {"ok":true,"town":town.name,"text":str(offer.label)+" — "+str(town.name)}
+	return {"ok":true,"town":town.name,"text":TranslationServer.translate(offer.label)+" — "+str(town.name)}
 
 const RUIN_SURVEY_TIME:=36.0
 const DAY:=1440.0
@@ -474,11 +500,12 @@ static func tick_villages(state: Dictionary) -> bool:
 static func village_offers(landmark: Dictionary,age: int) -> Array:
 	Aside.breathe()
 	var economy: Dictionary=landmark.get("villageEconomy",{})
-	if economy.is_empty():return trade_offers(age)
+	if economy.is_empty():return trade_offers(age).filter(func(offer):return offer.id not in FAIR_RETAIL and offer.id!="sell_machines")
 	var needs:=village_needs(landmark)
 	var candidates:=IMPORTS+LOCAL_EXPORTS+trade_offers(age)
 	var offers: Array=[]
 	for offer in candidates:
+		if offer.id in FAIR_RETAIL and not industrial_fair(landmark,age):continue
 		var duplicate:=false
 		for existing in offers:
 			if existing.id==offer.id:duplicate=true;break

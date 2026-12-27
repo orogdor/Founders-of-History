@@ -899,3 +899,15 @@ msgstr "%s kuulutas sulle sõja ja tahab endale linna %s. Kogu väed sinna."
 
 msgid "Watch the battle"
 msgstr "Vaata lahingut"
+
+msgid "Buy 3 machines"
+msgstr "Osta 3 masinat"
+
+msgid "Buy 6 steel"
+msgstr "Osta 6 ühikut terast"
+
+msgid " (%d gold)"
+msgstr " (%d kulda)"
+
+msgid " (+%d gold)"
+msgstr " (+%d kulda)"

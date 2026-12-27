@@ -38,7 +38,16 @@ static func need(w:Variant,state:Dictionary,city:Dictionary)->Dictionary:
 	var result:Dictionary={"bread":36.,"grain":8.,"fish":8.,"wood":8.,"stone":6.}
 	for key in Discoveries.VILLAGE_PROFILES[economy.profile].uses:
 		result[key]=float(Discoveries.VILLAGE_PROFILES[economy.profile].uses[key])*4.
+	if int(economy.get("stage",0))>=2 and int(state.ages[city.team])>=5 and Discoveries.industrial_fair(city.village,Discoveries.village_age(state,city.village)):
+		result.merge(Discoveries.FAIR_CAP)
 	return result
+
+# A retail village must still afford staples. The same limit is applied
+# to the merchant's local bid, the trip quote and the cash on arrival.
+static func fair_order(city:Dictionary,stockpile:Dictionary,key:String,qty:float,price:float)->float:
+	if not city.get("villageStop",false) or key not in Discoveries.FAIR_CAP:return qty
+	var cash:=maxf(0.,float(stockpile.get("gold",0.))-16.)
+	return floorf(minf(qty,cash/price))
 
 static func distribute_sale(w:Variant,city:Dictionary,key:String,gross:float)->void:
 	if city.get("villageStop",false) or gross<=0.:return
@@ -168,7 +177,7 @@ static func options(w:Variant,state:Dictionary,hub:Dictionary,markets:Array)->Ar
 			var held:=float(market.stock.get(key,0))+float(market.get("pending",{}).get(key,0))
 			if target-held<2.:continue
 			var price:=local_price(w,key,held,target,market.city)
-			var demand:=floorf(minf(target-held,float(market.stock.get("gold",0))/price))
+			var demand:=floorf(minf(fair_order(market.city,market.stock,key,target-held,price),float(market.stock.get("gold",0))/price))
 			if demand<2.:continue
 			if not destinations.has(key):destinations[key]=[]
 			destinations[key].append({"qty":demand,"price":price,"id":market.city.id})
@@ -365,6 +374,7 @@ static func arrive(w:Variant,state:Dictionary,cargo:Dictionary,city:Dictionary)-
 	if cargo.sell:
 		var held_cargo:=float(cargo.goods.get(key,0))
 		var qty:=maxf(0.,minf(held_cargo,minf(goal-held,minf((float(stockpile.get("gold",0)) if city.get("villageStop",false) else Taxes.funds(city))/price,free_space(w,city,key)))))
+		qty=fair_order(city,stockpile,key,qty,price)
 		var revenue:=qty*price
 		var duty:=0. if int(cargo.get("lastDutyCity",-1))==city.id else revenue*Taxes.rate(city,"visitor")
 		stockpile.gold=float(stockpile.get("gold",0))-revenue+duty;stockpile[key]=held+qty
@@ -491,7 +501,8 @@ static func tick(w:Variant,state:Dictionary,path:Callable,cells:Array,dist:Packe
 			var held:=float(market.stock.get(key,0))+float(market.get("pending",{}).get(key,0))
 			if target-held<2.:continue
 			var price:=local_price(w,key,held,target,market.city)
-			if price>float(wanted.get(key,{}).get("price",0)):wanted[key]={"qty":target-held,"price":price}
+			var qty:=fair_order(market.city,market.stock,key,target-held,price)
+			if qty>=2. and price>float(wanted.get(key,{}).get("price",0)):wanted[key]={"qty":qty,"price":price}
 	hub.exchange.wanted=wanted
 	local_market(w,state,hub,wanted)
 	send(w,state,hub,markets,path,cells,dist)

@@ -1139,12 +1139,12 @@ func populate_villages() -> void:
 		var subtitle: String=place+" · tile %d:%d" % [int(landmark.c)+1,int(landmark.r)+1]
 		var group:=make_trade_group(village_title(landmark)+" · "+["Stone Age","Bronze Age","Iron Age","Medieval","Renaissance","Industrial Age","Modern Age"][age],subtitle+"\n"+village_details(landmark),"res_gold")
 		var locate:=Button.new();locate.text="Show on map";ActionArt.decorate(locate,"map",21);locate.pressed.connect(focus_village.bind(str(landmark.id)));group.add_child(locate)
-		for offer in Discoveries.village_offers(landmark,age):
+		for offer in Discoveries.town_offers(host.game,landmark,town,age):
 			var button:=Button.new();var price: String=""
-			if offer.give.has("gold"):price=" (%d gold)" % int(offer.give.gold)
-			elif offer.get.has("gold"):price=" (+%d gold)" % int(offer.get.gold)
+			if offer.give.has("gold"):price=tr(" (%d gold)") % int(offer.give.gold)
+			elif offer.get.has("gold"):price=tr(" (+%d gold)") % int(offer.get.gold)
 			var missing:=trade_shortfall(town.economy.realms[0].resources,offer.give) if not town.is_empty() else {}
-			button.text=str(offer.label)+price
+			button.text=tr(offer.label)+price
 			ActionArt.decorate(button,offer_art(offer),21)
 			button.disabled=not discovered or town.is_empty() or not missing.is_empty()
 			if button.disabled:button.tooltip_text=place if not discovered or town.is_empty() else "Missing "+BuildFeedback.format(missing)
@@ -1216,10 +1216,10 @@ func populate_village_offers() -> void:
 		return
 	var stock: Dictionary=town.economy.realms[0].resources
 	var discovered: bool=host.game.explored[0].has(str(int(landmark.c))+":"+str(int(landmark.r)))
-	for offer in Discoveries.village_offers(landmark,Discoveries.village_age(host.game,landmark)):
+	for offer in Discoveries.town_offers(host.game,landmark,town,Discoveries.village_age(host.game,landmark)):
 		var missing:=trade_shortfall(stock,offer.give)
 		var note: String="Discover a village" if not discovered else "Missing "+BuildFeedback.format(missing) if not missing.is_empty() else "Needs "+BuildFeedback.format(offer.give)
-		add_card(str(offer.label),offer_card_art(offer),note,make_village_trade.bind(str(offer.id)),discovered and missing.is_empty())
+		add_card(tr(offer.label),offer_card_art(offer),note,make_village_trade.bind(str(offer.id)),discovered and missing.is_empty())
 
 func village_title(site: Dictionary) -> String:
 	var key: String=site.get("villageEconomy",{}).get("profile","")
