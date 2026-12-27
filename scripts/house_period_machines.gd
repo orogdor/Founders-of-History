@@ -125,7 +125,20 @@ static func engines(m:Node3D,p:Vector3,age:int) -> void:
 		drum(m,c,.606,.257,"machineGreen",Vector3.RIGHT)
 		for s:float in [-1.,1.]:
 			drum(m,c+Vector3.RIGHT*.309*s,.054,.279,"bellBronze",Vector3.RIGHT)
+		# Steam admission, manometer, flanges and the fixed guide for the
+		# piston rod sit clear of the moving flywheel.
 		drum(m,c+Vector3.UP*.343,.222,.098,"bellBronze")
+		drum(m,c+Vector3.UP*.461,.038,.12,"castIron")
+		drum(m,c+Vector3(0,.248,.199),.296,.026,"bellBronze")
+		var gauge:=c+Vector3(0,.408,.211)
+		drum(m,gauge,.075,.117,"castIron",Vector3.BACK)
+		drum(m,gauge+Vector3.BACK*.041,.016,.093,"clockFace",Vector3.BACK)
+		block(m,gauge+Vector3(.007,.012,.053),Vector3(.106,.011,.011),"clockInk").rotation.z=.62
+		for x:float in [-.19,.19]:drum(m,c+Vector3.RIGHT*x,.032,.265,"castIron",Vector3.RIGHT)
+		for i in 8:
+			drum(m,c+Vector3(.342,cos(i*PI/4.)*.215,sin(i*PI/4.)*.215),.024,.027,"castIron",Vector3.RIGHT)
+		block(m,p+Vector3(.056,.474,0),Vector3(.126,.184,.259),"castIron")
+		drum(m,p+Vector3(.056,.719,0),.146,.115,"bellBronze",Vector3.RIGHT)
 		drum(m,p+Vector3(.034,.719,.0),.619,.059,"metalTrim",Vector3.RIGHT)
 		Parts.beam(m,p+Vector3(.3,.719,0),p+Vector3(.637,.924,.19),.071,"castIron")
 		block(m,p+Vector3(.524,.536,0),Vector3(.408,.406,.393),"machineGreen")
@@ -160,6 +173,15 @@ static func circuits(m:Node3D,p:Vector3) -> void:
 	for x:float in [-.424,.424]:
 		block(m,p+Vector3(x,1.291,-.274),Vector3(.098,.68,.157),"labWhite")
 	block(m,p+Vector3(0,1.593,0.),Vector3(1.046,.134,.782),"labWhite")
+	block(m,p+Vector3(0,1.534,.396),Vector3(1.04,.032,.024),"machineGreen")
+	for i in 7:
+		block(m,p+Vector3(-.413+i*.039,1.662,.046),Vector3(.014,.007,.376),"counterInset")
+	# Operator panel faces the loading side beside the status beacon.
+	block(m,p+Vector3(.25,1.611,.399),Vector3(.411,.062,.015),"clockInk")
+	for i in 3:
+		block(m,p+Vector3(.127+i*.122,1.611,.409),Vector3(.078,.039,.012),["machineYellow","sageTrim","romanRed"][i])
+	for x:float in [-.821,.821]:
+		block(m,p+Vector3(x,.937,.378),Vector3(.292,.065,.048),"machineYellow")
 	var first:=m.get_child_count()
 	block(m,p+Vector3(0,1.429,.0),Vector3(.209,.217,.227),"machineGreen")
 	drum(m,p+Vector3(0,1.203,0),.242,.039,"metalTrim")
