@@ -105,11 +105,16 @@ static func depth_for(family: String) -> float:
 	return 0.012
 
 
-static func relief_material(source: BaseMaterial3D) -> ShaderMaterial:
+static func relief_material(source: BaseMaterial3D,roof:=false) -> ShaderMaterial:
 	Aside.breathe()
 	var owner_id := source.get_instance_id()
-	if source.get_meta("painted_relief_owner", 0) == owner_id:
-		return source.get_meta("painted_relief_material") as ShaderMaterial
+	# The same sheet metal can be used on a facade, a roof and a machine.
+	# Cache a separate weather-enabled shader for explicitly marked roofs.
+	var roof_only:=roof and not bool(source.get_meta("painted_roof",false))
+	var owner_key:=&"painted_roof_owner" if roof_only else &"painted_relief_owner"
+	var cache_key:=&"painted_roof_material" if roof_only else &"painted_relief_material"
+	if source.get_meta(owner_key, 0) == owner_id:
+		return source.get_meta(cache_key) as ShaderMaterial
 	var material := ShaderMaterial.new()
 	material.shader = RELIEF_SHADER
 	material.set_shader_parameter("surface_fields", preload("res://assets/domestic/shell/surface_fields.png"))
@@ -134,10 +139,10 @@ static func relief_material(source: BaseMaterial3D) -> ShaderMaterial:
 	material.set_shader_parameter("material_roughness", source.roughness)
 	if source.has_meta("envelope_metal"):material.set_shader_parameter("material_metallic",source.metallic)
 	material.set_shader_parameter("depth_m", source.get_meta("painted_depth"))
-	material.set_shader_parameter("roof_pigment",source.get_meta("painted_roof",false))
+	material.set_shader_parameter("roof_pigment",roof or bool(source.get_meta("painted_roof",false)))
 	material.set_shader_parameter("weathered_plaster",source.get_meta("painted_plaster",false))
-	source.set_meta("painted_relief_owner", owner_id)
-	source.set_meta("painted_relief_material", material)
+	source.set_meta(owner_key, owner_id)
+	source.set_meta(cache_key, material)
 	return material
 
 
@@ -149,7 +154,14 @@ static func apply_relief(node: Node) -> void:
 				continue
 			if source.emission_enabled or (source.metallic > 0.15 and not source.has_meta("envelope_metal")) or source.roughness < 0.68 or source.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
 				continue
-			node.set_surface_override_material(slot, relief_material(source))
+			var roof:=bool(node.get_meta("house_roof",false))
+			var shader:=relief_material(source,roof)
+			if roof and node.material_override!=null:
+				# Mesh-level overrides win over per-surface overrides. The terrace
+				# deck is a box with a mesh override, unlike the rafter surfaces.
+				node.material_override=shader
+				break
+			node.set_surface_override_material(slot,shader)
 	for child in node.get_children():
 		apply_relief(child)
 
