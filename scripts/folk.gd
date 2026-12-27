@@ -113,14 +113,97 @@ const DRESS:={
 		"chief":["hidekilt skullbelt mane logguard skullrope wrapsfur bracers"],"shaman":["hidekilt mane skullrope wrapsfur hair_matted"],
 		"warrior":["hidekilt skullbelt|- mane|furcape logguard|- skullrope|-|- wrapsfur|bracers|- hair_matted|-"],"hunter":["hidekilt mane barrelpack wrapsfur|- bracers"],"hand":["hidekilt|loincloth furcape|mane|- barrelpack|- wrapsfur|- hair_matted|- hidebelt"],
 	}}
+## An orc's wardrobe follows its own combat age, including the one-period lag.
+## Goblin and troll saves retain the starting age forever. From the Middle Ages on,
+## let their salvage and hides vary with the world without advancing any craft.
+static func period(site: Dictionary,state: Dictionary) -> int:
+	var age:=int(site.get("age",0))
+	var ages: Array=state.get("ages",[])
+	if ages.is_empty() or int(ages[0])<3:return age
+	if site.get("kind","") not in ["goblin","troll"]:return age
+	return clampi(maxi(age,int(ages[0])),3,6)
+
+## The first part is the cut common to a rank. The other four parts are its medieval,
+## Renaissance, industrial and modern dress. Combine the two before rolling variations
+## so that ageing changes the outfit but keeps family traits, hair and preferred boots.
+const LATE:={
+	"orc":{
+		"chief":["boots warbelt mantle pauldron spikebracers trophies backbanner beard_plait",
+			"trousers mailshirt greaves horns","kilt scale armring hat_negau","trousers lamellar greaves hair_halfplaits","trousers mailshirt horns armring"],
+		"shaman":["furboots warbelt antlers mantle trophies beard_plait",
+			"kilt armring","trousers bracers","kilt spikebracers","trousers armring"],
+		"warrior":["boots warbelt pauldron spikebracers beard_plait|beard_chin|-",
+			"trousers mailshirt greaves horns|hat_negau","kilt scale greaves hair_halfplaits|mohawk","trousers lamellar hat_negau","trousers mailshirt|lamellar greaves topknot|mohawk"],
+		"hunter":["trousers furboots hidebelt bracers",
+			"furvest wolfhood","hidearmour hat_band hair_tail","furvest armring hair_halfplaits","hidearmour wolfhood"],
+		"hand":["trousers boots bracers hair_tail|topknot",
+			"sash furvest","warbelt furvest armring","hidebelt hidearmour hat_band","warbelt furvest hat_band"],
+		"shieldmaid":["boots warbelt pauldron spikebracers hair_longbraid|hair_plaits",
+			"trousers hideskirt mailshirt greaves","hidedress scale armring","trousers hideskirt lamellar hat_band","trousers hideskirt mailshirt greaves hat_band"],
+		"huntress":["trousers boots hidebelt bracers hair_tail|hair_longbraid",
+			"hidewrap furcape","blouse armring","hidearmour hat_band","blouse furcape hat_band"],
+		"seeress":["furboots sash mantle trophies hair_loose|hair_matted",
+			"hidedress armring","kirtle torc","blouse skirt bracers","kirtle armring hat_band"],
+		"woman":["boots belt beads hair_longbraid|hair_plaits",
+			"kirtle shawl","blouse skirt armring","kirtle apron","blouse skirt shawl"],
+		"wife":["boots sash bracers hair_plaits|hair_tail",
+			"kirtle apron","blouse skirt apron","blouse hideskirt apron hat_band","blouse skirt hat_band"],
+		"elder":["boots sash beads hair_loose|hair_plaits",
+			"kirtle shawl","blouse skirt furcape","kirtle furcape","blouse skirt shawl"],
+		"old":["boots sash mantle hair_halfplaits beard_plait",
+			"kilt armring","trousers trophies","trousers armring","trousers bracers"],
+		"girl":["moccasin sash hair_plaits|hair_tail",
+			"hidewrap skirt","blouse skirt beads","kirtle","blouse skirt hat_band"],
+		"boy":["moccasin sash topknot|hair_suebian",
+			"kilt furvest","trousers hat_band","trousers furvest","trousers furvest hat_band"],
+	},
+	"goblin":{
+		"chief":["rags wraps belt coins bandolier",
+			"gambeson tatters hat_kettle","mailshirt scarf hat_felt","mailshirt tatters pothelm","gambeson scarf hat_kettle"],
+		"shaman":["rags tatters scarf bandolier",
+			"buckskin wisps","tunic_short hat_hood","buckskin hat_coif","tunic_short wisps"],
+		"warrior":["rags wraps bandolier",
+			"mailshirt hat_kettle","gambeson scarf hat_felt","mailshirt pothelm","gambeson tatters hat_kettle"],
+		"hunter":["rags wraps moccasin belt",
+			"furvest hat_hood","tunic_short scarf hat_hood","buckskin bandolier hat_coif","tunic_short bandolier hat_hood"],
+		"hand":["rags moccasin apron",
+			"furvest hat_coif","tunic_short pack hat_felt","tunic_short bandolier hat_coif","tunic_short scarf hat_hood"],
+		"woman":["patchdress moccasin apron","kerchief","hat_felt coins","hat_coif scarf","kerchief scarf"],
+		"elder":["patchdress wraps stoop","kerchief","hat_hood coins","kerchief scarf","hat_coif"],
+		"girl":["patchdress","kerchief","wisps scarf","hat_coif","kerchief scarf"],
+		"boy":["rags","sash wisps","tunic_short hat_felt","scarf hat_coif","tunic_short sash wisps"],
+	},
+	"troll":{
+		"chief":["hidekilt skullbelt wrapsfur",
+			"mane skullrope bracers","furcape logguard hair_matted","mane barrelpack logguard","furcape skullrope hair_matted bracers"],
+		"warrior":["hidekilt skullbelt bracers",
+			"mane logguard","furcape skullrope","logguard wrapsfur","mane skullrope"],
+		"shaman":["hidekilt skullrope hair_matted","mane","furcape","mane wrapsfur","furcape bracers"],
+		"hunter":["hidekilt barrelpack","mane","hair_matted bracers","mane wrapsfur","hair_matted logguard"],
+		"hand":["hidekilt hidebelt","mane","hair_matted wrapsfur","furcape","mane wrapsfur"],
+	},
+}
+## Dyes of a clan, faded salvage and the natural shades of a troll's hides.
+const LATE_DYES:={
+	"orc":[["#733032","#274b57","#9d6d36"],["#51436c","#ab4935","#317165"],["#394555","#755644","#4a6047"],["#42483a","#294d59","#7f3427"]],
+	"goblin":[["#85724c","#4c6360","#764c44"],["#795473","#9b6836","#39666a"],["#576078","#866c55","#656549"],["#47584d","#8c5038","#475569"]],
+	"troll":[["#655245","#5b5645","#705a3a"],["#794734","#675636","#765746"],["#585654","#514639","#756047"],["#52553e","#464533","#706147"]],
+}
+const METAL_TINT:=["#899097","#a08868","#696e75","#556268"]
 const DYES:={
 	"orc":{"fur":["#4d3c2c","#64503a","#3a3230","#75603f"],"leather":["#4a3324","#5d4029","#3b2a22","#6a4a30"],"hide":["#6e4c33","#7a5a3c","#5a4634","#8a6a48"],"cloth":["#7c3a26","#8a5a30","#5a4c3c","#6b2f24"],"hair":["#1c1512","#2a1d15","#3a2a1e","#14110f","#55504a"]},
 	"goblin":{"fur":["#6a5a42","#54503f","#7a6a4c"],"leather":["#5d4a30","#6a4a30","#4a3f2c"],"hide":["#7d6540","#6b5a3a","#8a7450"],"cloth":["#5c5a3c","#6e3a28","#4a5244","#7a5a2c","#5a4a58","#806a40"],"hair":["#3a332a","#5a4a38","#22201c"]},
 	"troll":{"fur":["#5b4a35","#4a4436","#6a5a42"],"leather":["#4f3b28","#5d4a33"],"hide":["#6d5338","#5c4c38","#7a6244"],"cloth":["#5c5038"],"hair":["#3c3a28","#2f3222","#4a4232"]}}
 static func roll(seed_: int,what: String,n: int) -> int:return posmod(hash([seed_,what]),n)
-static func clothes(kind: String,age: int,rank: String,seed_: int) -> Array:
+static func clothes(kind: String,age: int,rank: String,seed_: int,metalwork:=false) -> Array:
 	var rows: Array=DRESS[kind].get(rank,DRESS[kind].warrior);var out: Array=[];var n:=0
-	for word: String in str(rows[clampi(age,0,rows.size()-1)]).split(" ",false):
+	var cut:=str(rows[clampi(age,0,rows.size()-1)])
+	if age>=3:
+		var pieces: Array=LATE[kind].get(rank,LATE[kind].warrior)
+		cut=pieces[0]+" "+pieces[clampi(age-2,1,4)]
+		if kind=="goblin" and not metalwork:
+			cut=cut.replace("hat_kettle","hat_felt").replace("mailshirt","hidearmour").replace("pothelm","hat_coif")
+	for word: String in cut.split(" ",false):
 		var list:=word.split("|");var name:=list[roll(seed_,"%s%d"%[rank,n],list.size())];n+=1
 		if name!="-":out.append_array(Array(name.split("+")))
 	# hair goes under a hat, not through it
@@ -141,15 +224,32 @@ static func fabric(kind: String,name: String,seed_: int,age:=0,old:=false) -> Di
 	if mat in Attire.METAL and kind=="goblin":f.wear=.5
 	elif kind=="goblin":f.wear=.34;f.trim="none"
 	else:f.wear=.24;f.trim="none"
+	if age>=3 and family!="hair":
+		var era:=mini(age,6)-3
+		var palette: Array=LATE_DYES[kind][era]
+		if family=="cloth" or kind=="troll" and family in ["fur","hide"]:
+			var shade:=roll(seed_,name,palette.size())
+			f.c1=palette[shade]
+			if family=="cloth":
+				f.c2=palette[(shade+1)%palette.size()]
+				f.trim=["band","diamond","stitch","band"][era]
+				f.t1="#ae9165" if kind=="orc" else "#b1a380"
+				f.stitch="running" if kind=="orc" else "whip"
+				if name in ["sash","scarf","kerchief","tatters","backbanner"]:
+					f.pat=["herring","diamond","stripes","checks"][era]
+					f.scale=.08
+			if name=="backbanner":f.c1=palette[0];f.c2="#d8c7a0"
+		elif mat in Attire.METAL and kind=="orc":f.c1=METAL_TINT[era]
 	return f
 static func cloth(kind: String,name: String,age: int,seed_: int,hide:=Vector4(9,0,0,0),old:=false) -> ShaderMaterial:
 	var f:=fabric(kind,name,seed_,age,old);var mat:=str(f.mat);var fact: Dictionary=Attire.DATA.data.items.get(name,{})
 	var m:=Attire.material(f,{"f":f,"layer":LAYER.get(mat,Attire.LAYERS.get(mat,3)),"helm":fact.get("helm",false)} if LAYER.has(mat) or not fact.has("layer") else fact,clampi(age,0,3),hide,"#2a201a")
-	var key:=[m,"folk"]
+	var key:=[m,kind,clampi(age,0,6)]
 	if not cloths.has(key):
 		# the same surfaces, our own bone, strap and tuft colours
 		var own: ShaderMaterial=m.duplicate();own.set_shader_parameter("uStrap",lin_v("#3f2a1c" if kind!="goblin" else "#4a3826"));own.set_shader_parameter("uTuft",lin_v(str(f.get("c1","#4d3c2c")) if mat=="fur" else "#4a3c2c"));own.set_shader_parameter("uCord",lin_v("#8f7a52"));own.set_shader_parameter("uWood",lin_v("#54402c"))
-		if age>=2 or kind=="goblin":own.set_shader_parameter("uMetal",lin_v("#6d7277"))
+		if age>=3 and kind=="orc":own.set_shader_parameter("uMetal",lin_v(METAL_TINT[mini(age,6)-3]))
+		elif age>=2 or kind=="goblin":own.set_shader_parameter("uMetal",lin_v("#6d7277"))
 		elif kind=="orc":own.set_shader_parameter("uMetal",lin_v("#94713f"))
 		if mat=="hair":own.set_shader_parameter("uMud",0.);own.set_shader_parameter("uWear",0.)
 		cloths[key]=own
@@ -235,13 +335,14 @@ static func marks(kind: String,rank: String,seed_: int) -> Dictionary:
 	elif rank in ["chief","shaman"]:row[0 if rank=="chief" else 2]=1.
 	return {"color":colour,"marks":row}
 ## A dressed figure with its movements. Weapons come from mythic_equipment.gd.
-static func make(kind: String,rank: String,age: int,seed_: int,variant:=-1) -> Node3D:
+static func make(kind: String,rank: String,age: int,seed_: int,variant:=-1,metalwork:=false) -> Node3D:
 	var look:=look_of(kind,rank,seed_);var file:=DIR+figure(kind,look)+"_body.glb"
 	if not templates.has(file):templates[file]=load(file)
 	var model: Node3D=(templates[file] as PackedScene).instantiate();model.name=kind.capitalize()
 	paint_body(model,kind,variant if variant>=0 else roll(seed_,"hide",5),marks(kind,rank,seed_),is_woman(kind,look))
 	var skeleton: Skeleton3D=model.find_children("*","Skeleton3D",true,false)[0]
-	dress(skeleton,kind,age,look,seed_)
+	dress(skeleton,kind,age,look,seed_,clothes(kind,age,look,seed_,metalwork))
+	model.set_meta("period",age);model.set_meta("metalwork",metalwork)
 	# no two of a tribe are of one size
 	var size:=1.+.07*(float(roll(seed_,"size",101))/100.-.5)*2.+(.05 if rank=="chief" else 0.)
 	model.scale=Vector3.ONE*size;model.set_meta("figure_scale",size)

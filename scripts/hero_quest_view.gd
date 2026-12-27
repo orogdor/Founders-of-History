@@ -78,19 +78,19 @@ static func piece(key: String,seed:int)->Node3D:
 	shape.material_override=material;node.add_child(shape)
 	return node
 
-static func thief(seed: int)->Node3D:
+static func thief(seed: int,age:=0,cargo:="family_heirloom")->Node3D:
 	# Use the game's existing Goblin creature, not a reskinned human.
 	var Folk:=preload("res://scripts/folk.gd")
 	if Folk.has("goblin"):
-		var figure:=Folk.make("goblin","hand",0,seed*7+3)
-		var loot:=piece("family_heirloom",seed);loot.scale=Vector3.ONE*.52;loot.position=Vector3(0,.72,-.30);figure.add_child(loot)
-		(figure.get_meta("player") as AnimationPlayer).play("walk");return figure
+		var figure:=Folk.make("goblin","hand",age,seed*7+3)
+		var loot:=piece(cargo,seed);loot.scale=Vector3.ONE*.52;loot.position=Vector3(0,.72,-.30);figure.add_child(loot)
+		(figure.get_meta("player") as AnimationPlayer).play("escape");return figure
 	var path:="res://assets/mythic/models/goblin_%d.glb" % (1+posmod(seed,5))
 	if not path.is_empty() and ResourceLoader.exists(path):
 		var asset: Variant=load(path)
 		if asset is PackedScene:
 			var actor: Node3D=asset.instantiate()
-			var pack:=piece("family_heirloom",seed);pack.scale=Vector3.ONE*.52;pack.position=Vector3(0,.64,-.25)
+			var pack:=piece(cargo,seed);pack.scale=Vector3.ONE*.52;pack.position=Vector3(0,.64,-.25)
 			actor.add_child(pack)
 			var animation:=actor.find_children("*","AnimationPlayer",true,false)
 			if not animation.is_empty() and animation[0].has_animation("walk"):animation[0].play("walk")
@@ -99,7 +99,7 @@ static func thief(seed: int)->Node3D:
 	var coat:=StandardMaterial3D.new();coat.albedo_color=Color("#647f3c")
 	var body:=MeshInstance3D.new();var cap:=CapsuleMesh.new();cap.radius=.21;cap.height=.68;body.mesh=cap
 	body.position.y=.38;body.material_override=coat;model.add_child(body)
-	var bag:=piece("family_heirloom",seed);bag.scale=Vector3.ONE*.62;bag.position=Vector3(0,.35,-.2);model.add_child(bag)
+	var bag:=piece(cargo,seed);bag.scale=Vector3.ONE*.62;bag.position=Vector3(0,.35,-.2);model.add_child(bag)
 	return model
 
 static func offset(item: Dictionary)->Vector3:
@@ -177,10 +177,22 @@ static func track_detail(root: Node3D,state: Dictionary,tile: Vector2i,clock: fl
 			if Vector2i(int(band.c),int(band.r))==tile:
 				var id:="Thief%s"%q.id;live[id]=true
 				var model:=scene.get_node_or_null(id) as Node3D
-				if model==null:model=thief(int(q.id));model.name=id;scene.add_child(model)
-				var u:=fposmod(elapsed*.66,1.0)
-				arrange(model,Vector3(-8.0+u*5.0,0,2.4),ground)
-				model.rotation.z=sin(elapsed*9.0)*.05
+				if model==null:
+					var ages: Array=state.get("ages",[])
+					var team:=int(q.get("team",0))
+					var age:=int(ages[team]) if team>=0 and team<ages.size() else 0
+					model=thief(int(q.id),age if age>=3 else 0,"pottery" if q.key=="potter_cargo" else "family_heirloom")
+					model.name=id;scene.add_child(model)
+				# One four-second step of the real commission. Do not repeatedly
+				# teleport the thief across a fixed lane while watching a tile.
+				var u:=clampf(1.-(float(band.due)-clock)/4.,0.,1.)
+				var direction:=Vector2.RIGHT
+				if not band.path.is_empty():
+					var next: Dictionary=band.path[0]
+					direction=Vector2(float(next.c)-tile.x,float(next.r)-tile.y).normalized()
+				var spot:=direction*(u-.5)*8.72+direction.orthogonal()*2.4
+				arrange(model,Vector3(spot.x,0,spot.y),ground)
+				model.rotation.y=atan2(direction.x,direction.y)
 		if q.status!="work" or not q.get("visibleLocation",false):continue
 		if Vector2i(int(q.c),int(q.r))!=tile:continue
 		for item: Dictionary in q.get("objects",[]):

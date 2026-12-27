@@ -33,9 +33,9 @@ static func people(site: Dictionary) -> Array:
 		out.append({"look":looks[Folk.roll(seed_,"kin",looks.size())],"role":role,"seed":seed_,"child":role in ["child","cub"]})
 	return out
 
-static func make(world: Node,site: Dictionary,i: int) -> Node3D:
+static func make(world: Node,site: Dictionary,i: int,period:=-1) -> Node3D:
 	var who: Dictionary=people(site)[i];var kind:=str(site.kind)
-	var model: Node3D=world.instantiate_creature(kind,posmod(int(who.seed),5),false,{"rank":who.look,"age":int(site.age),"seed":int(who.seed)})
+	var model: Node3D=world.instantiate_creature(kind,posmod(int(who.seed),5),false,{"rank":who.look,"age":period if period>=0 else int(site.age),"seed":int(who.seed)})
 	if model==null:return null
 	var size:=1.
 	if who.child:

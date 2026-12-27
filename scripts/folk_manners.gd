@@ -74,17 +74,80 @@ static func refine(model: Node3D,site: Dictionary,member: int,life: Dictionary,p
 			var dummy: Vector2=places.get("dummy",fire);var away:=dummy.direction_to(life.goal);life.goal=dummy+away*(2.0 if str(model.get_meta("arms","")) in LONG else 1.5)
 		"oversee":
 			if rank=="chief" and kind=="orc":life.stride="march"
+	var age:=int(model.get_meta("period",site.get("age",0)))
+	if age>=3:late_routine(kind,rank,age,site,member,life,now)
 	if float(site.members[member].hp)<float(site.members[member].get("maxHp",1.))*.35 and life.act not in ["sleep","sit","eat"]:life.stride="hurt";life.speed=.62
 
+## One performance of the scheduled job. The economy still owns work, loot, knowledge
+## and the duty itself. Use campaign time so a camera cut resumes the same operation.
+const SMITHING:=[
+	["hammer","hammer","hone","hammer"],
+	["hammer","hone","hone","hammer"],
+	["saw","hammer","hammer","hone"],
+	["hammer","hone","hammer","saw"],
+]
+static func late_routine(kind: String,rank: String,age: int,site: Dictionary,member: int,life: Dictionary,now: float) -> void:
+	var age_index:=mini(age,6)-3
+	var turn:=fposmod(now+int(site.id)*3.,24.)
+	match kind:
+		"orc":
+			match str(life.act):
+				"craft":
+					life.clip=SMITHING[age_index][floori(turn/6.)]
+				"oversee":
+					if rank=="chief" and turn<4.:life.clip="greet"
+				"train":
+					# Throwers practise casting at the dummy with a work prop in place of their held stone.
+					if site.members[member].get("role","")=="stone_thrower" and turn<6.:
+						life.clip="cast_stone";life.armed=false
+				"tend":
+					# Clear the ground, plant, then tend a sapling in the grove.
+					life.clip="dig" if turn<7. else "pick" if turn<16. else "tend"
+		"goblin":
+			match str(life.act):
+				"craft":
+					var skills: Array=site.get("crafts",[])
+					if skills.is_empty():
+						life.clip="rummage" if turn<6. else "tinker"
+					else:
+						var skill: String=skills[posmod(floori(now/20.),skills.size())]
+						var beat:=fposmod(now,20.)
+						life.clip="inspect" if beat<4. else "tinker" if beat>16. else {"metalwork":"hammer","carpentry":"saw","orc_tools":"hone"}.get(skill,"tinker")
+				"loot","salvage":
+					if not site.get("loot",{}).is_empty():
+						life.clip="rummage" if turn<9. else "count" if turn<17. else "inspect"
+				"sit":
+					# With just three goblins the boss is also the workshop hand.
+					# He can still show off a real prize to the others after work.
+					if rank=="chief" and turn<8. and not site.get("loot",{}).is_empty():life.clip="show_find"
+		"troll":
+			match str(life.act):
+				"smash":
+					life.clip="stretch" if turn<4. else "smash" if turn<20. else "scratch"
+				"track":
+					life.clip="sniff" if turn<12. else "listen" if turn<18. else "lookout"
+				"boulder":
+					if turn>=20.:life.clip="stretch"
+
+## Switch the whole equipment set together. An alarm, death or departure also clears a
+## light left over from watch duty. Motion.show_tool handles the prop for the new clip.
+static func hands(model: Node3D,armed: bool,light:=false) -> void:
+	if not model.has_meta("armed") or bool(model.get_meta("armed"))!=armed:
+		model.set_meta("armed",armed)
+		Equipment.show_gear(model,armed)
+	torch(model,armed and light)
+
 # ------------------------------------------------------------------ torches
-## A burning torch in the left hand; not for those who carry a shield.
+## A burning torch needs a free left hand.
 static func torch(model: Node3D,lit: bool) -> void:
 	var held: Node3D=model.get_meta("torch") if model.has_meta("torch") else null
+	if lit:
+		var set_: Dictionary=model.get_meta("loadout",{})
+		if not str(set_.get("shield","")).is_empty() or set_.get("weapon","") in Equipment.TWO_HANDED:lit=false
 	if not lit:
 		if held!=null and is_instance_valid(held):held.visible=false
 		return
 	if held==null:
-		if not str((model.get_meta("loadout",{}) as Dictionary).get("shield","")).is_empty():return
 		var skeleton:=model.find_child("Skeleton3D",true,false) as Skeleton3D
 		if skeleton==null or not Folk.is_figure(skeleton):return
 		var hand:=skeleton.find_bone("hand_l");var hold:=BoneAttachment3D.new();hold.name="TorchHand";hold.bone_name="hand_l";skeleton.add_child(hold)

@@ -45,7 +45,7 @@ const CLIPS:={
 ## Tööriist käes (vt tool_mesh): klipp -> tööriist.
 const TOOLS:={"show_find":"coin","hone":"blade","parry":"club","lunge":"blade","feint":"blade","chop":"axe","hammer":"hammer","smash":"club","spar":"club","sharpen":"blade","gnaw":"bone",
 	"drink":"cup","stir":"ladle","tend":"herbs","roast":"spit","tinker":"gadget","count":"coin","dig":"stick","drum":"stick","haul":"load","eat_bowl":"meat",
-	"scoop":"bucket","water_walk":"bucket","pour":"bucket","lift":"load","shoulder":"boulder","signal":"horn","escape":"sack"}
+	"scoop":"bucket","water_walk":"bucket","pour":"bucket","lift":"load","shoulder":"boulder","signal":"horn","snatch":"sack","escape":"sack"}
 ## Kui palju käsi keha ette tuua (radiaanides), et tööd tehakse keha ees, mitte laiali kätega.
 const INWARD:={"chop":.55,"smash":.5,"hammer":.45,"scrape":.55,"push":.45,"lift":.75,"scoop":.6,"tend":.7,"dig":.65,
 	"rummage":.45,"count":.5,"tinker":.6,"drum":.45,"sharpen":.5,"roast":.4,"gnaw":.8,"drink":.5,"spar":.3,"shoulder":.2,

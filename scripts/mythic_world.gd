@@ -161,7 +161,7 @@ func attach_detail(parent: Node3D,p: Vector2i,heights: Array,visual: PackedVecto
 func instantiate_creature(kind: String,variant: int,far:=false,who: Dictionary={}) -> Node3D:
 	if Folk.has(kind):
 		if far:return Folk.miniature(kind,variant)
-		var figure:=Folk.make(kind,str(who.get("rank",["chief","shaman","warrior","hunter","hand"][posmod(variant,5)])),int(who.get("age",0)),int(who.get("seed",variant)),variant)
+		var figure:=Folk.make(kind,str(who.get("rank",["chief","shaman","warrior","hunter","hand"][posmod(variant,5)])),int(who.get("age",0)),int(who.get("seed",variant)),variant,bool(who.get("metalwork",false)))
 		var mover: AnimationPlayer=figure.get_meta("player");mover.play("idle");mover.seek(fposmod(variant*.67,mover.get_animation("idle").length),true);figure.set_meta("clip","idle");return figure
 	var path:="res://assets/mythic/models/%s_%d%s.glb"%[kind,posmod(variant,5)+1,"_far" if far else ""]
 	if not ResourceLoader.exists(path):path="res://assets/mythic/models/%s_%d.glb"%[kind,posmod(variant,5)+1]
@@ -513,7 +513,11 @@ func meet_people()->void:
 	for site:Dictionary in host.game.get("mythicWorld",{}).get("sites",[]):
 		if met.has(site.kind) or not Folk.has(site.kind):continue
 		met[site.kind]=true
-		for rank:String in ["warrior","hand"]:Folk.make(site.kind,rank,int(site.age),int(site.id)*5,0).free()
+		var era:=Folk.period(site,host.game)
+		for rank:String in ["warrior","hand"]:Folk.make(site.kind,rank,era,int(site.id)*5,0,knows_metal(site,era)).free()
+
+static func knows_metal(site: Dictionary,era: int) -> bool:
+	return era>=3 and site.get("kind","")=="goblin" and "metalwork" in site.get("crafts",[])
 
 func dry_camp(p:Vector2i)->void:
 	FolkCamp.dry=host.has_method("visual_biome") and str(host.visual_biome(p.y*Grid.COLS+p.x)) in ["desert","savanna","badlands"]
@@ -631,12 +635,20 @@ func refresh_detail(record: Dictionary) -> void:
 				for child in lair.get_children():
 					if child.name.begins_with("Treasure"):child.hide()
 		if not Rules.alive(site):continue
+		var era:=Folk.period(site,host.game)
+		var metalwork:=knows_metal(site,era)
 		for i in site.members.size():
 			var travelling:=false
 			for raid: Dictionary in host.game.mythicWorld.raids:
 				if raid.site==site.id and int(raid.get("member",0))==i:travelling=true;break
 			if float(site.members[i].hp)<=0 or travelling:continue
 			var actor_key:="actor:%d:%d:%d"%[int(site.id),i,int(site.age)];keep[actor_key]=true
+			# Keep the stable member key used by observation and selection. Goblins
+			# and trolls do not have a simulation age tick, so check the dress too.
+			if record.items.has(actor_key):
+				var prior: Node3D=record.items[actor_key]
+				if prior.get_meta("period",era)!=era or prior.get_meta("metalwork",metalwork)!=metalwork:
+					prior.queue_free();record.items.erase(actor_key)
 			if record.items.has(actor_key):
 				var existing:Node3D=record.items[actor_key]
 				if existing.has_meta("hidden_survey") and record.surveys.has(site.id) and record.surveys[site.id].valid:
@@ -644,25 +656,29 @@ func refresh_detail(record: Dictionary) -> void:
 					existing.show()
 				continue
 			var ranged:bool=str(site.members[i].get("role",""))=="stone_thrower";var rank: String=Equipment.rank(site.kind,int(site.id),i,ranged);var seed_: int=int(site.id)*5+i
-			var model:=instantiate_creature(site.kind,int(site.members[i].variant),false,{"rank":rank,"age":int(site.age),"seed":seed_})
+			var model:=instantiate_creature(site.kind,int(site.members[i].variant),false,{"rank":rank,"age":era,"seed":seed_,"metalwork":metalwork})
 			if not model:continue
-			if Equipment.ARMS.has(site.kind):Equipment.equip(model,int(site.age),ranged,rank,seed_)
+			if Equipment.ARMS.has(site.kind):Equipment.equip(model,era,ranged,rank,seed_)
 			parent.add_child(model);record.items[actor_key]=model
 			model.set_meta("actor",{"site":site,"member":i,"record":record,"raid":false})
 			models.append(weakref(model))
 		if record.surveys.has(site.id) and record.surveys[site.id].valid and not site.has("migration"):
 			for i in Kin.people(site).size():
-				var kin_key:="kin:%d:%d:%d:%s"%[int(site.id),i,int(site.age),site.settled];keep[kin_key]=true
-				if not record.items.has(kin_key) and not kin_wanted.any(func(w: Dictionary) -> bool:return w.key==kin_key):kin_wanted.append({"key":kin_key,"record":record,"site":site,"i":i})
+				var kin_key:="kin:%d:%d:%d:%s"%[int(site.id),i,era,site.settled];keep[kin_key]=true
+				if not record.items.has(kin_key) and not kin_wanted.any(func(w: Dictionary) -> bool:return w.key==kin_key):kin_wanted.append({"key":kin_key,"record":record,"site":site,"i":i,"period":era,"settled":site.settled})
 	for raid: Dictionary in host.game.mythicWorld.raids:
 		var at:=raid_position(raid)
 		if absi(roundi(at.x)-record.tile.x)>0 or absi(roundi(at.y)-record.tile.y)>0:continue
+		var home:=Rules.site_by_id(host.game,int(raid.site))
+		var era:=Folk.period(home,host.game)
 		var key:="traveller:"+str(raid.id);keep[key]=true
-		if record.items.has(key):continue
-		var home:=Rules.site_by_id(host.game,int(raid.site));var member:=int(raid.get("member",0));var place: String=Equipment.rank(raid.kind,int(raid.site),member);var seed_: int=int(raid.site)*5+member
-		var model:=instantiate_creature(raid.kind,int(raid.variant),false,{"rank":place,"age":int(home.get("age",0)),"seed":seed_})
+		if record.items.has(key):
+			if record.items[key].get_meta("period",era)==era:continue
+			record.items[key].queue_free();record.items.erase(key)
+		var member:=int(raid.get("member",0));var place: String=Equipment.rank(raid.kind,int(raid.site),member);var seed_: int=int(raid.site)*5+member
+		var model:=instantiate_creature(raid.kind,int(raid.variant),false,{"rank":place,"age":era,"seed":seed_,"metalwork":knows_metal(home,era)})
 		if not model:continue
-		if Equipment.ARMS.has(raid.kind):Equipment.equip(model,int(home.get("age",0)),false,place,seed_)
+		if Equipment.ARMS.has(raid.kind):Equipment.equip(model,era,false,place,seed_)
 		parent.add_child(model);record.items[key]=model;model.set_meta("actor",{"data":raid,"record":record,"raid":true});models.append(weakref(model))
 	for damage: Dictionary in fire_tiles.get(record.tile,[]):
 		var building: Dictionary=damage.building
@@ -693,12 +709,13 @@ func invite_kin() -> void:
 	while not kin_wanted.is_empty():
 		var want: Dictionary=kin_wanted.pop_front();var parent: Node3D=want.record.node.get_ref()
 		if parent==null or want.record.items.has(want.key) or not Rules.alive(want.site):continue
+		if want.period!=Folk.period(want.site,host.game) or want.settled!=want.site.settled or want.site.has("migration"):continue
 		add_kin(want.record,want.site,parent,int(want.i),want.key);return
 
 func add_kin(record: Dictionary,site: Dictionary,parent: Node,i:=-1,key:="") -> void:
 	for n in Kin.people(site).size():
 		if i>=0 and n!=i:continue
-		var model:=Kin.make(self,site,n)
+		var model:=Kin.make(self,site,n,Folk.period(site,host.game) if is_instance_valid(host) else int(site.age))
 		if model==null:continue
 		parent.add_child(model)
 		if key!="":record.items[key]=model
@@ -808,7 +825,7 @@ func release_manual(model: Node3D) -> void:
 	model.remove_meta("manual_anim")
 	Jobs.clear(model)
 	WorkPose.release(model)
-	if model.has_meta("orc_gear"):model.get_meta("orc_gear").show()
+	if model.has_meta("orc_gear"):Manners.hands(model,true)
 	var player: AnimationPlayer=model.get_meta("player",null)
 	if is_instance_valid(player):player.callback_mode_process=AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
 
@@ -824,6 +841,7 @@ func update_models(stopped: bool,delta:=1.0/60.0) -> void:
 		if not model.is_inside_tree() or not model.is_visible_in_tree():continue
 		if model.has_meta("death_until"):
 			release_manual(model)
+			if model.has_meta("orc_gear"):Manners.hands(model,false)
 			sleeping_in_tent(model,false)
 			set_clip(model,"death",stopped)
 			var flame:=model.get_node_or_null("DragonBreath")
@@ -859,7 +877,9 @@ func update_models(stopped: bool,delta:=1.0/60.0) -> void:
 				heading=PI
 				clip={"dragon":"breath","goblin":"loot","griffin":"dive","harpy":"dive"}.get(raid.kind,"attack")
 				if flying:altitude=2.2+0.45*sin(visual_time*2.7)
-			if raid.kind=="goblin":clip=Jobs.raid_clip(raid,float(host.game.time))
+			if raid.kind=="goblin":
+				clip=Jobs.raid_clip(raid,float(host.game.time))
+				Manners.hands(model,clip in ["skulk","idle","run"])
 		elif Village.has_life(context.site) and str(context.site.phase) in ["idle","away","alert","attack"] and not context.site.has("migration"):
 			# küla elu: elanik kõnnib oma töökohta ja teeb seal tööd (vt mythic_village_life.gd)
 			var site: Dictionary=context.site;var member:=int(context.member)
@@ -888,10 +908,9 @@ func update_models(stopped: bool,delta:=1.0/60.0) -> void:
 					Jobs.clear(model)
 				life=Village.plan(site,member,float(host.game.time),places)
 				Manners.refine(model,site,member,life,places,float(host.game.time))
-			model.set_meta("armed",bool(life.get("armed",false)));Manners.rank_of(model,site,member)
-			Equipment.show_gear(model,bool(life.get("armed",false)));Manners.torch(model,bool(life.get("torch",false)))
+			Manners.rank_of(model,site,member)
 			var finish_trip:=false
-			if survey!=null and survey.layout.get("bank_valid",false) and model.has_meta("fetch_leg") and life.act not in ["fetch","guard","eat","sleep","sit"]:
+			if not defending and survey!=null and survey.layout.get("bank_valid",false) and model.has_meta("fetch_leg") and life.act not in ["fetch","guard","eat","sleep","sit"]:
 				var at_home:=Vector2(model.position.x,model.position.z).distance_squared_to(survey.paths.bank[0])<.20
 				finish_trip=not bool(model.get_meta("fetch_leg")) or not at_home
 			if survey!=null and (life.act=="fetch" or finish_trip):
@@ -901,10 +920,14 @@ func update_models(stopped: bool,delta:=1.0/60.0) -> void:
 					# At home, the new duty takes priority over a second trip.
 					model.remove_meta("fetch_leg")
 					life=Village.plan(site,member,float(host.game.time),places)
+					Manners.refine(model,site,member,life,places,float(host.game.time))
 			else:
 				if model.has_meta("fetch_leg"):model.remove_meta("fetch_leg")
 				if model.has_meta("fetch_arrival"):model.remove_meta("fetch_arrival")
 			if not defending:Jobs.prepare(model,site,member,life,places,origin,visual_time,survey)
+			# Applying a pending duty must never put a weapon in the water carrier's hands.
+			if life.act=="fetch":life.armed=false
+			Manners.hands(model,bool(life.get("armed",false)),bool(life.get("torch",false)))
 			var goal:=origin+Vector2(life.goal)
 			var key: String=str(site.id)
 			# Shared destinations (especially beds) are intentional. Never

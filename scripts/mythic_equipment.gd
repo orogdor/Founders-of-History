@@ -30,6 +30,22 @@ const ARMS:={
 		"chief":[["troll_axe"]],"shaman":[["troll_bone"]],"warrior":[["troll_hammer","troll_trunk"]],"hunter":[["troll_trunk","troll_bone"]],"hand":[["troll_trunk","troll_hammer"]],
 	},
 }
+## Later fighting styles use the tribe's own gear, never the human tech tree.
+## One-handed alternatives keep a shield possible. Each troll carries just one
+## of the things it can find around the den. A stone thrower always overrides this.
+const LATE_ARMS:={
+	"orc":{
+		"chief":["orc_great_axe","orc_glaive","orc_maul_iron","orc_great_axe"],
+		"warrior":["orc_cleaver_iron","orc_glaive","orc_maul_iron","orc_axe_iron"],
+		"hunter":["orc_glaive","orc_axe_iron","orc_cleaver_iron","orc_glaive"],
+		"hand":["orc_axe_iron","orc_cleaver_iron","orc_maul_iron","orc_axe_iron"]},
+	"goblin":{
+		"chief":["goblin_hook","goblin_blade","goblin_spear","goblin_hook"],
+		"warrior":["goblin_spear","goblin_hook","goblin_club","goblin_blade"],
+		"hunter":["goblin_dagger","goblin_spear","goblin_blade","goblin_hook"],
+		"hand":["goblin_club","goblin_hook","goblin_dagger","goblin_blade"]},
+	"troll":{"chief":["troll_trunk","troll_axe","troll_hammer","troll_bone"]},
+}
 ## Shields: kind -> by age. Two-handed weapons go without.
 const SHIELDS:={"orc":["orc_shield_hide","orc_shield_wood","orc_shield_iron"],"goblin":["goblin_shield","goblin_shield_scrap"],"troll":[]}
 const TWO_HANDED:=["orc_great_axe","orc_great_axe_stone","orc_maul_stone","orc_maul_iron","orc_glaive","orc_staff","goblin_staff","troll_hammer","troll_trunk","troll_axe"]
@@ -47,14 +63,20 @@ static func rank(kind: String,site: int,member: int,ranged:=false) -> String:
 
 static func pick(list: Array,seed_: int) -> String:return str(list[posmod(seed_,list.size())])
 
-static func loadout(kind: String,age: int,rank_: String,seed_: int,ranged:=false) -> Dictionary:
+static func loadout(kind: String,age: int,rank_: String,seed_: int,ranged:=false,metalwork:=false) -> Dictionary:
 	if not ARMS.has(kind):return {}
 	var by_age: Array=ARMS[kind].get(rank_,ARMS[kind].warrior)
 	var weapon:=pick(by_age[mini(maxi(age,0),by_age.size()-1)],seed_)
+	if age>=3 and LATE_ARMS[kind].has(rank_):
+		var options: Array=LATE_ARMS[kind][rank_]
+		var offset:=0 if rank_=="chief" else Folk.roll(seed_,"arms",options.size())
+		weapon=options[(mini(age,6)-3+offset)%options.size()]
+		if kind=="goblin" and weapon=="goblin_blade" and not metalwork:weapon="goblin_hook"
 	if ranged:weapon="orc_throw_stone" if kind=="orc" else "troll_stone" if kind=="troll" else weapon
 	var shield:="";var shields: Array=SHIELDS[kind]
 	if not shields.is_empty() and not ranged and weapon not in TWO_HANDED and fposmod(sin(seed_*12.9898)*43758.5453,1.)<float(SHIELD_CHANCE.get(rank_,0.)):
 		shield=str(shields[mini(age,shields.size()-1)]) if kind=="orc" else pick(shields,seed_)
+		if kind=="goblin" and age>=3:shield="goblin_shield_scrap" if metalwork else "goblin_shield"
 	return {"weapon":weapon,"shield":shield}
 
 static func mesh(name: String) -> Mesh:
@@ -68,16 +90,23 @@ static func mesh(name: String) -> Mesh:
 	return Armoury.sources[at]
 
 static func material(name: String,age: int) -> ShaderMaterial:
-	var era:=clampi(age,0,3);var key:="%s:%d"%[name,era]
+	var era:=clampi(age,0,6);var key:="%s:%d"%[name,era]
 	if not paints.has(key):
-		var m:=Armoury.base_material(era);var shield:=name.contains("shield")
+		var m:=Armoury.base_material(mini(era,3));var shield:=name.contains("shield")
 		var stolen:=name.begins_with("goblin")
-		m.set_shader_parameter("uMetal",Armoury.vec("#83868a" if stolen else METALS[era]));m.set_shader_parameter("uWear",.42 if stolen else .30)
+		var metal:=METALS[mini(era,3)]
+		if era>=3 and name.begins_with("orc"):metal=Folk.METAL_TINT[era-3]
+		m.set_shader_parameter("uMetal",Armoury.vec("#83868a" if stolen else metal));m.set_shader_parameter("uWear",.42 if stolen else .30)
 		m.set_shader_parameter("uC1",Armoury.vec("#8a7760" if shield else "#77746b"));m.set_shader_parameter("uC2",Armoury.vec(PAINT if not stolen else "#4e5a34"))
 		var flint:=name.contains("axe") or name.contains("spear") or name.contains("dagger")
 		m.set_shader_parameter("uLayer",4 if name=="orc_shield_hide" else 15 if shield else 10 if flint and not name.begins_with("troll") else 13)
 		m.set_shader_parameter("uWood",Armoury.vec("#5a4430" if name.begins_with("troll") else "#5d4229" if name.begins_with("orc") else "#6b5338"))
 		m.set_shader_parameter("uStrap",Armoury.vec("#4a3020"));m.set_shader_parameter("uTuft",Armoury.vec("#2b211b"));m.set_shader_parameter("uHideFace",1. if name=="orc_shield_hide" else 0.)
+		if era>=3:
+			var kind:=name.get_slice("_",0)
+			var tones: Array=Folk.LATE_DYES[kind][era-3]
+			m.set_shader_parameter("uC2",Armoury.vec(tones[0]))
+			m.set_shader_parameter("uStrap",Armoury.vec(tones[1]))
 		paints[key]=m
 	return paints[key]
 
@@ -115,7 +144,7 @@ static func equip(model: Node3D,age: int,ranged:=false,rank_:="warrior",seed_:=0
 	var skeleton:=model.find_child("Skeleton3D",true,false) as Skeleton3D
 	if skeleton==null or Folk.bone(skeleton,"hand_R")<0:return
 	var figure:=Folk.is_figure(skeleton)
-	var set_:=loadout(kind,age,rank_,seed_,ranged);var gear: Array=[]
+	var set_:=loadout(kind,age,rank_,seed_,ranged,bool(model.get_meta("metalwork",false)));var gear: Array=[]
 	var place: Array=SEATS[kind]
 	var right:=hold(skeleton,"hand_r" if figure else "hand_R","CreatureWeapon");var arm:=piece(set_.weapon,age)
 	if arm!=null:arm.transform=fist(skeleton) if figure else seat(skeleton,"hand_R",place[0],place[1]);right.add_child(arm)
@@ -129,7 +158,7 @@ static func equip(model: Node3D,age: int,ranged:=false,rank_:="warrior",seed_:=0
 		gear.append(left)
 	for mesh in skeleton.get_children():
 		if mesh.has_meta("war_piece"):gear.append(mesh)
-	model.set_meta("orc_gear",right);model.set_meta("gear",gear);model.set_meta("loadout",set_);model.set_meta("arms",FAMILY.get(set_.weapon,"axe"))
+	model.set_meta("orc_gear",right);model.set_meta("gear",gear);model.set_meta("armed",true);model.set_meta("loadout",set_);model.set_meta("arms",FAMILY.get(set_.weapon,"axe"))
 
 static func show_gear(model: Node3D,shown: bool) -> void:
 	for node: Node3D in model.get_meta("gear",[]):
