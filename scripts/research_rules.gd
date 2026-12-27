@@ -399,10 +399,18 @@ static func auto_topic(state:Dictionary,team:int)->String:
 	var pick:=next_topic(research,age,research.known)
 	if pick!="" and tech_block(research,pick)=="":return pick
 	var eras:Array=DATA.data.era_ids
+	var target:=pick
 	if age+1<eras.size():
 		var era:=str(eras[age+1])
-		if era not in research.known and tech_block(research,era)=="" and DATA.data.techs.has(era) and int(DATA.data.techs[era].get("age",age))<=age+1:return era
-	for key:String in age_topics[age]:
-		if key not in research.known and tech_block(research,key)=="":return key
+		if era not in research.known and DATA.data.techs.has(era) and int(DATA.data.techs[era].age)<=MAX_AGE:
+			if tech_block(research,era)=="":return era
+			target=era
+	# All local choices can depend on an older branch the player skipped.
+	# Resolve just the next step via the same planner as the tree button.
+	# Load only on a stall because the planner itself preloads these rules.
+	if not target.is_empty():
+		var planner=load("res://scripts/research_path.gd")
+		var steps:Array=planner.route(state,team,target)
+		if not steps.is_empty() and tech_block(research,steps[0])=="":return steps[0]
 	return ""
 
