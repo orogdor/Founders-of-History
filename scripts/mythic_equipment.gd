@@ -94,7 +94,7 @@ static func material(name: String,age: int) -> ShaderMaterial:
 	if not paints.has(key):
 		var m:=Armoury.base_material(mini(era,3));var shield:=name.contains("shield")
 		var stolen:=name.begins_with("goblin")
-		var metal:=METALS[mini(era,3)]
+		var metal:String=METALS[mini(era,3)]
 		if era>=3 and name.begins_with("orc"):metal=Folk.METAL_TINT[era-3]
 		m.set_shader_parameter("uMetal",Armoury.vec("#83868a" if stolen else metal));m.set_shader_parameter("uWear",.42 if stolen else .30)
 		m.set_shader_parameter("uC1",Armoury.vec("#8a7760" if shield else "#77746b"));m.set_shader_parameter("uC2",Armoury.vec(PAINT if not stolen else "#4e5a34"))

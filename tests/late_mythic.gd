@@ -158,6 +158,7 @@ func streaming(kind:String)->void:
 		site.phase="idle"
 	if kind=="goblin":
 		site.crafts=["metalwork"]
+		lair.set_meta("stamp",world.look_stamp(site))
 		theft(record,site)
 	parent.free()
 	world.kin_wanted.clear();world.kin.clear();world.models.clear()

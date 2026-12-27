@@ -107,7 +107,7 @@ const DRESS:={
 		"hand":["rags moccasin|- furvest|- apron|sash pack|- hat_coif|- wisps coins|-","rags moccasin|wraps tunic_short|furvest apron|belt pack|scarf hat_coif|hat_felt|- wisps coins|-"],
 		"woman":["patchdress moccasin|wraps|- apron|- kerchief|hat_coif|kerchief coins|scarf|-","patchdress moccasin|wraps apron|sash|- kerchief|hat_coif|hat_felt coins|scarf|-"],
 		"elder":["patchdress wraps moccasin stoop kerchief|hat_hood coins|-"],
-		"girl":["patchdress scarf|- kerchief|wisps|wisps coins|-"],"boy":["rags sash|bandolier|- scarf|- wisps pothelm|wisps|wisps"],
+		"girl":["patchdress scarf|- kerchief|wisps|wisps coins|-"],"boy":["rags sash|bandolier|- scarf|- wisps pothelm|-|-"],
 	},
 	"troll":{
 		"chief":["hidekilt skullbelt mane logguard skullrope wrapsfur bracers"],"shaman":["hidekilt mane skullrope wrapsfur hair_matted"],
