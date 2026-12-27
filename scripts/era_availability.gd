@@ -27,6 +27,17 @@ static func building_successor(state: Dictionary,team: int,id: String) -> Varian
   var tech: String=RESEARCH.data.build_tech.get(next,"")
   return int(RULES.data.age.get(next,99))<=age and (tech.is_empty() or tech in known))
 
+## The research tree can split an older, broader requirement into a more
+## specific discovery (e.g. firearms instead of gunpowder). Other troops
+## declare their discovery directly on the unit. An era milestone is already
+## enforced by age, including saves made before milestone IDs were stored.
+static func unit_discovery(kind:String)->String:
+ var troop:Dictionary=ECON.data.troops.get(kind,{})
+ var tech:String=RESEARCH.data.unit_tech.get(kind,troop.get("tech",""))
+ var age:=int(troop.get("age",0))
+ if age>0 and age<RESEARCH.data.era_ids.size() and tech==RESEARCH.data.era_ids[age]:return ""
+ return tech
+
 ## The newer unit that replaces `id`. Without `town` this is the research
 ## successor. With `town` ({"buildings": Array, "resources": Dictionary}) a
 ## successor replaces the older unit there only once that town can field it,
@@ -36,7 +47,7 @@ static func unit_successor(state: Dictionary,team: int,id: String,town: Dictiona
  var age:=int(state.ages[team]);var known: Array=state.research[team].known
  return successor(UNIT_SUCCESSORS,id,func(next):
   if not ECON.data.troops.has(next):return false
-  var tech: String=RESEARCH.data.unit_tech.get(next,"")
+  var tech:=unit_discovery(next)
   if int(ECON.data.troops[next].get("age",0))>age or not (tech.is_empty() or tech in known):return false
   return town.is_empty() or fieldable(team,next,town))
 

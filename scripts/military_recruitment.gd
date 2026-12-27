@@ -4,7 +4,7 @@ const Aside=preload("res://scripts/aside.gd")
 const District=preload("res://scripts/district_context.gd")
 const ECON=preload("res://scripts/economy_rules.gd")
 const AVAILABILITY=preload("res://scripts/era_availability.gd")
-const RESEARCH=preload("res://data/research.json")
+const Research=preload("res://scripts/research_rules.gd")
 const Issue=preload("res://scripts/wardrobe_issue.gd")
 const GRADES={"mobilized":{"name":"Mobilised","cost":0.5,"strength":0.4},"standard":{"name":"Standard","cost":1.0,"strength":1.0},"elite":{"name":"Elite","cost":1.3,"strength":1.4}}
 
@@ -30,9 +30,9 @@ static func queue_land_unit(state: Dictionary,city: Dictionary,kind: String,grad
  if kind=="bronze_cavalry" or replacement!=null:
   var name: String=ECON.DATA.data.troops.get(replacement if replacement!=null else "cavalry",{}).get("name",kind)
   return {"error":"Replaced: "+name}
- var tech: String=RESEARCH.data.unit_tech.get(kind,"")
- if kind=="chariot" and "wheel" not in state.research[team].known:return {"error":"Research: "+str(RESEARCH.data.techs.wheel.name)}
- if not tech.is_empty() and tech not in state.research[team].known:return {"error":"Research: "+str(RESEARCH.data.techs[tech].name)}
+ var tech:=AVAILABILITY.unit_discovery(kind)
+ if not tech.is_empty() and tech not in state.research[team].known:
+  return {"error":TranslationServer.translate("Research %s first.")%Research.translated(Research.DATA.data.techs[tech].name)}
  var d: Dictionary=ECON.DATA.data.troops.get(kind,{})
  if d.is_empty() or int(d.get("age",0))>int(state.ages[team]):return {"error":"This unit is not unlocked yet."}
  var missing: Array[String]=[]

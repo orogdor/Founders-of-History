@@ -870,11 +870,8 @@ func refresh_detail(r:Dictionary)->void:
 	contents+=block(tr("Benefits these buildings"),improved)
 	var units:=[]
 	for kind:String in catalog.units[selected]:
-		var data:Dictionary=Catalog.Econ.data.troops[kind]
-		var line:=Research.translated(data.name)
-		if int(data.age)>int(t.age):line+=" · "+tr(Catalog.AGE_NAMES[int(data.age)])
-		units.append(line)
-	contents+=block(tr("Units"),units," · ")
+		units.append(catalog.unit_line(kind,selected))
+	contents+=block(tr("Units"),units)
 	var discovery:=catalog.boost(selected,r)
 	if not discovery.is_empty():contents+=block(tr("Research boost · 35%"),[discovery])
 	if route.size()>1:

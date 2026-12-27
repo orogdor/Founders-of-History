@@ -61,9 +61,13 @@ func _init()->void:
 			if age==0:initial.append(kind)
 			else:buildings[DATA.data.era_ids[age]].append(kind)
 	for kind:String in Econ.data.troops:
+		# Early cavalry is retained only for old saves and cannot be recruited.
+		if kind=="bronze_cavalry":continue
 		var age:=int(Econ.data.troops[kind].get("age",0))
-		var key:String=DATA.data.unit_tech.get(kind,DATA.data.era_ids[age])
+		var key:=Placement.Availability.unit_discovery(kind)
 		if not key.is_empty():units[key].append(kind)
+		if age>0 and (key.is_empty() or int(DATA.data.techs[key].age)<age):
+			units[DATA.data.era_ids[age]].append(kind)
 
 	# Market eligibility is an existing age rule, independent of building
 	# unlocks. Group the first age with the other starting information.
@@ -203,6 +207,16 @@ static func site_requirement(kind:String)->String:
 	if deposit.is_empty():return ""
 	var terrain:={"wood":"Forest","ore":"Iron ore","grain":"Fertile land","water":"Fresh water","game":"Wild game"}
 	return TranslationServer.translate(terrain[deposit]) if terrain.has(deposit) else good(deposit)
+
+func unit_line(kind:String,id:String)->String:
+	var troop:Dictionary=Econ.data.troops[kind]
+	var required:=PackedStringArray()
+	var age:=int(troop.age)
+	if age>int(DATA.data.techs[id].age):required.append(tr(AGE_NAMES[age]))
+	var tech:=Placement.Availability.unit_discovery(kind)
+	if not tech.is_empty() and tech!=id:required.append(title(tech))
+	for facility:String in troop.get("requires",[]):required.append(name_of(facility))
+	return Rules.translated(troop.name)+("  ·  "+tr("also needs %s")%", ".join(required) if not required.is_empty() else "")
 
 func building_line(kind:String,id:String,game:Dictionary={})->String:
 	var required:=PackedStringArray()

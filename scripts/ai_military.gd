@@ -9,7 +9,6 @@ const Recruitment=preload("res://scripts/military_recruitment.gd")
 const Needs=preload("res://scripts/city_needs.gd")
 const Diplomacy=preload("res://scripts/diplomacy_rules.gd")
 const Siege=preload("res://scripts/battle_siege.gd")
-const RESEARCH=preload("res://data/research.json")
 const Watch=preload("res://scripts/civic_watch.gd")
 const Raids=preload("res://scripts/world_raids.gd")
 const Armies=preload("res://scripts/army_management.gd")
@@ -45,7 +44,7 @@ static func choices(state: Dictionary,team: int,city: Dictionary) -> Array:
  for kind in Economy.DATA.data.troops:
   var d: Dictionary=Economy.DATA.data.troops[kind]
   if kind in EXCLUDED or kind=="bronze_cavalry" or int(d.get("age",99))>age or Availability.unit_successor(state,team,kind,town)!=null:continue
-  var tech: String=RESEARCH.data.unit_tech.get(kind,"")
+  var tech:=Availability.unit_discovery(kind)
   if not tech.is_empty() and tech not in known:continue
   var ready:=true
   for req in d.get("requires",[]):
