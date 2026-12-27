@@ -611,6 +611,9 @@ func add_plan_item(design:Dictionary,item:Dictionary,towers:Array,age:int,height
    for j in 6:
     fixture_box(arm,Vector3(radius*.23,.045,.085),Vector3(radius*.09,radius*(.32+j*.13),.04),"wood")
   return
+ if type=="airfieldPlane":
+  preload("res://scripts/airfield_parking.gd").park(self,at,design,item)
+  return
  if PeriodProps.build(self,type,at,height) or PeriodWorkplaces.build(self,type,at) or add_later_fixture(type,at,height):
   return
  if type=="tower":

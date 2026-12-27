@@ -548,7 +548,7 @@ static func decorate_workplace(plan: Dictionary,kind: String,age: int) -> void:
 			plan["items"].append(scaled_location(plan,"loadingPallet",0.77,0.48))
 			frontage(plan,["loadingDoor",""])
 		if kind=="airfield":
-			plan["items"].append(item("airfieldPlane",796,389))
+			plan["items"].append(item("airfieldPlane",796,325))
 		if kind=="powerplant":
 			plan["items"]=plan["items"].filter(func(entry):return entry.type not in ["furnace","wheelParts","coalPile"])
 			plan["items"].append(item("substation",775,468))

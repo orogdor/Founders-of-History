@@ -482,6 +482,26 @@ class Builder:
 		var old:=source.duplicate()
 		if not survey.is_empty():Interiors.yard_stations(self,old)
 		match kind:
+			"airfield":
+				# Keep the apron, centre aisle and the loading door clear. The
+				# aircraft is parked in the right bay, facing the door.
+				put("airfieldPlane",Vector2(w*.67,d*.5),{"parkNoseFront":true})
+				put("workbench",Vector2(w*.16,d*.12))
+				put("wheelParts",Vector2(w*.29,d*.12))
+				put("barrel",Vector2(w*.09,d*.34))
+				put("crate",Vector2(w*.22,d*.35))
+				for ratio:float in [.58,.76]:put("loadingPallet",Vector2(w*.17,d*ratio))
+				return
+			"railstation":
+				# Waiting room in the main range, parcels by the platform and
+				# clock over the forecourt entrance. Keep the centre path clear.
+				for ratio:float in [.2,.36,.64,.8]:
+					put("bench",Vector2(w*ratio,d*.42))
+				put("civicClock",Vector2(w*.5,d*.77))
+				put("signpost",Vector2(w*.37,box.end.y-.82))
+				put("crate",Vector2(w*.73,box.end.y-.94))
+				put("crate",Vector2(w*.8,box.end.y-.94))
+				return
 			"house":
 				old=[]
 				for name in ["table","bench","jar","chest","basket"]:old.append({"type":name})

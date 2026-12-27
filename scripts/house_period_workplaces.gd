@@ -2,7 +2,6 @@ extends RefCounted
 ## Stage-specific objects are real model components and can be moved in the
 ## designer. Their proportions are compact enough for the existing floor plans.
 const Forms=preload("res://scripts/house_period_props.gd")
-const Freight=preload("res://scripts/period_freight_visuals.gd")
 const STATIC_HISTORIC_FITTINGS=["storagePithos","clayTablet","tanningVat","marketTholos","dyeBed","romanMill"]
 
 static func build(model: Node3D, kind: String, at: Vector3) -> bool:
@@ -159,13 +158,6 @@ static func build(model: Node3D, kind: String, at: Vector3) -> bool:
 				for index in (2 if layer==0 else 1):
 					var bx: float=(-0.24+index*0.48) if layer==0 else 0.0
 					Forms.box(model,at+Vector3(bx,0.36+layer*0.30,0.015),Vector3(0.43,0.31,0.52),"shippingBoard")
-		"airfieldPlane":
-			var root:=Node3D.new()
-			model.add_child(root)
-			root.position=at
-			root.rotation.y=-PI*0.5
-			root.scale=Vector3.ONE*2.14
-			Freight.freight(root,"air",6,0)
 		_:
 			return false
 	# Keep editable fittings separate in the designer. City views can merge
