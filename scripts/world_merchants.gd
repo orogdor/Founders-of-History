@@ -735,6 +735,10 @@ static func receive(state: Dictionary,cargo: Dictionary) -> void:
 	if float(cargo.get("purse",0))>0:
 		stock.gold=float(stock.get("gold",0))+float(cargo.purse);cargo.purse=0.0
 	for key in cargo.goods.keys():
+		# Visit duties and provisions can consume the last item before unloading.
+		if float(cargo.goods[key])<=0.0000001:
+			cargo.goods.erase(key)
+			continue
 		var amount:=minf(allowance,minf(float(cargo.goods[key]),maxf(0,Economy.storage_limit(buildings(city),key)-storage_used(stock,key))))
 		allowance-=amount
 		if amount<=0.:continue

@@ -473,7 +473,24 @@ func regions()->void:
 	check(dock.get("harborOffice",false) and stock.wood==32.,"AI invests in a staffed dock")
 	check(city.tradeTaxes.size()==4 and city.tradeTaxes.independent<.05,"A quiet AI town attracts travelling merchants")
 
+func empty_delivery()->void:
+	var state:=game()
+	var cargo:={"team":0,"id":1,"from":2,"to":1,"visitPaid":true,"leg":0,"path":[],"goods":{"meat":0.0,"wood":0.00000001},"legs":[{"mode":"road","stop":{"cityId":1},"path":[]}]}
+	state.shipments.append(cargo)
+	W.receive(state,cargo)
+	check(state.shipments.is_empty(),"An empty cart after duties must leave the queue")
+	cargo.goods={"stone":2.0,"meat":0.0}
+	var stock:Dictionary=state.cities[0].economy.realms[0].resources
+	stock.stone=100000.
+	state.shipments.append(cargo)
+	W.receive(state,cargo)
+	check(state.shipments.size()==1 and cargo.goods=={"stone":2.0},"Only real goods wait at a full store")
+	stock.stone=0.
+	W.receive(state,cargo)
+	check(state.shipments.is_empty() and stock.stone==2.,"Remaining cargo unloads once")
+
 func _initialize()->void:
+	empty_delivery()
 	households()
 	visits()
 	waystations()
