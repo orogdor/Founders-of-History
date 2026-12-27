@@ -8,6 +8,8 @@ const KEYS=["bread","water","wood","stone","plank","grain","flour","ore","coal",
 
 const Grid=preload("res://scripts/campaign_grid.gd")
 const RAIL_SPAN:=45
+const Motion=preload("res://scripts/freight_motion.gd")
+const CLOCK_EPSILON:=.0000001
 
 static func ready(city: Dictionary,type: String) -> bool:
  if city.get("besieged",false) or city.get("tradeDisabled",false) or not city.get("economy",{}).has("buildings"):return false
@@ -164,7 +166,7 @@ static func rail_tree(graph:Dictionary,start:int)->Dictionary:
    pending[dest]=true
  return previous
 
-static func rail_itinerary(previous:Dictionary,start:int,dest:int)->Variant:
+static func rail_itinerary(previous:Dictionary,start:int,dest:int,stops:Array=[])->Variant:
  if start==dest or not previous.has(dest):return null
  var legs:=[]
  while dest!=start:
@@ -174,6 +176,7 @@ static func rail_itinerary(previous:Dictionary,start:int,dest:int)->Variant:
  var path:=[]
  for leg:Dictionary in legs:
   var tiles:Array=leg.tiles
+  stops.append({"from":int(leg.from),"to":int(leg.to),"left":tiles.size()-1})
   for step in range(1,tiles.size()):
    var point:Dictionary=tiles[tiles.size()-1-step if leg.backward else step]
    path.append({"c":int(point.c),"r":int(point.r)})
@@ -248,7 +251,8 @@ static func plan(state: Dictionary,can_traverse: Callable) -> int:
    var token:=Vector2i(team,source)
    if not networks.has(team):networks[team]=rail_network(state,team,can_traverse)
    if not trees.has(token):trees[token]=rail_tree(networks[team],source)
-   var route:Variant=rail_itinerary(trees[token],source,int(to.id))
+   var stops:=[]
+   var route:Variant=rail_itinerary(trees[token],source,int(to.id),stops)
    var mode: String="rail" if route!=null else "air" if air_available(state,from,to) else ""
    if mode.is_empty():continue
    var stock:=Merchants.city_stock(from);var fuel:=air_cost(from,to) if mode=="air" else 0
@@ -259,7 +263,7 @@ static func plan(state: Dictionary,can_traverse: Callable) -> int:
    var total:=0.0
    for amount in goods.values():total+=float(amount)
    var divisor:=duration(from,to)/2.0 if mode=="air" else maxf(1.0,route.size()/3.0)
-   options.append({"from":from,"goods":goods,"route":route,"mode":mode,"worth":total/sqrt(divisor)})
+   options.append({"from":from,"goods":goods,"route":route,"stops":stops,"mode":mode,"worth":total/sqrt(divisor)})
   options.sort_custom(func(a,b):return a.worth>b.worth)
   if options.is_empty():continue
   var chosen: Dictionary=options[0];var from: Dictionary=chosen.from;var stock:=Merchants.city_stock(from)
@@ -269,7 +273,12 @@ static func plan(state: Dictionary,can_traverse: Callable) -> int:
    stock.fuel=float(stock.fuel)-fuel
   for key in chosen.goods:stock[key]=float(stock.get(key,0))-float(chosen.goods[key])
   var flight:=duration(from,to) if chosen.mode=="air" else 0.0
-  state.shipments.append({"id":int(state.get("nextShipment",0)),"team":to.team,"from":from.id,"to":to.id,"c":from.c,"r":from.r,"path":chosen.route if chosen.route!=null else [],"mode":chosen.mode,"wagon":false,"roadCrew":false,"flightDuration":flight,"flightLeft":flight,"goods":chosen.goods,"startedAt":state.time})
+  var shipment:={"id":int(state.get("nextShipment",0)),"team":to.team,"from":from.id,"to":to.id,"c":from.c,"r":from.r,"path":chosen.route if chosen.route!=null else [],"mode":chosen.mode,"wagon":false,"roadCrew":false,"flightDuration":flight,"flightLeft":flight,"goods":chosen.goods,"startedAt":state.time}
+  if chosen.mode=="rail":
+   shipment.railStops=chosen.stops
+   shipment.travelDuration=1.
+  else:start_flight(shipment,from,to)
+  state.shipments.append(shipment)
   state.nextShipment=int(state.get("nextShipment",0))+1;sent+=1
  return sent
 
@@ -277,14 +286,82 @@ static func city_by_id(state: Dictionary,id: int) -> Dictionary:
  for city in state.cities:
   if int(city.id)==id:return city
  return {}
+static func same_tile(a:Dictionary,b:Dictionary)->bool:
+ return a.c==b.c and a.r==b.r
+
+static func domestic(city:Dictionary,team:int)->bool:
+ return not city.is_empty() and int(city.team)==team and not city.get("besieged",false) and not city.get("tradeDisabled",false)
+
+static func start_flight(cargo:Dictionary,origin:Dictionary,target:Dictionary)->void:
+ var from:=Motion.climb(cargo)
+ var rotor:=Motion.rotor(cargo)
+ cargo.flightClimbStart=from
+ cargo.flightRotorStart=rotor
+ cargo.flightOrigin={"c":origin.c,"r":origin.r}
+ cargo.flightTarget={"c":target.c,"r":target.r}
+ cargo.flightPosition=cargo.flightOrigin.duplicate()
+ cargo.flightHeading=atan2(float(target.c)-float(origin.c),float(target.r)-float(origin.r))
+ cargo.flightDuration=duration(origin,target)
+ cargo.flightLeft=cargo.flightDuration
+ cargo.blocked=false
+
+# A train follows the recorded links, including after loading an old direct
+# shipment. Detect a closed interchange before departing for it or entering it.
+static func valid_rail_step(state:Dictionary,cargo:Dictionary,next:Dictionary)->bool:
+ if not cargo.has("railStops"):
+  cargo.railStops=[{"from":cargo.from,"to":cargo.to,"left":cargo.path.size()}]
+ if cargo.railStops.is_empty():return false
+ var leg:Dictionary=cargo.railStops[0]
+ var start:=int(leg.from)
+ var end:=int(leg.to)
+ var key:="%d:%d"%[mini(start,end),maxi(start,end)]
+ var link:Variant=state.get("railLinks",{}).get(key)
+ if not link is Dictionary or link.get("team")!=cargo.team or not link.get("tiles") is Array:return false
+ var path:Array=link.tiles
+ var left:=int(leg.left)
+ if left<=0 or path.size()<=left:return false
+ var forward:bool=link.get("from")==start and link.get("to")==end
+ if not forward and (link.get("from")!=end or link.get("to")!=start):return false
+ var index:int=path.size()-1-left if forward else left
+ var step:=index+1 if forward else index-1
+ if not rail_point(path[index]) or not rail_point(path[step]) or not same_tile(path[index],cargo) or not same_tile(path[step],next):return false
+ if left==path.size()-1:
+  var departure:=city_by_id(state,start)
+  if not domestic(departure,int(cargo.team)) or not same_tile(departure,cargo) or not ready(departure,"railstation"):return false
+ if left==path.size()-1 or left==1:
+  var arrival:=city_by_id(state,end)
+  if not domestic(arrival,int(cargo.team)) or not ready(arrival,"railstation"):return false
+  if left==1 and not same_tile(arrival,next):return false
+ return true
+
+static func record_train(cargo:Dictionary,previous:Dictionary)->void:
+ if not cargo.has("railTrail"):cargo.railTrail=[]
+ cargo.railTrail.append(previous)
+ if cargo.railTrail.size()>3:cargo.railTrail.pop_front()
+ cargo.railHeading=atan2(float(cargo.c-previous.c),float(cargo.r-previous.r))
+ cargo.railSteps=int(cargo.get("railSteps",0))+1
+ cargo.railMetres=float(cargo.get("railMetres",0.))+(Movement.DETAIL_TILE_X if previous.c!=cargo.c else Movement.DETAIL_TILE_Z)
+ cargo.railStops[0].left-=1
+ if cargo.railStops[0].left<=0:cargo.railStops.pop_front()
+
 static func advance(state: Dictionary,cargo: Dictionary,dt: float,can_traverse: Callable) -> void:
  if cargo.mode=="air":
+  if cargo.get("blocked",false):return
   cargo.flightLeft=maxf(0,float(cargo.get("flightLeft",cargo.get("flightDuration",0)))-dt)
-  var a:=city_by_id(state,int(cargo.from));var b:=city_by_id(state,int(cargo.to))
-  if not a.is_empty() and not b.is_empty():
-   var t:=1.0-float(cargo.flightLeft)/maxf(0.01,float(cargo.flightDuration))
-   var c:=lerpf(float(a.c),float(b.c),t);var r:=lerpf(float(a.r),float(b.r),t)
-   cargo.flightPosition={"c":c,"r":r};cargo.flightHeading=atan2(float(b.c)-float(a.c),float(b.r)-float(a.r));cargo.c=roundi(c);cargo.r=roundi(r)
+  if cargo.flightLeft<CLOCK_EPSILON or float(cargo.get("flightDuration",0.))<=0.:cargo.flightLeft=0.
+  if not cargo.has("flightOrigin"):
+   var source:=city_by_id(state,int(cargo.from))
+   if source.is_empty():source=cargo
+   cargo.flightOrigin={"c":source.c,"r":source.r}
+  if not cargo.has("flightTarget"):
+   var end:=city_by_id(state,int(cargo.to))
+   if end.is_empty():cargo.blocked=true;return
+   cargo.flightTarget={"c":end.c,"r":end.r}
+  var a:Dictionary=cargo.flightOrigin
+  var b:Dictionary=cargo.flightTarget
+  var t:=Motion.progress(cargo)
+  var c:=lerpf(float(a.c),float(b.c),t);var r:=lerpf(float(a.r),float(b.r),t)
+  cargo.flightPosition={"c":c,"r":r};cargo.flightHeading=atan2(float(b.c)-float(a.c),float(b.r)-float(a.r));cargo.c=roundi(c);cargo.r=roundi(r)
   return
  if cargo.get("blocked",false) or cargo.path.is_empty():return
  var first: Dictionary=cargo.path[0]
@@ -296,22 +373,92 @@ static func advance(state: Dictionary,cargo: Dictionary,dt: float,can_traverse: 
   var next: Dictionary=cargo.path[0]
   var step_duration:=1.0 if cargo.mode=="rail" else Movement.duration(Vector2i(int(cargo.c),int(cargo.r)),Vector2i(int(next.c),int(next.r)),3.0,Roads.road_boost(state,cargo,next,float(state.time)))
   cargo.travelDuration=step_duration
-  if float(cargo.travelClock)<step_duration:break
-  if not can_traverse.call(int(cargo.team),next):cargo.path=[];cargo.travelClock=0;cargo.blocked=true;break
-  cargo.travelClock=float(cargo.travelClock)-step_duration
+  if float(cargo.travelClock)+CLOCK_EPSILON<step_duration:break
+  if not can_traverse.call(int(cargo.team),next) or (cargo.mode=="rail" and not valid_rail_step(state,cargo,next)):
+   cargo.path=[];cargo.travelClock=0.;cargo.blocked=true
+   break
+  cargo.travelClock=maxf(0.,float(cargo.travelClock)-step_duration)
   var previous={"c":cargo.c,"r":cargo.r};cargo.c=next.c;cargo.r=next.r;cargo.path.pop_front()
   if cargo.mode=="road":Roads.record_step(state,previous,cargo,"caravan",float(state.time))
+  else:record_train(cargo,previous)
  if cargo.path.is_empty():cargo.travelClock=0;cargo.travelDuration=0
+
+# A closed line may have a second connection at the current station. Once
+# between stations unload to road transport at the last reachable tile.
+static func change_route(state:Dictionary,cargo:Dictionary,dest:Dictionary,find_path:Callable,can_traverse:Callable)->bool:
+ var team:=int(cargo.team)
+ var path:Variant=null
+ var stops:=[]
+ if cargo.mode=="rail" and ready(dest,"railstation"):
+  for city:Dictionary in state.cities:
+   if not same_tile(city,cargo) or not domestic(city,team) or not ready(city,"railstation"):continue
+   path=rail_itinerary(rail_tree(rail_network(state,team,can_traverse),int(city.id)),int(city.id),int(dest.id),stops)
+   break
+ if path==null:
+  path=[] if same_tile(cargo,dest) else find_path.call(cargo,dest,team)
+  if path==null or (path.is_empty() and not same_tile(cargo,dest)):return false
+  cargo.mode="road"
+  cargo.erase("railTrail")
+  cargo.erase("railStops")
+  cargo.erase("railHeading")
+ else:cargo.railStops=stops
+ cargo.to=dest.id
+ cargo.path=path
+ cargo.travelClock=0.
+ cargo.travelDuration=1. if cargo.mode=="rail" else 0.
+ cargo.blocked=false
+ cargo.status="Found a new route"
+ return true
+
+# Cargo belongs to its sender until delivery. Losing a town must neither
+# destroy the shipment nor transfer it silently into the conqueror's stock.
+static func divert(state:Dictionary,cargo:Dictionary,find_path:Callable,can_traverse:Callable)->void:
+ var team:=int(cargo.team)
+ var home:=city_by_id(state,int(cargo.from))
+ var alternatives:=[]
+ for city:Dictionary in state.cities:
+  if not domestic(city,team):continue
+  if cargo.mode=="air" and not ready(city,"airfield"):continue
+  var distance:=absf(float(city.c-cargo.c))+absf(float(city.r-cargo.r))
+  alternatives.append({"city":city,"priority":-1. if city.id==cargo.from else distance})
+ alternatives.sort_custom(func(a,b):return a.priority<b.priority)
+ for candidate:Dictionary in alternatives:
+  var city:Dictionary=candidate.city
+  if cargo.mode=="air":
+   var here:Dictionary=cargo.get("flightPosition",cargo)
+   if not same_tile(here,city):
+    if not domestic(home,team):continue
+    var reserve:Dictionary=Merchants.city_stock(home)
+    var fuel:=air_cost(here,city)
+    if float(reserve.get("fuel",0.))<fuel:continue
+    reserve.fuel-=fuel
+    start_flight(cargo,here,city)
+   else:cargo.flightLeft=0.;cargo.blocked=false
+   cargo.to=city.id
+  elif not change_route(state,cargo,city,find_path,can_traverse):continue
+  cargo.status="Diverted to a friendly town"
+  return
+ cargo.blocked=true
+ cargo.status="Waiting for a safe route"
+
 static func receive(state: Dictionary,cargo: Dictionary,find_path: Callable,can_traverse: Callable) -> void:
- if cargo.mode=="air" and float(cargo.get("flightLeft",0))>0:return
- if cargo.mode!="air" and (cargo.get("blocked",false) or (not cargo.path.is_empty() and not can_traverse.call(int(cargo.team),cargo.path[0]))):
-  var target:=city_by_id(state,int(cargo.to));var route: Variant=find_path.call(cargo,target,int(cargo.team)) if not target.is_empty() else null
-  cargo.blocked=route==null
-  if route==null:return
-  cargo.path=route;cargo.mode="road"
- if not cargo.path.is_empty():return
  var city:=city_by_id(state,int(cargo.to))
- if city.is_empty() or int(city.team)!=int(cargo.team):state.shipments.erase(cargo);return
+ if not domestic(city,int(cargo.team)) or (cargo.mode=="air" and not ready(city,"airfield")):
+  divert(state,cargo,find_path,can_traverse)
+  return
+ if cargo.mode=="air":
+  if float(cargo.get("flightLeft",0))>0:
+   cargo.blocked=false
+   return
+ elif cargo.get("blocked",false) or (not cargo.path.is_empty() and not can_traverse.call(int(cargo.team),cargo.path[0])):
+  if not change_route(state,cargo,city,find_path,can_traverse):
+   cargo.blocked=true
+   cargo.status="Waiting for a safe route"
+   return
+ if not cargo.path.is_empty():return
+ if not same_tile(cargo,city):
+  cargo.blocked=true
+  return
  var stock:=Merchants.city_stock(city)
  for key in cargo.goods.keys():
   var free:=maxf(0,Econ.storage_limit(Merchants.buildings(city),key)-Merchants.storage_used(stock,key));var taken:=minf(float(cargo.goods[key]),free)

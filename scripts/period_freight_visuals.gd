@@ -125,77 +125,28 @@ static func wheel(parent: Node3D, at: Vector3,radius: float,width: float,outer: 
 	hub.radial_segments=10
 	Forms.part(parent,hub,inner,at).rotation.z=PI/2.0
 
-static func freight(parent: Node3D,kind: String,age: int,team: int) -> bool:
-	if age<5 or kind not in ["rail","air"]:
-		return false
-	var shell:=Node3D.new()
-	shell.name="PeriodFreight"
-	shell.scale=Vector3.ONE*0.48
-	parent.add_child(shell)
-	var trim:=Forms.material(preload("res://scripts/match_setup.gd").tint(team))
-	var iron:=Forms.material(Color("484c47"),"period_castIron",team)
-	var glass:=Forms.material(Color("688898"))
-	var pale:=Forms.material(Color("b6bdba"))
-	var brass:=Forms.material(Color("997c56"))
-	var buffer:=Forms.material(Color("865646"))
-	if kind=="rail":
-		var chassis:=Forms.material(Color("806654"),"period_navalPlank",team)
-		Forms.block(shell,Vector3(0,0.38,-0.17),Vector3(1.22,0.21,3.34),chassis)
-		if age==5:
-			cylinder(shell,Vector3(0,0.93,0.42),0.37,1.58,true,iron)
-			Forms.block(shell,Vector3(0,1.01,-0.69),Vector3(0.97,0.95,0.78),trim)
-			Forms.block(shell,Vector3(0,1.47,-0.70),Vector3(1.13,0.13,0.94),iron)
-			cylinder(shell,Vector3(0,1.43,0.94),0.135,0.44,false,iron)
-			cylinder(shell,Vector3(0,1.67,0.94),0.19,0.10,false,brass)
-			cylinder(shell,Vector3(0,1.34,0.39),0.225,0.29,false,iron)
-			cylinder(shell,Vector3(0,0.93,1.20),0.39,0.075,true,brass)
-			cylinder(shell,Vector3(0,0.93,1.247),0.31,0.055,true,iron)
-			Forms.block(shell,Vector3(0,0.41,1.43),Vector3(1.15,0.19,0.16),buffer)
-			Forms.block(shell,Vector3(0,1.31,1.212),Vector3(0.19,0.17,0.126),brass)
-			for side in [-1.0,1.0]:
-				Forms.block(shell,Vector3(0.497*float(side),1.12,-0.69),Vector3(0.037,0.31,0.48),glass)
-				Forms.block(shell,Vector3(0.56*float(side),0.26,0.27),Vector3(0.075,0.073,1.37),brass)
-			Vapor.add(shell,Vector3(0,1.73,0.94),Vector2(0.79,1.37),"steam",team)
-			Forms.block(shell,Vector3(0,0.85,-1.59),Vector3(1.0,0.76,1.04),chassis)
-		else:
-			Forms.block(shell,Vector3(0,0.91,0.52),Vector3(1.11,0.89,1.65),trim)
-			Forms.block(shell,Vector3(0,0.98,1.36),Vector3(1.0,0.27,0.055),glass)
-			Forms.block(shell,Vector3(0,1.35,0.51),Vector3(1.18,0.13,1.65),pale)
-			Forms.block(shell,Vector3(0,0.89,-1.07),Vector3(1.09,0.98,1.42),Forms.material(Color("9b6950"),"period_corrugation",team))
-		for sign_ in [-1.0,1.0]:
-			for z in [-1.57,-0.72,0.18,0.91]:
-				var wheel:=CylinderMesh.new()
-				wheel.height=0.12
-				wheel.top_radius=0.28
-				wheel.bottom_radius=0.28
-				wheel.radial_segments=12
-				var tire:=Forms.part(shell,wheel,iron,Vector3(float(sign_)*0.52,0.29,z))
-				tire.rotation.z=PI/2.0
-				var hub:=CylinderMesh.new()
-				hub.height=0.16
-				hub.top_radius=0.082
-				hub.bottom_radius=0.082
-				hub.radial_segments=8
-				var pin:=Forms.part(shell,hub,brass,Vector3(float(sign_)*0.54,0.29,z))
-				pin.rotation.z=PI/2.0
-	elif age==5:
-		biplane(shell,trim,iron,team)
-	else:
-		var hull:=CapsuleMesh.new()
-		hull.radius=0.31
-		hull.height=3.16
-		hull.radial_segments=10
-		hull.rings=7
-		var bird:=Forms.part(shell,hull,pale,Vector3(0,0.85,0))
-		bird.rotation.x=PI/2.0
-		for sign_ in [-1.0,1.0]:
-			var wing:=Forms.block(shell,Vector3(0.86*float(sign_),0.83,-0.2),Vector3(1.78,0.095,0.49),pale)
-			wing.rotation.y=0.25*float(sign_)
-			cylinder(shell,Vector3(0.89*float(sign_),0.77,0.04),0.14,0.68,true,trim)
-		Forms.block(shell,Vector3(0,0.90,-1.23),Vector3(1.06,0.08,0.48),trim)
-		Forms.block(shell,Vector3(0,1.22,-1.28),Vector3(0.09,0.66,0.42),trim)
-		Forms.block(shell,Vector3(0,1.03,0.92),Vector3(0.44,0.17,0.23),glass)
+const Vehicles=preload("res://scripts/freight_vehicles.gd")
+
+static func freight(parent:Node3D,kind:String,age:int,team:int,detail:=false)->bool:
+	if age<5 or kind not in ["rail","air"]:return false
+	if kind=="air" and age==5:
+		# Old saved air shipments retain their period biplane.
+		var shell:=Node3D.new()
+		shell.name="PeriodFreight"
+		shell.scale=Vector3.ONE*.48
+		parent.add_child(shell)
+		biplane(shell,Forms.material(preload("res://scripts/match_setup.gd").tint(team)),Forms.material(Color("484c47"),"period_castIron",team),team)
+		return true
+	var model:=Vehicles.assemble(parent,kind,age,detail)
+	if kind=="rail" and age==5:
+		Vapor.add(model.get_node("Locomotive"),Vector3(0,2.24,1.58),Vector2(.94,1.63),"steam",team)
 	return true
+
+static func update_freight(parent:Node3D,kind:String,cargo:Dictionary,world_tile:=2.)->void:
+	var shell:Node3D=parent.get_node_or_null("PeriodFreight")
+	if shell==null:return
+	if kind=="air":Vehicles.aircraft(shell,cargo)
+	elif kind=="rail":Vehicles.train(shell,cargo,parent.rotation.y,world_tile)
 
 static func biplane(shell: Node3D,trim: Material,iron: Material,variant: int) -> void:
 	var linen:=Forms.material(Color("cabd96"),"period_khakiCanvas",variant)
@@ -217,6 +168,7 @@ static func biplane(shell: Node3D,trim: Material,iron: Material,variant: int) ->
 	Forms.block(shell,Vector3(0,0.83,-1.03),Vector3(0.07,0.36,0.30),linen)
 	cylinder(shell,Vector3(0,0.64,1.10),0.18,0.27,true,iron)
 	var blade:=Forms.block(shell,Vector3(0,0.64,1.27),Vector3(0.057,0.82,0.035),trim)
+	blade.name="Propeller"
 	blade.rotation.z=-0.46
 	for x in [-0.295,0.295]:
 		Forms.spar(shell,Vector3(x,0.23,0.43),Vector3(x*0.53,0.52,0.30),0.024,"51483e")

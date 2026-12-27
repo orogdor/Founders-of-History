@@ -2064,6 +2064,8 @@ func update_merchant_markers() -> void:
 		if mode=="air" and cargo.get("flightPosition") is Dictionary:
 			position=Vector3((float(cargo.flightPosition.c)-Grid.COLS/2.0)*CELL_SIZE,0,(float(cargo.flightPosition.r)-Grid.ROWS/2.0)*CELL_SIZE)
 			icon.rotation.y=float(cargo.get("flightHeading",0))
+		elif mode=="rail" and cargo.path.is_empty():
+			icon.rotation.y=float(cargo.get("railHeading",icon.rotation.y))
 		var moving:bool=not cargo.path.is_empty() and float(cargo.get("travelDuration",0))>0
 		if trader and (cargo.get("blocked",false) or float(cargo.get("restLeft",0))>0):moving=false
 		if moving:
@@ -2080,13 +2082,15 @@ func update_merchant_markers() -> void:
 				position.x=(reach.point.x-Grid.WORLD_CENTER_X)*.04
 				position.z=(reach.point.y-Grid.WORLD_CENTER_Z)*.04
 				icon.rotation.y=atan2(reach.direction.x,reach.direction.y)
-		position.y=world_marker_height(position)+(2.6 if mode=="air" else 0.0)
+		position.y=world_marker_height(position)
+		if mode=="air":position.y=maxf(WorldTerrain.OCEAN_Y,position.y)+2.6*PeriodFreight.Vehicles.lift(cargo)
 		if trader:
 			var model:Node3D=icon.get_child(0)
 			if mode=="sea":position.y=maxf(WorldTerrain.OCEAN_Y+.012,position.y)
 			var distance:=position.distance_to(icon.position) if moving and model.has_meta("placed") else 0.
 			model.set_meta("placed",true)
 			MerchantModels.update(model,cargo.get("goods",{}),elapsed,distance/model.scale.x,mode=="sea",moving,cargo)
+		elif mode in ["rail","air"]:PeriodFreight.update_freight(icon,mode,cargo,float(CELL_SIZE))
 		elif mode!="sea":WorldMarkerModels.animate(icon,elapsed,not cargo.path.is_empty())
 		icon.position=position
 		if is_same(cargo,followed_merchant):

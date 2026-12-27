@@ -45,6 +45,9 @@ static func travel_pose(entity: Dictionary,tile: Vector2i) -> Dictionary:
  var path: Array=entity.get("path",[]);var duration:=float(entity.get("travelDuration",0))
  if not path.is_empty() and duration>0 and not entity.get("blocked",false) and float(entity.get("restLeft",0))<=0:
   var fraction:=clampf(float(entity.get("travelClock",0))/duration,0,1);c=lerpf(c,float(path[0].c),fraction);r=lerpf(r,float(path[0].r),fraction);moving=true
+ if entity.get("mode")=="air" and entity.get("flightPosition") is Dictionary:
+  c=float(entity.flightPosition.c);r=float(entity.flightPosition.r)
+  moving=float(entity.get("flightLeft",0))>0.
  var x:float=(c-tile.x)*225.0;var z:float=(r-tile.y)*195.0
  var saved: Variant=entity.get("scoutDetailPoseV240")
  if not moving and saved is Dictionary and int(saved.get("c",-1))==int(entity.c) and int(saved.get("r",-1))==int(entity.r):x+=float(saved.x);z+=float(saved.z)
@@ -110,7 +113,7 @@ func create_entry(key: String,kind: String,team: int,unit: Dictionary={}) -> Dic
   else:
    Marker.add_ship(root,str(unit.get("kind","transport")),team,era,true);root.scale=Vector3.ONE*(16.0 if unit.has("kind") else 5.0)
  elif kind in ["rail","air"]:
-  Freight.freight(root,kind,era,team);root.scale=Vector3.ONE*(4.5 if kind=="rail" else 7.8)
+  Freight.freight(root,kind,era,team,true);root.scale=Vector3.ONE*(4.5 if kind=="rail" else 7.8)
  else:
   var variant:=Humans.stable_hash(key)
   if era<5:
@@ -146,6 +149,7 @@ func show_entry(key: String,kind: String,team: int,pose: Dictionary,unit: Dictio
  if kind=="boat" and y> -0.05 and not pose.has("water_y"):return
  var water_y:=float(pose.get("water_y",0. if key.begins_with("trade:") else .25))
  if kind not in ["boat","air"] and y< -0.15:return
+ if kind=="air":y=maxf(y,0.)
  var stamp:=visual_stamp(kind,team,unit)
  var entry: Variant=entries.get(key)
  if entry!=null and (entry.stamp!=stamp or int(entry.team)!=team):entry.root.queue_free();entries.erase(key);entry=null
@@ -160,6 +164,7 @@ func show_entry(key: String,kind: String,team: int,pose: Dictionary,unit: Dictio
  entry.last_point=pos;entry.last_time=host.elapsed
  entry.root.visible=true;entry.root.position=Vector3(x,water_y if kind=="boat" else y+float(pose.get("elevation",0)),z);entry.root.rotation.y=heading
  entry.root.set_meta("alive",true)
+ if kind in ["rail","air"]:Freight.update_freight(entry.root,kind,unit)
  if key.begins_with("fleet:"):Marker.animate_ship(entry.root,unit,float(host.elapsed))
  if key.begins_with("trade:") and kind in ["caravan","boat"]:
   var model:Node3D=entry.root.get_node("MerchantVessel" if kind=="boat" else "MerchantWagon")
@@ -334,12 +339,11 @@ func sync() -> void:
   if mode in ["air","rail"] and age<5:continue
   var pose:=travel_pose(cargo,center)
   var kind: String={"sea":"boat","air":"air","rail":"rail"}.get(mode,"caravan")
-  var heading:=0.0
-  if mode=="air" and cargo.get("flightPosition") is Dictionary:
-   pose.x=(float(cargo.flightPosition.c)-center.x)*225.0
-   pose.z=(float(cargo.flightPosition.r)-center.y)*195.0
-   pose.elevation=18.0
-   heading=float(cargo.get("flightHeading",0))
+  var heading:=float(cargo.get("railHeading",0.))
+  if mode=="air":
+   pose.elevation=18.*Freight.Vehicles.lift(cargo)
+   var direction:=float(cargo.get("flightHeading",0.))
+   heading=atan2(sin(direction)*225.,cos(direction)*195.)
   elif not cargo.get("path",[]).is_empty():
    var next: Dictionary=cargo.path[0]
    heading=atan2((float(next.c)-float(cargo.c))*225.0,(float(next.r)-float(cargo.r))*195.0)
