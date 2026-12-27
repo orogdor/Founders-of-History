@@ -355,9 +355,13 @@ func bonuses()->void:
 	venue.disabled=true
 	town.economy.buildings=[venue]
 	check(is_equal_approx(Rules.science_rate(game,0),Rules.city_science(town,r.known).total) and is_equal_approx(Rules.science_rate(game,0),32.4),"disabled venue or incorrect city total")
-	r.known=["frame_joints","courtyard_drains","tenement_frames","modular_frames"]
-	check(is_equal_approx(Effects.building_rate(r.known,{"type":"house"}),1.16),"ground floor")
-	check(is_equal_approx(Effects.building_rate(r.known,{"type":"house","houseDesignV354":{"upper":{"rooms":[{}]}}}),1.31),"extra storey")
+	r.known=["frame_joints","courtyard_drains","tenement_frames"]
+	var cottage:={"type":"house"}
+	var tenement:={"type":"house","houseDesignV354":{"upper":{"rooms":[{}]}}}
+	check(is_equal_approx(Effects.building_rate(r.known,cottage),1.16),"ground floor")
+	check(is_equal_approx(Effects.building_rate(r.known,tenement),1.31),"extra storey")
+	r.known.append("modular_frames")
+	check(is_equal_approx(Effects.building_rate(r.known,cottage),1.26) and is_equal_approx(Effects.building_rate(r.known,tenement),1.41),"Industrial factory-cut frames add ten percent to both house types")
 	check(Effects.building_rate(r.known,{"type":"study"})==1.,"construction bonus leaked")
 	r.known=["dye_baths","loom_weights","hide_dressing","warehouse_tallies","market_stalls"]
 	check(is_equal_approx(Production.productivity(game,0,"weaver"),1.22) and is_equal_approx(Effects.textile_rate(r.known,"weaver"),1.22),"two weaving pipelines disagree")
@@ -387,10 +391,15 @@ func rivals()->void:
 			city.economy.buildings.append({"type":kind,"assigned":1,"ready":true,"hp":1.})
 		city.economy.realms[1].resources.merge({"plank":500.,"iron":200.,"steel":50.,"machines":25.},true)
 		for step in DATA.data.techs.size()+5:
-			game.time+=10000.
 			var topic=AI.plan(game,1,seed_id==2)
 			if topic==null:break
-			Rules.tick_research(game,3000.)
+			# One AI decision per topic. Modern projects can take this
+			# 60-person town longer than the old fixed 3,000-second step.
+			var rate:=Rules.science_rate(game,1)
+			if rate<=0.:break
+			var seconds:=1.+Rules.research_cost(game,DATA.data.techs[topic])*60./rate
+			game.time+=seconds
+			Rules.tick_research(game,seconds)
 		check(r.known.size()==DATA.data.techs.size() and game.ages[1]==Rules.MAX_AGE and game.research[0].known.is_empty(),"AI missed playable topics "+str(seed_id)+" learned "+str(r.known.size()))
 
 func _initialize()->void:
