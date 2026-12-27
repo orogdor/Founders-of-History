@@ -120,11 +120,9 @@ static func local_sites(ctx:Dictionary)->Dictionary:
 # on either tile. A partner that still needs a terminal must be able to
 # commission its own, including its industrial prerequisites.
 static func endpoint(host,city:Dictionary,kind:String)->String:
- if city.get("besieged",false) or city.get("tradeDisabled",false):return ""
- for b:Dictionary in District.all_buildings(city):
-  if b.type!=kind or float(b.get("hp",0))<=0.:continue
-  if b.get("disabled",false) or int(b.get("team",city.team))!=int(city.team):return ""
-  return "ready" if b.get("ready",false) else "ordered"
+ var existing:=Freight.terminal_status(city,kind)
+ if existing=="closed":return ""
+ if not existing.is_empty():return existing
  var realm:Dictionary=city.economy.realms[city.team]
  if float(realm.pop)<Growth.minimum_population(kind) or realm.get("foodShortage",false) or realm.get("waterShortage",false) or realm.get("needsShortage",false):return ""
  if not can_invest(host.game,city,kind) or not host.city_build_error(city,kind).is_empty():return ""

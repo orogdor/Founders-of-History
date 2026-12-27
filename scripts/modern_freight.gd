@@ -9,13 +9,23 @@ const RAIL_SPAN:=45
 const Motion=preload("res://scripts/freight_motion.gd")
 const CLOCK_EPSILON:=.0000001
 
-static func ready(city: Dictionary,type: String) -> bool:
- if city.get("besieged",false) or city.get("tradeDisabled",false) or not city.get("economy",{}).has("buildings"):return false
+# The construction planner and the dispatch graph must agree on what
+# constitutes a usable endpoint. A shuttered site does not hide a second
+# working or already-ordered terminal elsewhere in the same county.
+static func terminal_status(city:Dictionary,type:String)->String:
+ if city.get("besieged",false) or city.get("tradeDisabled",false) or not city.get("economy",{}).has("buildings"):return "closed"
+ var status:=""
  for b:Dictionary in Merchants.buildings(city):
-  if b.get("type","")!=type or int(b.get("team",city.team))!=int(city.team):continue
-  if b.get("virtual",false) or b.get("disabled",false) or b.get("shopClosed",false):continue
-  if b.get("ready",false) and float(b.get("hp",0))>0:return true
- return false
+  if b.get("type","")!=type or b.get("virtual",false) or float(b.get("hp",0))<=0.:continue
+  if int(b.get("team",city.team))!=int(city.team) or b.get("disabled",false) or b.get("shopClosed",false):
+   if status.is_empty():status="closed"
+   continue
+  if b.get("ready",false):return "ready"
+  status="ordered"
+ return status
+
+static func ready(city: Dictionary,type: String) -> bool:
+ return terminal_status(city,type)=="ready"
 
 static func link_key(a: Dictionary,b: Dictionary) -> String:
  return str(mini(int(a.id),int(b.id)))+":"+str(maxi(int(a.id),int(b.id)))
@@ -187,7 +197,7 @@ static func rail_route(state: Dictionary,from: Dictionary,to: Dictionary,can_tra
  var tree:=rail_tree(network,int(from.id))
  return rail_itinerary(tree,int(from.id),int(to.id))
 static func air_cost(a: Dictionary,b: Dictionary) -> int:
- return 6+ceili((absi(int(a.c)-int(b.c))+absi(int(a.r)-int(b.r)))/8.0)
+ return 6+ceili((absf(float(a.c)-float(b.c))+absf(float(a.r)-float(b.r)))/8.0)
 static func duration(a: Dictionary,b: Dictionary) -> float:
  return 7.0+Vector2(float(a.c)-float(b.c),float(a.r)-float(b.r)).length()*0.32
 static func air_available(state: Dictionary,a: Dictionary,b: Dictionary) -> bool:
@@ -256,6 +266,7 @@ static func start_flight(cargo:Dictionary,origin:Dictionary,target:Dictionary)->
 # A train follows the recorded links, including after loading an old direct
 # shipment. Detect a closed interchange before departing for it or entering it.
 static func valid_rail_step(state:Dictionary,cargo:Dictionary,next:Dictionary)->bool:
+ if absi(int(cargo.c)-int(next.c))+absi(int(cargo.r)-int(next.r))!=1:return false
  if not cargo.has("railStops"):
   cargo.railStops=[{"from":cargo.from,"to":cargo.to,"left":cargo.path.size()}]
  if cargo.railStops.is_empty():return false
@@ -316,7 +327,10 @@ static func advance(state: Dictionary,cargo: Dictionary,dt: float,can_traverse: 
  var first_duration:=1.0 if cargo.mode=="rail" else Movement.duration(Vector2i(int(cargo.c),int(cargo.r)),Vector2i(int(first.c),int(first.r)),3.0,Roads.road_boost(state,cargo,first,float(state.time)))
  Movement.rescale_travel(cargo,first_duration)
  cargo.travelClock=float(cargo.get("travelClock",0))+dt
- for guard in 6:
+ # A train spends exactly one second per tile. Catch up across terminals
+ # even on long simulation steps and validate every intervening edge.
+ var steps:=mini(cargo.path.size(),1+floori(float(cargo.travelClock))) if cargo.mode=="rail" else 6
+ for guard in steps:
   if cargo.path.is_empty():break
   var next: Dictionary=cargo.path[0]
   var step_duration:=1.0 if cargo.mode=="rail" else Movement.duration(Vector2i(int(cargo.c),int(cargo.r)),Vector2i(int(next.c),int(next.r)),3.0,Roads.road_boost(state,cargo,next,float(state.time)))
@@ -375,10 +389,13 @@ static func divert(state:Dictionary,cargo:Dictionary,find_path:Callable,can_trav
   if cargo.mode=="air":
    var here:Dictionary=cargo.get("flightPosition",cargo)
    if not same_tile(here,city):
-    if not domestic(home,team):continue
-    var reserve:Dictionary=Merchants.city_stock(home)
+    # A captured origin can no longer provision a diversion. A friendly
+    # alternate may fund its own rescue without spending transition stock.
+    var payer:Dictionary=home if domestic(home,team) else city
+    var reserve:Dictionary=Merchants.city_stock(payer)
+    var held:=maxf(0.,float(payer.get("transitionReserve",{}).get("fuel",0.)))
     var fuel:=air_cost(here,city)
-    if float(reserve.get("fuel",0.))<fuel:continue
+    if float(reserve.get("fuel",0.))<fuel+held:continue
     reserve.fuel-=fuel
     start_flight(cargo,here,city)
    else:cargo.flightLeft=0.;cargo.blocked=false

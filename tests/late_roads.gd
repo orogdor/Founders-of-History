@@ -160,6 +160,19 @@ func rail()->void:
  b.tradeDisabled=true
  check(Works.transport_terminal(self,a).is_empty(),"Embargoed town is not a partner")
  b.tradeDisabled=false
+ var blocked:=building("railstation")
+ blocked.shopClosed=true
+ b.economy.buildings.append(blocked)
+ check(Works.transport_terminal(self,a).is_empty(),"No orphan terminus opposite a shuttered station")
+ var partner:=building("railstation")
+ b.districts["12:5"]={"economy":{"buildings":[partner]}}
+ check(Works.endpoint(self,b,"railstation")=="ready" and Freight.ready(b,"railstation"),"A district terminal can still connect the county")
+ partner.ready=false
+ check(Works.endpoint(self,b,"railstation")=="ordered" and not Freight.ready(b,"railstation"),"No duplicate order while the district terminal is unfinished")
+ partner.disabled=true
+ check(Works.endpoint(self,b,"railstation").is_empty(),"All county terminals closed")
+ b.districts.clear()
+ b.economy.buildings.pop_back()
  check(Works.plan_infrastructure(self,a) and a.economy.buildings.back().type=="railstation","Order first industrial station")
  check(stock.steel==60. and stock.stone==405. and stock.machines==85.,"Station stock is charged immediately")
  check(Works.plan_infrastructure(self,b) and b.economy.buildings.back().type=="railstation","Order second terminal against the paid first terminus")

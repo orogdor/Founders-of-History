@@ -59,6 +59,16 @@ func transfers()->void:
  if forward is Array and not forward.is_empty():
   forward[0].c=1000
   check(Freight.rail_route(game,a,c,permit)==path(a,c,1),"A moving cargo cannot mutate stored alignment")
+ var train:=Freight.router(game,permit).call(a,c) as Dictionary
+ train.merge({"team":1,"from":1,"to":3,"c":3,"r":5})
+ var continuous:=train.duplicate(true)
+ Freight.advance(game,train,45.75,permit)
+ for i in 183:Freight.advance(game,continuous,.25,permit)
+ check(train==continuous and train.c==48 and train.railStops[0].left==15,"Catch up over a transfer in one long step")
+ closed[Vector2i(59,5)]=true
+ Freight.advance(game,train,15.,permit)
+ check(train.blocked and train.c==58,"A long catch-up cannot skip a blocked edge")
+ closed.clear()
  var station:Dictionary=b.economy.buildings.back()
  for key:String in ["disabled","virtual","shopClosed"]:
   station[key]=true
@@ -268,11 +278,39 @@ func flights()->void:
  Freight.receive(game,cargo,path,permit)
  check(cargo.blocked and cargo.goods.wood>0.,"Hold the load when a diversion cannot be paid")
  home.fuel=60.
+ a.transitionReserve={"fuel":56.}
+ Freight.receive(game,cargo,path,permit)
+ check(cargo.blocked and home.fuel==60.,"A diversion cannot consume fuel reserved for the next era")
+ a.erase("transitionReserve")
  Freight.receive(game,cargo,path,permit)
  check(not cargo.blocked and cargo.to==a.id,"Resume once fuel is available")
  Freight.advance(game,cargo,100.,permit)
  Freight.receive(game,cargo,path,permit)
  check(game.shipments.is_empty() and home.wood==100.,"No shipment is lost when the intended airfield vanishes")
+
+ # If the home runway is conquered and the destination is closed, pay
+ # from the accepting town, with neither stock nor taxes given to the enemy.
+ game.cities=[a,b]
+ check(Freight.plan(game,permit)==1,"Load a final aircraft")
+ if game.shipments.size()!=1:return
+ cargo=game.shipments[0]
+ Freight.advance(game,cargo,cargo.flightDuration*.5,permit)
+ var alternate:=town(3,30,7)
+ alternate.economy.buildings.back().type="airfield"
+ var stock:Dictionary=alternate.economy.realms[1].resources
+ stock.fuel=25.
+ stock.wood=0.
+ game.cities.append(alternate)
+ a.team=0
+ b.economy.buildings.back().disabled=true
+ var cost:=Freight.air_cost(cargo.flightPosition,alternate)
+ var before:=float(home.fuel)
+ var shipment:=float(cargo.goods.wood)
+ Freight.receive(game,cargo,path,permit)
+ check(cargo.to==3 and stock.fuel==25.-cost and home.fuel==before,"A friendly alternate funds the rescue")
+ Freight.advance(game,cargo,60.,permit)
+ Freight.receive(game,cargo,path,permit)
+ check(game.shipments.is_empty() and stock.wood==shipment,"The alternate receives exactly the rescued goods")
 
 func frame_rates()->void:
  var a:=town(1,2,2)
