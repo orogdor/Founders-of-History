@@ -50,6 +50,11 @@ func show_panel(label:String)->void:
 func _initialize()->void:run.call_deferred()
 
 func run()->void:
+	# The headless display defaults to a 64×64 window.
+	if DisplayServer.get_name()=="headless":
+		root.size=Vector2i(1280,720)
+		root.content_scale_size=root.size
+		root.content_scale_mode=Window.CONTENT_SCALE_MODE_VIEWPORT
 	TranslationServer.set_locale("et")
 	var elder:=Rules.new_site("orc",1,Vector2i(12,9),9,1)
 	elder.discovered=true
