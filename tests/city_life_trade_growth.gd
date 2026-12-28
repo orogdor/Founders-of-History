@@ -25,7 +25,11 @@ func households()->void:
 	var city:=town(11,0);var realm:Dictionary=city.economy.realms[0]
 	city.economy.buildings.append_array([building("house",16,0),building("house",32,0),building("school",0,24),building("well",15,24)])
 	city.economy.buildings[4].assigned=1.;realm.pop=12
-	var life:=Residents.prepare(city,0.)
+	var school_age:=int(preload("res://data/build_rules.json").data.age.school)
+	verify(Residents.prepare(city.duplicate(true),0.,school_age).school.is_empty(),"An unstaffed school cannot teach children")
+	city.economy.buildings[3].assigned=1.
+	verify(Residents.prepare(city.duplicate(true),0.,school_age-1).school.is_empty(),"A school cannot teach before its era")
+	var life:=Residents.prepare(city,0.,school_age)
 	var children:=0;var partners:=0
 	for person:Dictionary in life.people:
 		if int(person.partnerId)>=0:
@@ -40,9 +44,9 @@ func households()->void:
 	var original:Dictionary=life.people[1].duplicate(true)
 	var saved:Dictionary=JSON.parse_string(JSON.stringify(city))
 	saved.economy.buildings.append(building("market",32,32))
-	life=Residents.prepare(saved,90.)
+	life=Residents.prepare(saved,90.,school_age)
 	verify(life.people[1].givenName==original.givenName and int(life.people[1].familyId)==int(original.familyId) and Vector2i(life.people[1].home[0],life.people[1].home[1])==Vector2i(original.home[0],original.home[1]),"Identity, family and home survive a save and new construction")
-	life=Residents.prepare(saved,Residents.Families.DAY*14.)
+	life=Residents.prepare(saved,Residents.Families.DAY*14.,school_age)
 	verify(life.children==0,"Children grow into working-age residents")
 	var shifts:={"workPhases":{"well":[0.],"bakery":[-120.]}}
 	verify(Residents.Shifts.available(shifts,"well",900.,10.)==0. and Residents.Shifts.available(shifts,"well",185.,10.)==10.,"Workplaces close for the night")
