@@ -130,8 +130,35 @@ func corridor()->void:
  check(Merchants.city_stock(b).stone==290. and Merchants.city_stock(b).plank==360.,"The second town paid for all prerequisites")
  check(Freight.build_rails(game,merchant_land_path)==0,"No second track bill")
 
+func fractional_toll()->void:
+ setup_towns()
+ game.landmarks=[]
+ var a:Dictionary=game.cities[0]
+ var b:Dictionary=game.cities[1]
+ var src:=Merchants.city_stock(a)
+ var dst:=Merchants.city_stock(b)
+ # After paying road tolls on an earlier load, Runsten still needs
+ # 0.4225 iron to pay the whole 35-iron bill.
+ dst.iron=34.5775
+ survey()
+ var floor_iron:=float(Merchants.demand(game,a).iron)
+ src.iron=floor_iron
+ var available:=Market.available(a,"iron")
+ shop(a)
+ check(src.iron==floor_iron+1. and Market.available(a,"iron")==available-1.,"Procure one saleable whole unit above the supplier's reserve")
+ Merchants.plan(game,merchant_land_path)
+ check(game.shipments.size()==1,"Dispatch a cart to cover the final fraction")
+ if game.shipments.size()!=1:return
+ var cargo:Dictionary=game.shipments[0]
+ var toll:=float(cargo.fees[0].goods.iron)
+ check(cargo.to==b.id and is_equal_approx(cargo.goods.iron+toll,1.) and is_equal_approx(toll,.05),"Load one unit and pay the ordinary five-percent toll")
+ check(is_equal_approx(src.iron,floor_iron+toll) and dst.iron==34.5775,"The last unit is dispatched, not instantly credited")
+ shop(a)
+ check(is_equal_approx(src.iron,floor_iron+toll),"Do not order the final batch twice while a cart is on its way")
+
 func _initialize()->void:
  eligibility()
+ fractional_toll()
  corridor()
  print("RAIL_PURCHASES %d checks, %d failures"%[checks,failures])
  quit(1 if failures>0 else 0)

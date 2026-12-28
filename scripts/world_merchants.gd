@@ -129,8 +129,10 @@ static func rail_orders(state:Dictionary,city:Dictionary,requests:Dictionary)->v
 		for key:String in other.target:
 			if key not in ["iron","steel","machines","plank","stone"]:continue
 			var missing:=float(other.target[key])-float(city_stock(peer).get(key,0))-float(incoming.get(key,0))
-			if missing>=1.:
-				requests[key]=maxf(float(requests.get(key,0)),float(held.get(key,0))+minf(20.,missing))
+			# Road tolls can leave a fraction outstanding. Caravans load
+			# whole units, so a supplier needs a saleable final unit.
+			if missing>.0001:
+				requests[key]=maxf(float(requests.get(key,0)),float(held.get(key,0))+minf(20.,ceilf(missing)))
 		return
 
 static func trade_signals(state: Dictionary,city: Dictionary) -> Dictionary:
@@ -583,6 +585,7 @@ static func plan(state: Dictionary,find_path: Callable,cells: Array=[],distances
 		if arriving>=2:continue
 		var dst:=city_stock(destination);var need:Dictionary=targets[destination.id];var inbound:=incoming_goods(state,destination)
 		var order:=priority_order(state,destination,inbound)
+		var rail:=Rail.active(state,destination)
 		var relief:=relief_needed(destination,inbound) if order.is_empty() or order.get("automatic",false) else 0.
 		if relief<=0. and family_shipment(state,destination,towns,find_path,cells,distances,reserved,threats):count+=1;continue
 		var ranked: Array=[];var index:=0
@@ -660,7 +663,8 @@ static func plan(state: Dictionary,find_path: Callable,cells: Array=[],distances
 					if other==key or (key in Economy.DATA.data.food_keys and other in Economy.DATA.data.food_keys):free-=float(goods[other])
 				var unit_price:=unit_quote(key,float(dst.get(key,0))+float(inbound.get(key,0)),float(need.get(key,0)),surplus,float(reserve.get(key,0)),destination,from)
 				var quantity:=floori(minf(minf(wanted,surplus),minf(room,minf(budget/unit_price,free))))
-				if not agreement.is_empty() and wanted>.0001 and quantity==0 and surplus>=1 and room>=1 and free>=1 and budget>=unit_price:quantity=1
+				var finish_rail:bool=not rail.is_empty() and from.id==rail.peer and once.is_empty() and float(rail.target.get(key,0))>float(dst.get(key,0))+float(inbound.get(key,0))+.0001
+				if (not agreement.is_empty() or finish_rail) and wanted>.0001 and quantity==0 and surplus>=1 and room>=1 and free>=1 and budget>=unit_price:quantity=1
 				if quantity<1:continue
 				goods[key]=quantity;room-=quantity;budget-=quantity*unit_price
 				meals-=quantity*nutrition
