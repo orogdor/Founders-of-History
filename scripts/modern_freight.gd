@@ -32,9 +32,12 @@ static func link_key(a: Dictionary,b: Dictionary) -> String:
 
 # Quote construction before spending anything. The AI passes true only for
 # terminals that have not yet been ordered. An existing order is already paid.
+static func track_cost(length:int)->Dictionary:
+ return {"steel":maxi(5,ceili(length*.85)),"machines":maxi(2,ceili(length/8.))}
+
 static func rail_shares(a:Dictionary,b:Dictionary,length:int,order_a:=false,order_b:=false)->Array:
  if length<=0 or length>RAIL_SPAN or a.id==b.id or int(a.team)!=int(b.team):return []
- var cost:={"steel":maxi(5,ceili(length*.85)),"machines":maxi(2,ceili(length/8.))}
+ var cost:=track_cost(length)
  var free:=[{},{}]
  var station:Dictionary=Econ.DATA.data.buildings.railstation.cost
  for i in 2:

@@ -3058,6 +3058,10 @@ func city_build_error(city: Dictionary, type: String) -> String:
 	if not county_error.is_empty():
 		return county_error
 	var districts := district_buildings(city) if city.has("districtOf") else []
+	# A station in the centre can rely on the same county workshops as
+	# one on an adjacent urban tile. Ownership and site rules still apply.
+	if type in ["railstation","airfield"] and not city.has("districtOf"):
+		districts=BridgeRules.Rail.owned_works(city)
 	var coast:=is_coast(int(city.c),int(city.r))
 	if type=="dock" and not coast:
 		for sample in detail_visual_for(int(city.c),int(city.r)):
@@ -6358,7 +6362,9 @@ func tick_city_demographics(city: Dictionary,delta: float) -> void:
 	economy.time += delta
 	if floori(float(economy.time)/60.0) > before:
 		var sites:Array=DistrictContexts.all_buildings(city) if not city.get("districts",{}).is_empty() else economy.buildings
-		LandMarket.review_prices(city,sites)
+		var rail_orders:={}
+		Merchants.rail_orders(game,city,rail_orders)
+		LandMarket.review_prices(city,sites,rail_orders)
 		city.localFoodBought=LandMarket.replenish(city,sites)
 		city.lastHomeCraft=LandMarket.home_crafts(city,sites,int(game.ages[city.team]))
 		var weather:=weather_at(Vector2i(city.c,city.r))
@@ -7572,6 +7578,7 @@ func buy_planner_supplies(city:Dictionary)->void:
 		AIStoneDefenses.buy_crew_rations(city)
 		for good in AIStoneDefenses.Growth.MASONRY_STOCK:
 			requests[good]=maxf(requests.get(good,0),AIStoneDefenses.Growth.MASONRY_STOCK[good])
+	Merchants.rail_orders(game,city,requests)
 	for material:String in requests:
 		var missing:=float(requests[material])-float(stock.get(material,0))
 		var budget:=maxf(0.,float(stock.get("gold",0))-15.)/FamilyBudget.price({material:1.})

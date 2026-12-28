@@ -57,4 +57,9 @@ static func pay_era_cost(state: Dictionary, team: int, id: String) -> Dictionary
 			if left < 0.000001:
 				break
 		assert(left <= 0.00001, "Ajastutasu muutus maksmise ajal")
+	# A completed payment releases the whole team's shares immediately,
+	# even when a checkpoint is taken before the next treasury review.
+	if not cost.is_empty():
+		for city:Dictionary in state.cities:
+			if city.team==team:city.erase("transitionReserve")
 	return {"paid": true, "missing": {}}

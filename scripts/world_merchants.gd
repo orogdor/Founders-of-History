@@ -1,5 +1,6 @@
 class_name WorldMerchants
 extends RefCounted
+const Rail=preload("res://scripts/rail_investment.gd")
 const Health=preload("res://scripts/town_health.gd")
 const Compute=preload("res://scripts/economy_compute.gd")
 const Ports=preload("res://scripts/port_operations.gd")
@@ -92,7 +93,9 @@ static func demand(state: Dictionary,city: Dictionary) -> Dictionary:
 				if team==0:target=minf(target,float(city_stock(city).get(key,0)))
 				need[key]=maxf(float(need.get(key,0)),target)
 	var requests: Array=[city.get("aiImportRequestsV128",{}),city.get("importRequests",{}),city.get("marketInputs",{})]
-	if team>0:requests.append(city.get("transitionReserve",{}))
+	if team>0:
+		requests.append(city.get("transitionReserve",{}))
+		requests.append(Rail.active(state,city).get("target",{}))
 	if team>0 and float(state.get("time",0.))<float(city.get("bridgeSupplyUntil",0.)) and not city.get("besieged",false):
 		requests.append(city.get("bridgeSupply",{}))
 	if team>0 and city.has("navalSupply"):requests.append(city.navalSupply)
@@ -108,6 +111,27 @@ static func demand(state: Dictionary,city: Dictionary) -> Dictionary:
 	for key:String in need.keys():
 		if not Needs.Access.cargo_allowed(key,age):need.erase(key)
 	return need
+
+# Buy the local order from real households at the normal price. A
+# producer can also buy up to one saleable batch for its partner above
+# local demand. Only the normal caravan can carry this surplus away.
+static func rail_orders(state:Dictionary,city:Dictionary,requests:Dictionary)->void:
+	var plan:=Rail.active(state,city)
+	if plan.is_empty():return
+	for key:String in plan.target:
+		requests[key]=maxf(float(requests.get(key,0)),float(plan.target[key]))
+	for peer:Dictionary in state.cities:
+		if peer.id!=plan.peer:continue
+		var other:=Rail.active(state,peer)
+		if other.is_empty() or other.peer!=city.id:return
+		var held:=demand(state,city)
+		var incoming:=incoming_goods(state,peer)
+		for key:String in other.target:
+			if key not in ["iron","steel","machines","plank","stone"]:continue
+			var missing:=float(other.target[key])-float(city_stock(peer).get(key,0))-float(incoming.get(key,0))
+			if missing>=1.:
+				requests[key]=maxf(float(requests.get(key,0)),float(held.get(key,0))+minf(20.,missing))
+		return
 
 static func trade_signals(state: Dictionary,city: Dictionary) -> Dictionary:
 	var stock := city_stock(city)
@@ -504,7 +528,8 @@ static func renew_supply(state:Dictionary,town:Dictionary,towns:Array,targets:Di
 	var best:Dictionary={}
 	var score:=0.
 	var goods:=["bread","wood","stone","plank","iron","bronze","grain","fish","meat","copper","tin","clay"]
-	for orders:Dictionary in [town.get("transitionReserve",{}),town.get("marketInputs",{})]:
+	var rail:Dictionary=Rail.active(state,town).get("target",{})
+	for orders:Dictionary in [town.get("transitionReserve",{}),town.get("marketInputs",{}),rail]:
 		for good:String in orders:
 			if good not in goods:goods.append(good)
 	for key:String in goods:
@@ -518,7 +543,7 @@ static func renew_supply(state:Dictionary,town:Dictionary,towns:Array,targets:Di
 			if spare<2.:continue
 			var price:=0. if town.team==source.team else import_quote(state,town,source,key)
 			if price>0. and Taxes.funds(town)<price*2.:continue
-			var priority:=2. if town.get("transitionReserve",{}).has(key) else 1.25 if town.get("marketInputs",{}).has(key) else 1.
+			var priority:=2. if town.get("transitionReserve",{}).has(key) else 1.5 if rail.has(key) else 1.25 if town.get("marketInputs",{}).has(key) else 1.
 			var value:=priority*minf(gap,spare)/goal/(1.+distance(town,source)*.035+price*.2)
 			if value>score:
 				score=value

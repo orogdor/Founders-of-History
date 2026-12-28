@@ -11,6 +11,7 @@ const BuildData=preload("res://data/build_rules.json")
 const Water=preload("res://scripts/water_supply.gd")
 const Works=preload("res://scripts/great_works.gd")
 const Growth=preload("res://scripts/ai_growth_policy.gd")
+const Rail=preload("res://scripts/rail_investment.gd")
 const Regional=preload("res://scripts/regional_architecture.gd")
 
 # The callback reports whether the city's terrain and research permit a type.
@@ -385,6 +386,15 @@ func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Ar
   add_candidate(vital,308,TranslationServer.translate("Prepare for the next age"),true)
   for candidate:Dictionary in candidates:
    if candidate.type==vital:return candidate
+ # A planned line needs a second industrial centre even after the last
+ # era. Route this project through ordinary parcel and material checks.
+ if team>0 and age>=5 and pending<5 and pressure!="food" and not science.get("ageWait") is Dictionary and not realm.get("needsShortage",false):
+  var project:=str(Rail.active(state,city).get("work",""))
+  if project in ["steelworks","engineworks"] and project not in excluded:
+   plan_foundation=[project]
+   add_candidate(project,306.,TranslationServer.translate("Supply the railway workshops"),true)
+   for candidate:Dictionary in candidates:
+    if candidate.type==project:return candidate
  # A full treasury buys something the whole town can be proud of.
  if pending<4 and pop>=24 and homes>=4 and pressure!="food" and not science.get("ageWait") is Dictionary and not realm.get("needsShortage",false):
   for work:String in Works.TYPES:

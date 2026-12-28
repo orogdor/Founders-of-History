@@ -582,7 +582,7 @@ static func basket(city:Dictionary,goods:Dictionary)->float:
 	for key:String in goods:total+=unit_price(city,key)*float(goods[key])
 	return total
 
-static func review_prices(city:Dictionary,sites:Array)->void:
+static func review_prices(city:Dictionary,sites:Array,rail_orders:Dictionary={})->void:
 	Aside.breathe()
 	var realm:Dictionary=city.economy.realms[city.team]
 	var stock:Dictionary=realm.resources
@@ -606,7 +606,7 @@ static func review_prices(city:Dictionary,sites:Array)->void:
 	# has left the seller's cupboard and the stock key is absent.
 	# Do not count the same material twice when an import order is
 	# already intended to build up a reserve or fulfil a contract.
-	for request:Dictionary in [city.get("marketInputs",{}),city.get("transitionReserve",{}),city.get("importRequests",{}),city.get("aiImportRequestsV128",{})]:
+	for request:Dictionary in [city.get("marketInputs",{}),city.get("transitionReserve",{}),city.get("importRequests",{}),city.get("aiImportRequestsV128",{}),rail_orders]:
 		for key:String in request:demand[key]=maxf(float(demand.get(key,0)),float(request[key]))
 	for contract:Dictionary in city.get("supplyAgreements",{}).values():
 		demand[contract.key]=maxf(float(demand.get(contract.key,0)),float(contract.target))

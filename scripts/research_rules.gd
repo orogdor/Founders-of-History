@@ -193,6 +193,12 @@ static func research_cost(state: Dictionary, tech: Dictionary) -> float:
 # and a completed discovery still awaiting its material payment.
 static func restore_progress(state:Dictionary)->void:
 	Aside.breathe()
+	# Earlier versions could save the final payment's reserve for one
+	# treasury period. There is no subsequent milestone to save for.
+	for city:Dictionary in state.get("cities",[]):
+		var team:=int(city.get("team",-1))
+		if team>0 and team<state.get("ages",[]).size() and int(state.ages[team])>=MAX_AGE:
+			city.erase("transitionReserve")
 	for r:Dictionary in state.research:
 		var scale:=int(r.get("pointScale",0))
 		if scale>=2:continue

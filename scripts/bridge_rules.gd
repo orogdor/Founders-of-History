@@ -8,6 +8,7 @@ const District=preload("res://scripts/district_context.gd")
 const Research=preload("res://scripts/research_rules.gd")
 const Limits=preload("res://data/build_rules.json")
 const Freight=preload("res://scripts/modern_freight.gd")
+const Rail=preload("res://scripts/rail_investment.gd")
 const Growth=preload("res://scripts/ai_growth_policy.gd")
 
 static func preview(city: Dictionary,cell: Dictionary,angle: Variant=null) -> Dictionary:
@@ -218,6 +219,7 @@ static func plan_infrastructure(host,parent:Dictionary)->bool:
     parent.bridgeSupplyUntil=parent.roadSurveyAt
    break
  var options:=[]
+ Rail.survey(host,team,Freight.RAIL_SPAN,Freight.track_cost)
  var terminal:=transport_terminal(host,parent)
  if not terminal.is_empty():options.append({"ctx":parent,"kind":terminal,"score":1000.})
  town_services(options,parent,host.game)
