@@ -87,6 +87,37 @@ static func squads_needed(state:Dictionary,team:int,city:Dictionary)->int:
 
 # ---- Food for the road ----
 
+# Compare actual routes, including bridges and detours. Only the shortlist
+# reaches this calculation. No hidden enemies or undiscovered resources are read.
+static func route_minutes(state:Dictionary,start:Dictionary,route:Array)->float:
+	var roads=preload("res://scripts/world_roads.gd")
+	var total:=0.
+	var at:=start
+	for tile:Dictionary in route:
+		var factor:=2.4 if tile.get("fantasyPassage",false) else roads.road_boost(state,at,tile,state.time)
+		total+=Move.duration(Vector2i(at.c,at.r),Vector2i(tile.c,tile.r),3.,factor)
+		at=tile
+	return total/60.
+
+# Count only formations close enough to muster in half an hour, and favour
+# depots with enough excess food for an advance guard.
+static func staging_penalty(state:Dictionary,team:int,home:Dictionary,route:Array,minutes:float)->float:
+	var ready:=0
+	var nearby:=0
+	var packed_food:=0.
+	for army:Dictionary in state.armies:
+		if int(army.team)!=team or army.get("embarked")!=null or army.has("strike") or army.has("homeGuard") or army.get("hungry",0)>0:continue
+		var d:=distance(army,home)
+		if d>22:continue
+		for unit:Dictionary in Armies.units(state,army):
+			if unit.kind in NO_FIGHT:continue
+			packed_food+=float(unit.get("rations",0))
+			nearby+=1
+			if d==0:ready+=1
+	var meals:=preload("res://scripts/campaign_supply.gd").surplus(home,state.time)+packed_food
+	var shortage:=clampf(1.-meals/maxf(1.,6.*rations_needed(route.size())),0.,1.)
+	return 1.6*minutes+maxi(0,6-ready)*1.5+maxi(0,6-nearby)*4.+shortage*14.
+
 static func march_minutes(steps:int)->float:
 	return steps*Move.DETAIL_TILE_X/3./60.+4.
 
@@ -127,6 +158,14 @@ static func alarm(state:Dictionary,team:int)->Dictionary:
 		result[nearest.id].worth+=value
 	return result
 
+static func guard_town(army:Dictionary,city:Dictionary,route:Array)->void:
+	army.homeGuard=city.id
+	army.path=route
+	army.travelClock=0.
+	army.travelDuration=0.
+	army.erase("strike")
+	army.erase("marchMinutes")
+
 ## Calls the nearest armies to a threatened town and hires a company there. Returns
 ## the armies that are still free for other work.
 static func defend(state:Dictionary,team:int,free:Array,find_path:Callable)->Array:
@@ -142,13 +181,22 @@ static func defend(state:Dictionary,team:int,free:Array,find_path:Callable)->Arr
 		for army:Dictionary in state.armies:
 			if int(army.team)!=team or army.get("embarked")!=null:continue
 			if int(army.get("homeGuard",-1))==int(city.id) and distance(army,city)>3:have+=army_worth(state,army)
-			if distance(army,city)<=3:
-				army.homeGuard=city.id
+			if distance(army,city)<=3 and int(army.get("homeGuard",city.id))==int(city.id) and float(army.get("retreatUntil",0))<=float(state.time):
+				# A company passing through must relinquish its old orders, but do
+				# not reset travel progress on an existing march to this town.
+				var path:Array=army.get("path",[])
+				if path.is_empty() or distance(path.back(),city)!=0:
+					var route:Variant=[] if distance(army,city)==0 else find_path.call(army,city,team)
+					if not route is Array or (route.is_empty() and distance(army,city)>0):continue
+					guard_town(army,city,route)
+				else:
+					army.homeGuard=city.id
+					army.erase("strike")
 				left.erase(army)
 		var wanted:=float(entry.worth)*1.25
 		if have>=wanted:continue
 		if hire(state,city,40.):have+=army_worth(state,state.armies.back())
-		var helpers:Array=state.armies.filter(func(a):return int(a.team)==team and a.get("embarked")==null and not a.has("homeGuard") and int(a.get("hungry",0))==0 and distance(a,city)<=28 and army_worth(state,a)>0.)
+		var helpers:Array=state.armies.filter(func(a):return int(a.team)==team and a.get("embarked")==null and not a.has("homeGuard") and float(a.get("retreatUntil",0))<=float(state.time) and int(a.get("hungry",0))==0 and distance(a,city)<=28 and army_worth(state,a)>0.)
 		helpers.sort_custom(func(a,b):return distance(a,city)<distance(b,city))
 		for army:Dictionary in helpers:
 			if have>=wanted:break
@@ -156,9 +204,7 @@ static func defend(state:Dictionary,team:int,free:Array,find_path:Callable)->Arr
 			if army.has("strike") and army.get("path",[]).size()<distance(army,city):continue
 			var route:Variant=find_path.call(army,city,team)
 			if not route is Array or route.is_empty() or route.size()>40:continue
-			army.path=route
-			army.erase("strike")
-			army.homeGuard=city.id
+			guard_town(army,city,route)
 			left.erase(army)
 			have+=army_worth(state,army)
 	return left
@@ -171,6 +217,12 @@ static func review_strikes(state:Dictionary,team:int,find_path:Callable)->void:
 		for city:Dictionary in state.cities:
 			if city.id==army.strike:target=city
 		var over:=target.is_empty() or not Diplomacy.at_war(state,team,int(target.team))
+		# Even if no path home exists, never keep marching on a former enemy.
+		if over:
+			army.erase("strike")
+			army.path=[]
+			army.travelClock=0.
+			army.travelDuration=0.
 		if not over and distance(army,target)<=24:over=army_worth(state,army)<town_worth(state,target)*.8
 		if not over:continue
 		var homes:Array=state.cities.filter(func(c):return int(c.team)==team)

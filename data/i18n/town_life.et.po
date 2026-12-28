@@ -1466,3 +1466,654 @@ msgstr "Harpüiad röövivad mööduvatelt vankritelt toitu. Kaitsesalk või vib
 
 msgid "A rare peaceful creature. An offering of food heals a nearby army; after an attack it vanishes into the grove."
 msgstr "Haruldane rahumeelne olend. Toiduanni eest ravib ta lähedal olevat väesalka. Rünnaku korral kaob ükssarvik salusse."
+
+msgid "Train a local guard before the next raid"
+msgstr "Õpeta enne järgmist rüüsteretke välja kohalik kaitsesalk"
+
+msgid "No free company is ready."
+msgstr "Ükski vaba väesalk pole valmis."
+
+msgid "No suitable overland route."
+msgstr "Sobivat maismaateed ei ole."
+
+msgid "Waiting for provisions."
+msgstr "Ootab moona."
+
+msgid "Reinforcements need a supply depot."
+msgstr "Abivägi vajab moonaladu."
+
+msgid "%s sent %d squads to defend %s. They have %d steps to travel."
+msgstr "%s saatis %d salka kaitsma linna %s. Teekonna pikkus on %d sammu."
+
+msgid "Plan stopped. Paid construction continues."
+msgstr "Plaan peatatud. Juba tasutud ehitustööd jätkuvad."
+
+msgid "No suitable site found. Check county roads, deposits and research."
+msgstr "Sobivat kohta ei leitud. Kontrolli piirkonna teid, loodusvarasid ja avastusi."
+
+msgid "Existing %s"
+msgstr "Olemasolev hoone · %s"
+
+msgid "Approve · %s (%d, %d) · %d road steps\n%d new homes · Base cost %s"
+msgstr "Kinnita · %s (%d, %d) · %d sammu mööda teed\n%d uut elamut · Baashind %s"
+
+msgid "Reopen · %s (%d, %d)\nBase cost %s"
+msgstr "Taasta küla töökoht · %s (%d, %d)\nBaashind %s"
+
+msgid "The town pays as each building is ordered. Actual costs depend on local materials and design. Builders check the route and place the buildings on this tile."
+msgstr "Linn tasub iga hoone eest selle tellimisel. Lõpphind sõltub kohalikest materjalidest ja ehitusplaanist. Ehitajad kontrollivad teekonda ning paigutavad hooned sellele ruudule."
+
+msgid "The site has changed. Survey again."
+msgstr "Ehituskoht on muutunud. Uuri piirkonda uuesti."
+
+msgid "Village plans"
+msgstr "Külaplaanid"
+
+msgid "Stop plan"
+msgstr "Peata plaan"
+
+msgid "Survey sites for a workplace and two rental homes. Choose a site to approve construction."
+msgstr "Otsi kohta töökohale ja kahele üürielamule. Koha valimisega kinnitad ehitustellimuse."
+
+msgid "Stop future orders. Already paid buildings and their deliveries stay in place."
+msgstr "Peata uued tellimused. Juba tasutud hoonete ehitus ja materjalivedu jätkuvad."
+
+msgid "Homes nearly full · A home is being built."
+msgstr "Elamud on peaaegu täis · Uus elamu on ehitamisel."
+
+msgid "Homes nearly full · Build a home or grant a residential plot."
+msgstr "Elamud on peaaegu täis · Ehita elamu või anna perele elamukrunt."
+
+msgid "Waiting for a way through"
+msgstr "Ootab läbipääsu"
+
+msgid "No road to the building site"
+msgstr "Ehitusplatsile ei vii teed"
+
+msgid "No reachable store"
+msgstr "Ühegi laoni ei pääse"
+
+msgid "Builder blocked at (%d, %d) · Check the road or crossing."
+msgstr "Ehitaja ei pääse ruudult (%d, %d) edasi · Kontrolli teed või ülekäiku."
+
+msgid "Villages needing a working business · %d"
+msgstr "Toimiva töökohata külasid · %d"
+
+msgid "Waiting for builders"
+msgstr "Ootab ehitajaid"
+
+msgid "Plan paused · Requires 9 residents and no siege"
+msgstr "Plaan ootel · Linnas peab olema vähemalt 9 elanikku ja linn ei tohi olla piiramisrõngas"
+
+msgid "Choose one rural site. The town pays for each building as work starts. Designs and costs may vary."
+msgstr "Vali küla asukoht. Linn tasub iga hoone eest ehituse alguses. Ehitusplaan ja hind võivad muutuda."
+
+msgid "Village plans need 9 residents and no siege."
+msgstr "Küla kavandamiseks peab linnas olema vähemalt 9 elanikku ja linn ei tohi olla piiramisrõngas."
+
+msgid "A working rural business and two finished homes form a village."
+msgstr "Küla tekib siis, kui maal on toimiv töökoht ja kaks valmis elamut."
+
+msgid "Realm %d"
+msgstr "Riik %d"
+
+msgid "%s requests help against %s. Open Diplomacy to decide whether to enter the war."
+msgstr "%s palub abi riigi %s vastu. Otsusta diplomaatia vaates, kas astud sõtta."
+
+msgid "A current defensive alliance and an attack on the protected realm are required."
+msgstr "Sekkuda saab kehtiva kaitseliidu alusel, kui kaitstavat riiki on rünnatud."
+
+msgid "A realm has lost its last town."
+msgstr "Üks riikidest on kaotanud oma viimase linna."
+
+msgid "Already fighting this enemy."
+msgstr "Selle vaenlasega ollakse juba sõjas."
+
+msgid "A truce or alliance prevents intervention."
+msgstr "Vaherahu või liit takistab sekkumist."
+
+msgid "%s joined the defence of %s against %s."
+msgstr "%s asus kaitsma riiki %s vaenlase %s vastu."
+
+msgid "Friends can trade. Call allies into an existing defensive war here. You choose whether to defend them."
+msgstr "Sõbrad saavad kaubelda. Siin võid kutsuda liitlasi käimasolevasse kaitsesõtta. Ise otsustad, kas lähed neile appi."
+
+msgid "Partners respond to future attacks. Request help separately for current wars."
+msgstr "Liitlased aitavad tulevaste rünnakute korral. Käimasolevas sõjas tuleb abi eraldi paluda."
+
+msgid "Block bilateral trade. An embargo breaks an alliance and raises tension."
+msgstr "Peata riikidevaheline kaubandus. Kaubanduskeeld lõpetab liidu ja suurendab pingeid."
+
+msgid "Pay from your first town to secure a longer truce."
+msgstr "Pikema vaherahu eest tasutakse esimese linna varakambrist."
+
+msgid "Fighting together against %s"
+msgstr "Ühises sõjas riigi %s vastu"
+
+msgid "Reinforcements are gathering"
+msgstr "Abivägi koguneb"
+
+msgid "Defence against %s · %s · %d steps remaining"
+msgstr "Kaitse riigi %s vastu · %s · Jäänud %d sammu"
+
+msgid "Your ally enters this war and stops trading with %s. Troops need a safe route and supplies."
+msgstr "Liitlane astub sõtta ja lõpetab kaubanduse riigiga %s. Vägi vajab ohutut teed ja moona."
+
+msgid "You enter the war and lose trade with %s. Your armies remain under your command."
+msgstr "Astud sõtta ja kaubandus riigiga %s katkeb. Juhid oma vägesid endiselt ise."
+
+msgid "Call %s against %s"
+msgstr "Kutsu %s appi riigi %s vastu"
+
+msgid "Join the war against %s"
+msgstr "Astu sõtta riigi %s vastu"
+
+msgid "%s joined the defence against %s."
+msgstr "%s liitus kaitsesõjaga riigi %s vastu."
+
+msgid "Agree to mutual defence. Request help separately in current wars. You decide whether to enter a war."
+msgstr "Sõlmi vastastikune kaitseliit. Käimasolevas sõjas tuleb abi eraldi paluda. Sõtta astumise otsustad ise."
+
+msgid "Open trade with this realm."
+msgstr "Alusta selle riigiga kaubavahetust."
+
+msgid "Moving to the next area"
+msgstr "Liigub järgmisele alale"
+
+msgid "Road blocked"
+msgstr "Tee on suletud"
+
+msgid "Check the site and outstanding land offers"
+msgstr "Kontrolli ehituskohta ja kehtivaid krundipakkumisi"
+
+msgid "Waiting for a working business"
+msgstr "Ootab ettevõtte töölehakkamist"
+
+msgid "Waiting for both homes to open"
+msgstr "Ootab mõlema elamu valmimist"
+
+msgid "Workplace missing or site occupied"
+msgstr "Töökoht puudub või ehituskoht on hõivatud"
+
+msgid "Waiting for building materials"
+msgstr "Ootab ehitusmaterjale"
+
+msgid "Check usable space, route and regional materials"
+msgstr "Kontrolli vaba ruumi, juurdepääsu ja kohalikke materjale"
+
+msgid "Delivering materials"
+msgstr "Veab ehitusmaterjale"
+
+msgid "Needs a workplace"
+msgstr "Vajab töökohta"
+
+msgid "No idle explorer is available."
+msgstr "Ühtegi vaba maadeavastajat ei ole."
+
+msgid "Start exploring"
+msgstr "Alusta uurimisretke"
+
+msgid "Examine the ruins"
+msgstr "Uuri varemeid"
+
+msgid "Read survey record"
+msgstr "Loe uurimisaruannet"
+
+msgid "The inscription was confirmed. The explorers earned 12 research points."
+msgstr "Raidkiri leidis kinnitust. Uurijad teenisid 12 avastuspunkti."
+
+msgid "Resolve this find to confirm an earlier inscription for 12 research points."
+msgstr "Otsusta leiu saatus, et kinnitada varasemat raidkirja ja teenida 12 avastuspunkti."
+
+msgid "Confirm the inscription at %d, %d for 12 more research points."
+msgstr "Kinnita raidkiri ruudul (%d, %d), et teenida veel 12 avastuspunkti."
+
+msgid "Documentation · +20 research"
+msgstr "Dokumenteerimine · +20 avastuspunkti"
+
+msgid "Follow the clue to confirm this record for 12 more research points."
+msgstr "Järgne vihjele ja kinnita leiu õigsus, et teenida veel 12 avastuspunkti."
+
+msgid "Preserve intact"
+msgstr "Säilita puutumatuna"
+
+msgid "Helping the local watch against a creature raid"
+msgstr "Aitab kohalikel vahtidel koletiste rünnakut tõrjuda"
+
+msgid "Shepherds now recognise wolf tracks. Local pasture defence against wolves increases by 6."
+msgstr "Karjased tunnevad nüüd hundijälgi. Kohalike karjamaade kaitse huntide vastu suureneb 6 punkti võrra."
+
+msgid "Sealed stores give this town 3 extra defence against goblin theft."
+msgstr "Lukustatud laod annavad linnale goblinite varguste vastu 3 kaitsepunkti juurde."
+
+msgid "Repaired waymarks carry requests for help two tiles farther."
+msgstr "Parandatud teeviitade abil jõuavad abipalved kaks ruutu kaugemale."
+
+msgid "The rescued healer now treats visiting heroes without charge."
+msgstr "Päästetud ravitseja ravib nüüd külla saabuvaid kangelasi tasuta."
+
+msgid "%s protected %s. The stores are safe."
+msgstr "%s · Rünnak linnale %s tõrjuti. Varud on kaitstud."
+
+msgid "Bring a settler or army to %d, %d. Offer 6 food for 15 minutes of peace in the creature atlas."
+msgstr "Vii asunik või vägi ruudule (%d, %d). Paku olendite atlases 15-minutilise vaherahu eest 6 ühikut toitu."
+
+msgid "The goblins will not bargain during hostilities."
+msgstr "Goblinid ei pea sõjategevuse ajal läbirääkimisi."
+
+msgid "The goblins will negotiate after this raid."
+msgstr "Goblinid on pärast rüüsteretke valmis läbirääkimisi pidama."
+
+msgid "A truce needs an open town within 10 tiles."
+msgstr "Vaherahu sõlmimiseks peab 10 ruudu raadiuses olema ligipääsetav linn."
+
+msgid "%s needs 6 food for a truce."
+msgstr "%s vajab vaherahuks 6 ühikut toitu."
+
+msgid "%s pays 6 food. No raids from this village for 15 minutes."
+msgstr "%s maksab 6 ühikut toitu. Sellest külast ei tule 15 minuti jooksul ühtki rüüsteretke."
+
+msgid "Repel a raid from this village first."
+msgstr "Tõrju esmalt sellest külast lähtuv rüüsteretk."
+
+msgid "Truce agreed. This goblin village will leave your people and wagons alone for 15 minutes."
+msgstr "Vaherahu on sõlmitud. Selle küla goblinid jätavad sinu inimesed ja vankrid 15 minutiks rahule."
+
+msgid "The truce with the goblin village at %d, %d has expired."
+msgstr "Vaherahu ruudul (%d, %d) asuva goblinikülaga lõppes."
+
+msgid "The goblins will hear an offer. Open the creature atlas or withdraw within 30 s."
+msgstr "Goblinid on valmis pakkumist kuulama. Ava olendite atlas või tagane 30 sekundi jooksul."
+
+msgid "The defenders"
+msgstr "Kaitsjad"
+
+msgid "The watch"
+msgstr "Linnavahtkond"
+
+msgid "The orc patrol"
+msgstr "Orkide patrull"
+
+msgid "%s and the defenders"
+msgstr "%s ja kaitsjad"
+
+msgid "%s helped turn back a raid at %s."
+msgstr "%s aitas tõrjuda rünnaku linnale %s."
+
+msgid "%s · The defenders drove the creature back."
+msgstr "%s · Kaitsjad lõid koletise tagasi."
+
+msgid "Call the watch in the town overview. Repel a raid to negotiate a truce. Intercept thieves before they reach home."
+msgstr "Kutsu linna ülevaates vahid appi. Tõrju rüüsteretk, et saaksid vaherahu üle läbi rääkida. Püüa vargad kinni enne, kui nad koju jõuavad."
+
+msgid "Truce · %d s. Attacking ends protection."
+msgstr "Vaherahu · %d s. Rünnates lõpetad vaherahu."
+
+msgid "Bring a settler or an army."
+msgstr "Too kohale asunik või vägi."
+
+msgid "Truce with your realm"
+msgstr "Vaherahu sinu riigiga"
+
+msgid "Open to a truce"
+msgstr "Valmis vaherahuks"
+
+msgid "Truce"
+msgstr "Vaherahu"
+
+msgid "Room for %d more. Choose a house plot before new families have to wait."
+msgstr "Ruumi on veel %d elanikule. Vali elamukrunt enne, kui uued pered peavad ootama jääma."
+
+msgid "Choose a rural workplace and two homes in Village plans. Your builders will carry the materials."
+msgstr "Vali külaplaanidest maale töökoht ja kaks elamut. Sinu ehitajad veavad materjalid kohale."
+
+msgid "The first village delivery has arrived. Check your stores before committing the next shipment."
+msgstr "Esimene külaveos on kohal. Enne järgmise saadetise tellimist kontrolli oma varusid."
+
+msgid "An explorer is ready. Send them to survey nearby villages and ruins, or keep them close to home."
+msgstr "Maadeavastaja on valmis. Saada ta lähikülasid ja varemeid uurima või jäta kodu lähedale."
+
+msgid "Survey ready at %d, %d. Open the ruins to examine the find. The explorer will move on shortly."
+msgstr "Uuring valmis ruudul (%d, %d). Ava varemete vaade ja uuri leidu. Maadeavastaja liigub peagi edasi."
+
+msgid "Friendly village discovered! %s"
+msgstr "Avastati sõbralik küla! %s"
+
+msgid "Earlier inscription confirmed at this site"
+msgstr "Varasem raidkiri leidis siin kinnitust"
+
+msgid "The site was preserved intact."
+msgstr "Leiukoht säilitati puutumatuna."
+
+msgid "The find was sent to the home settlement."
+msgstr "Leid saadeti koduasulasse."
+
+msgid "Choose how the first town assigns its workers. You can change this in the town overview."
+msgstr "Vali esimese linna tööjaotus. Hiljem saad seda linna ülevaates muuta."
+
+msgid "Your first work priority was %s."
+msgstr "Sinu esimene tööjaotus oli „%s”."
+
+msgid "The first expedition can leave with two residents, 45 wood, 20 stone and 15 food. Review the cost in Cities."
+msgstr "Esimesele asustusretkele saab saata kaks elanikku, 45 ühikut puitu, 20 ühikut kivi ja 15 ühikut toitu. Vaata kulusid linnade menüüst."
+
+msgid "Prepare a settler"
+msgstr "Valmista asunik ette"
+
+msgid "Your towns can send surplus supplies to each other. Set priorities and reserves for each town."
+msgstr "Sinu linnad saavad saata oma ülejääke üksteisele. Määra igale linnale eelistused ja vajalikud varud."
+
+msgid "Supply settings"
+msgstr "Varustuse seaded"
+
+msgid "Balanced"
+msgstr "Tasakaalus"
+
+msgid "Normal division of labour."
+msgstr "Tavapärane tööjaotus."
+
+msgid "Stock up on food and water"
+msgstr "Kogu toidu- ja veevarusid"
+
+msgid "Food, water and gathering get more workers."
+msgstr "Rohkem inimesi hangib toitu, kannab vett ja kogub loodusvarasid."
+
+msgid "Build faster"
+msgstr "Ehita kiiremini"
+
+msgid "Builders and wood and stone producers get more workers."
+msgstr "Rohkem inimesi ehitab, raiub puitu ja murrab kivi."
+
+msgid "Prepare to defend"
+msgstr "Valmistu kaitseks"
+
+msgid "Watchtowers, gates and training get more workers."
+msgstr "Rohkem inimesi töötab vahitornides, väravatel ja väljaõppel."
+
+msgid "Division of labour"
+msgstr "Tööjaotus"
+
+msgid " Builders %.1f / %.1f."
+msgstr " Ehitajaid %.1f / %.1f."
+
+msgid " Food stock %.1f min."
+msgstr " Toitu jätkub %.1f minutiks."
+
+msgid " On guard %.1f."
+msgstr " Vahis %.1f."
+
+msgid "Important notices from your towns appear on the notice board. You can see unread notices on the journal button."
+msgstr "Linnade tähtsad teated ilmuvad teadetetahvlile. Päeviku nupult näed lugemata teadete arvu."
+
+msgid "Waiting for food supplies"
+msgstr "Ootab toiduvarude täiendamist"
+
+msgid "Wood %d/%d · Estimated for the cheapest village plan plus one town house. You can pay in stages."
+msgstr "Puitu %d/%d · Odavaim külaplaan koos ühe linnaelamuga. Tasuda saab ehituse kaupa."
+
+msgid "Town overview · %s"
+msgstr "Linna ülevaade · %s"
+
+msgid "Town overview"
+msgstr "Linna ülevaade"
+
+msgid "Growth %d%%"
+msgstr "Kasv %d%%"
+
+msgid "From the well"
+msgstr "Kaevust"
+
+msgid "From the spring"
+msgstr "Allikast"
+
+msgid "From the river"
+msgstr "Jõest"
+
+msgid "Carried home · "
+msgstr "Koju · "
+
+msgid "Cost "
+msgstr "Kulu "
+
+msgid "Free %.1f"
+msgstr "Vabu %.1f"
+
+msgid "Productivity %d%%"
+msgstr "Tootlikkus %d%%"
+
+msgid "Paused"
+msgstr "Peatatud"
+
+msgid "%d on the road"
+msgstr "Teel %d"
+
+msgid "Arriving %d · leaving %d"
+msgstr "Saabub %d · väljub %d"
+
+msgid "Happiness"
+msgstr "Õnnelikkus"
+
+msgid "Food stock"
+msgstr "Toiduvaru"
+
+msgid "Guard"
+msgstr "Valve"
+
+msgid "%s · requirements %d/%d · %s ›"
+msgstr "%s · eeldused %d/%d · %s ›"
+
+msgid "stocks ready"
+msgstr "varud olemas"
+
+msgid "stocks missing"
+msgstr "varusid napib"
+
+msgid "Requires one of: "
+msgstr "Vaja on üht neist – "
+
+msgid " or "
+msgstr " või "
+
+msgid "More discoveries needed in the preceding age · %d"
+msgstr "Eelmises ajastus puuduvaid avastusi · %d"
+
+msgid "Open the era research."
+msgstr "Vaata ajastu avastusi."
+
+msgid "Still needed · "
+msgstr "Veel vaja · "
+
+msgid "Health · %d sick · Fever %d / 18"
+msgstr "Tervis · haigeid %d · palavik %d / 18"
+
+msgid "Under siege · %d enemy units"
+msgstr "Piiramisrõngas · vaenlase üksusi %d"
+
+msgid "Clean water · %d min"
+msgstr "Puhas vesi · %d min"
+
+msgid "Boil water · %d wood, %d water"
+msgstr "Keeda vett · %d puitu, %d vett"
+
+msgid "For five minutes, prevent fever from arriving by caravan and help sick residents recover. Uses town supplies."
+msgstr "Kaitseb viis minutit karavanidega leviva palaviku eest ja aitab haigetel paraneda. Kasutab linna varusid."
+
+msgid "Relief · %d min"
+msgstr "Abi · %d min"
+
+msgid "Help families · %d gold"
+msgstr "Aita peresid · %d kulda"
+
+msgid "The council paid relief to %d families."
+msgstr "Linnanõukogu maksis toetust %d perele."
+
+msgid "Unrest %d / 100 · %s"
+msgstr "Rahulolematus %d / 100 · %s"
+
+msgid "Families"
+msgstr "Pered"
+
+msgid "Calm"
+msgstr "Rahulik"
+
+msgid "Petition"
+msgstr "Palvekiri"
+
+msgid "Tax strike"
+msgstr "Maksustreik"
+
+msgid "Revolt"
+msgstr "Mäss"
+
+msgid "Poor"
+msgstr "Vaeseid"
+
+msgid "Middle class"
+msgstr "Keskklassi peresid"
+
+msgid "Prosperous"
+msgstr "Jõukaid"
+
+msgid "Landed elite"
+msgstr "Suurmaaomanikke"
+
+msgid "Nobility"
+msgstr "Aadlikke"
+
+msgid "Proprietors"
+msgstr "Varaomanikke"
+
+msgid "Business owners"
+msgstr "Ettevõtjaid"
+
+msgid "Local acceptance %d%%"
+msgstr "Kohalike toetus %d%%"
+
+msgid "Household tax collected %d%%"
+msgstr "Peredelt kogutud makse %d%%"
+
+msgid "Property taxes suspended"
+msgstr "Varamaksu kogumine peatatud"
+
+msgid "Town focus"
+msgstr "Linna tegevussuund"
+
+msgid "General settlement"
+msgstr "Mitmekülgne asula"
+
+msgid "Farming village"
+msgstr "Põlluküla"
+
+msgid "Forest village"
+msgstr "Metsaküla"
+
+msgid "Mining settlement"
+msgstr "Kaevandusasula"
+
+msgid "Craft town"
+msgstr "Käsitöölinn"
+
+msgid "Harbour town"
+msgstr "Sadamalinn"
+
+msgid "Energy industry"
+msgstr "Energeetika"
+
+msgid "Use %.1f/min%s"
+msgstr "Kulu %.1f/min%s"
+
+msgid "DIVISION OF LABOUR"
+msgstr "TÖÖJAOTUS"
+
+msgid "TOWN FOCUS"
+msgstr "LINNA TEGEVUSSUUND"
+
+msgid "World history"
+msgstr "Maailma ajalugu"
+
+msgid "Surveyed territory by era · trade revenue · dynasties"
+msgstr "Uuritud alad ajastute kaupa · kaubandustulu · dünastiad"
+
+msgid "National focus · %s"
+msgstr "Riigi suund · %s"
+
+msgid "War aim · %s"
+msgstr "Sõja eesmärk · %s"
+
+msgid "Trade embargo"
+msgstr "Kaubanduskeeld"
+
+msgid "Lift embargo"
+msgstr "Tühista kaubanduskeeld"
+
+msgid "Pay %d gold · %d min truce"
+msgstr "Maksa %d kulda · vaherahu %d min"
+
+msgid "Conqueror"
+msgstr "Vallutaja"
+
+msgid "Builder"
+msgstr "Ehitaja"
+
+msgid "Defender"
+msgstr "Kaitsja"
+
+msgid "Scholar"
+msgstr "Õpetlane"
+
+msgid "Military"
+msgstr "Sõjandus"
+
+msgid "Commerce"
+msgstr "Kaubandus"
+
+msgid "Agriculture"
+msgstr "Põllumajandus"
+
+msgid "Industry"
+msgstr "Tööstus"
+
+msgid "Scholarship"
+msgstr "Teadus"
+
+msgid "Seafaring"
+msgstr "Merendus"
+
+msgid "Ore deposits"
+msgstr "Maagileiukohad"
+
+msgid "Farmland"
+msgstr "Põllumaa"
+
+msgid "Harbour"
+msgstr "Sadam"
+
+msgid "Border town"
+msgstr "Piirilinn"
+
+msgid "Needs %s (%d)"
+msgstr "Vajab · %s (%d)"
+
+msgid "Offers %s (%d)"
+msgstr "Pakub · %s (%d)"
+
+msgid "An enemy army is near your town"
+msgstr "Vaenlase vägi on sinu linna lähedal"
+
+msgid "Settlers are looking for a new town site"
+msgstr "Asunikud otsivad uuele linnale kohta"
+
+msgid "Under construction · %s"
+msgstr "Ehitamisel · %s"
+
+msgid "Order %s from %s"
+msgstr "Telli kaup %s linnast %s"
+
+msgid "Recent wars and battles"
+msgstr "Hiljutised sõjad ja lahingud"
+
+msgid "Claim %s · end the war on capture"
+msgstr "Nõua linna %s · vallutus lõpetab sõja"
+
+msgid "Relation changed"
+msgstr "Suhted muutusid"

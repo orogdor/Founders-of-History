@@ -175,8 +175,12 @@ static func plan(state: Dictionary,team: int,cells: Array,distances: PackedInt32
  # Exploration uses the original navy's real scout, transport and sea paths.
  if not can_traverse.is_valid() or not find_path.is_valid():return
  var enemy_known:=not overseas_enemies(state,team,find_path).is_empty()
+ var aid:=island_request(state,team,find_path)
  for ship in owned:
   if ship.kind!="transport":continue
+  if ship.has("defencePassage"):
+   follow_relief(state,ship,cells,distances,can_traverse,find_path)
+   continue
   var combat:Variant=null;var combat_count:=0
   var spare:=embarkable(state,team) if enemy_known else 0
   for army in state.armies:
@@ -200,16 +204,33 @@ static func plan(state: Dictionary,team: int,cells: Array,distances: PackedInt32
    if ship.get("path",[]).is_empty() and ship.get("landing") is Dictionary:
     var destination: Dictionary=ship.landing.duplicate()
     var error:=Naval.disembark_settler(state,ship,destination,cells,func(_team,p):return can_traverse.call(p),func(t,p,r):Campaign.reveal(state,t,int(p.c),int(p.r),r))
-    if error.is_empty():person.aiSettlementGoal=destination;person.aiSeaNeeded=false
+    var returning:bool=ship.get("resettlingAtHome",false)
+    ship.erase("resettlingAtHome")
+    if error.is_empty():
+     if returning:
+      person.erase("aiSettlementGoal")
+      person.seaRestUntil=float(state.time)+300.
+     else:
+      person.aiSettlementGoal=destination
+      person.erase("isolatedSince")
+     person.aiSeaNeeded=false
+     person.nextLandSurvey=0.
+     ship.erase("colonialRetryAt")
+    else:
+     # A blocked beach is no longer a valid destination. Keep the passenger aboard.
+     ship.landing=null
+     ship.erase("colonialRetryAt")
+     person.erase("aiSettlementGoal")
+     reject_shore(person,"%d:%d"%[destination.c,destination.r])
    elif ship.get("path",[]).is_empty():colonial_voyage(state,ship,person,cells,distances,territory,prepare_cell,site_ok)
    continue
   if cargo==null:
    var waiting: Variant=null
    for person in state.settlers:
-    if int(person.team)==team and person.get("embarked")==null and person.get("aiSeaNeeded",false) and person.get("path",[]).is_empty():waiting=person;break
+    if int(person.team)==team and person.get("embarked")==null and person.get("aiSeaNeeded",false) and float(person.get("seaRestUntil",0.))<=float(state.time) and person.get("path",[]).is_empty():waiting=person;break
    if waiting!=null:
     if Naval.near(ship,waiting):
-     if Naval.embark_settler(state,ship).is_empty():colonial_voyage(state,ship,waiting,cells,distances,territory,prepare_cell,site_ok);continue
+     if Naval.embark_settler(state,ship,waiting).is_empty():colonial_voyage(state,ship,waiting,cells,distances,territory,prepare_cell,site_ok);continue
     elif ship.get("path",[]).is_empty():
      var ordered:=false
      for dr in range(-1,2):
@@ -226,6 +247,9 @@ static func plan(state: Dictionary,team: int,cells: Array,distances: PackedInt32
    if Discovery.army_has_scout(state,passenger):Explore.continue_scout(state,ship,passenger,cells,distances,can_traverse,find_path,territory)
    continue
   if ship.get("cargo")!=null:continue
+  if not aid.is_empty() and send_relief(state,ship,aid,cells,distances,can_traverse,find_path):
+   aid={}
+   continue
   if enemy_known:
    if combat==null or float(state.time)<float(state.get("aiPeaceUntil",0)) or not ship.get("path",[]).is_empty():continue
    if not Naval.near(combat,ship):
@@ -275,46 +299,102 @@ static func plan(state: Dictionary,team: int,cells: Array,distances: PackedInt32
    var path: Variant=Explore.sea_path_to_unknown(state,ship,cells,distances)
    if path is Array and not path.is_empty():ship.path=path
 
-# Find the first reachable candidate using one breadth-first sea search. The
-# traversal order and 28-site limit are the same as in the source game.
+# Never re-survey a rejected beach on the next retry.
+static func reject_shore(person:Dictionary,key:String)->void:
+ var rejected:Array=person.get("aiRejectedSites",[])
+ if key not in rejected:rejected.append(key)
+ person.aiRejectedSites=rejected
+
+static func set_voyage(ship:Dictionary,previous:PackedInt32Array,landing:Dictionary,at:int,returning:bool)->void:
+ var path: Array=[]
+ while previous[at]>=0:
+  path.append({"c":at%Grid.COLS,"r":floori(float(at)/Grid.COLS)})
+  at=previous[at]
+ path.reverse()
+ ship.path=path
+ ship.landing=landing
+ ship.targetKind="colonization"
+ ship.targetCity=null
+ ship.colonistVoyageV125=true
+ ship.resettlingAtHome=returning
+
+# Search outwards from navigable water. Counting shore candidates before
+# checking their sea connection can repeatedly choose the same inland lake.
 static func colonial_voyage(state: Dictionary,ship: Dictionary,settler: Dictionary,cells: Array,distances: PackedInt32Array,territory: Dictionary,prepare_cell: Callable,site_ok: Callable) -> bool:
- var team:=int(ship.team);var home:=false
- for city in state.cities:
-  if int(city.team)==team:home=true;break
- if not home or not ship.get("path",[]).is_empty() or "shipbuilding" not in state.research[team].known or float(ship.get("colonialRetryAt",0))>float(state.time):return false
- ship.colonialRetryAt=float(state.time)+150
- var radius:=48 if "ocean_sailing" in state.research[team].known else 28;var destinations: Array=[]
- for dr in range(-radius,radius+1,2):
-  for dc in range(-radius,radius+1,2):
-   var c:=int(ship.c)+dc;var r:=int(ship.r)+dr;var key:=str(c)+":"+str(r)
-   if c<0 or r<0 or c>=Grid.COLS or r>=Grid.ROWS or territory.has(key):continue
-   var cell: Dictionary=cells[r*Grid.COLS+c]
-   if not cell.land or cell.get("mountain",false):continue
-   if not Settlement.spaced(c,r,state.cities):continue
-   if prepare_cell.is_valid():prepare_cell.call(cell)
-   for dir in Grid.DIRECTIONS:
-    var water:=Vector2i(c+dir.x,r+dir.y)
-    if not Naval.sea_allowed(cells,distances,state.research[team].known,water):continue
-    destinations.append({"shore":{"c":c,"r":r},"water":water,"score":absi(dc)+absi(dr)-(6 if cell.get("deposits",{}).get("wood",false) else 0)-(4 if cell.get("deposits",{}).get("ore",false) else 0),"order":destinations.size()});break
- destinations.sort_custom(func(a,b):return a.order<b.order if a.score==b.score else a.score<b.score)
- var start:=Vector2i(int(ship.c),int(ship.r));var first:=start.y*Grid.COLS+start.x
- var previous:=PackedInt32Array();previous.resize(Grid.COLS*Grid.ROWS);previous.fill(-2);previous[first]=-1
- var queue: Array[int]=[first];var head:=0
- while head<queue.size():
-  var index:=queue[head];head+=1;var p:=Vector2i(index%Grid.COLS,floori(float(index)/Grid.COLS))
+ var team:=int(ship.team)
+ var now:=float(state.time)
+ var known:Array=state.research[team].known
+ if not ship.get("path",[]).is_empty() or "shipbuilding" not in known or float(ship.get("colonialRetryAt",0))>now:return false
+ var own:Array=state.cities.filter(func(c):return int(c.team)==team)
+ if own.is_empty():return false
+ var start:=int(ship.r)*Grid.COLS+int(ship.c)
+ if start<0 or start>=cells.size():return false
+ ship.colonialRetryAt=now+90.
+ var occupied:=preload("res://scripts/ai_settlement.gd").other_destinations(state,settler)
+ var excluded:Dictionary={}
+ for key in settler.get("aiRejectedSites",[]):excluded[key]=true
+ for site in state.get("landmarks",[]):
+  if site.get("kind")=="village" and not site.get("destroyedV276",false):excluded["%d:%d"%[site.c,site.r]]=true
+ var previous:=PackedInt32Array()
+ previous.resize(cells.size())
+ previous.fill(-2)
+ previous[start]=-1
+ var queue:Array[int]=[start]
+ var head:=0
+ var choices:Array=[]
+ var seen:={}
+ var fallback:={}
+ var home_score:=INF
+ var layer:=0
+ var boundary:=1
+ # Limit expensive terrain preparation and detailed hall surveys to the
+ # nearest connected beaches. Subsequent scans skip failed sites.
+ while head<queue.size() and choices.size()<32:
+  if head==boundary:
+   layer+=1
+   boundary=queue.size()
+  var index:=queue[head]
+  head+=1
+  var p:=Vector2i(index%Grid.COLS,floori(float(index)/Grid.COLS))
   for dir in Grid.DIRECTIONS:
-   var next: Vector2i=p+dir
-   if not Naval.sea_allowed(cells,distances,state.research[team].known,next):continue
-   var ni: int=next.y*Grid.COLS+next.x
-   if previous[ni]!=-2:continue
-   if not Naval.channel_link(cells[index],cells[ni],p,next):continue
-   previous[ni]=index;queue.append(ni)
- for i in mini(28,destinations.size()):
-  var place: Dictionary=destinations[i];var water: Vector2i=place.water;var goal:=water.y*Grid.COLS+water.x
-  if previous[goal]==-2 or (site_ok.is_valid() and not site_ok.call(settler,place.shore)):continue
-  var path: Array=[];var at:=goal
-  while at!=first:path.append({"c":at%Grid.COLS,"r":floori(float(at)/Grid.COLS)});at=previous[at]
-  path.reverse();ship.path=path;ship.landing=place.shore;ship.targetKind="colonization";ship.targetCity=null;ship.colonistVoyageV125=true
+   var next:Vector2i=p+dir
+   if next.x<0 or next.y<0 or next.x>=Grid.COLS or next.y>=Grid.ROWS:continue
+   var ni:=next.y*Grid.COLS+next.x
+   if ni>=cells.size():continue
+   var cell:Dictionary=cells[ni]
+   if previous[ni]==-2 and Naval.sea_allowed(cells,distances,known,next) and Naval.channel_link(cells[index],cell,p,next):
+    previous[ni]=index
+    queue.append(ni)
+   if seen.has(ni) or not cell.land or cell.get("mountain",false):continue
+   seen[ni]=true
+   var key:="%d:%d"%[next.x,next.y]
+   var shore:={"c":next.x,"r":next.y}
+   if territory.has(key):
+    var owner:Variant=territory[key]
+    if owner is Dictionary and int(owner.get("team",-1))==team:
+     var score:=float(layer)+2.*Vector2i(int(owner.get("c",next.x)),int(owner.get("r",next.y))).distance_to(next)
+     if score<home_score:
+      fallback={"shore":shore,"water":index}
+      home_score=score
+    continue
+   if excluded.has(key) or not Settlement.spaced(next.x,next.y,state.cities) or not Settlement.spaced(next.x,next.y,occupied):continue
+   if prepare_cell.is_valid():prepare_cell.call(cell)
+   var deposits:Dictionary=cell.get("deposits",{})
+   var score:=layer-(6 if deposits.get("wood",false) else 0)-(4 if deposits.get("ore",false) else 0)
+   choices.append({"shore":shore,"water":index,"key":key,"score":score,"order":choices.size()})
+ choices.sort_custom(func(a,b):return a.order<b.order if a.score==b.score else a.score<b.score)
+ for i in mini(8,choices.size()):
+  var candidate:Dictionary=choices[i]
+  if site_ok.is_valid() and not site_ok.call(settler,candidate.shore):
+   reject_shore(settler,candidate.key)
+   continue
+  settler.aiSettlementGoal=candidate.shore
+  settler.erase("isolatedSince")
+  set_voyage(ship,previous,candidate.shore,candidate.water,false)
+  return true
+ if not settler.has("isolatedSince"):settler.isolatedSince=now
+ if choices.size()<=8 and now-float(settler.isolatedSince)>=90. and not fallback.is_empty():
+  set_voyage(ship,previous,fallback.shore,fallback.water,true)
   return true
  return false
 
@@ -358,11 +438,102 @@ static func landing_route(state: Dictionary,ship: Dictionary,target: Dictionary,
  while at!=start:path.append({"c":at%Grid.COLS,"r":floori(float(at)/Grid.COLS)});at=previous[at]
  path.reverse();return {"shore":best.shore,"water":{"c":int(best.at)%Grid.COLS,"r":floori(float(best.at)/Grid.COLS)},"path":path,"score":best.score}
 
+# Aid is for the ally's threatened town. Never infer the enemy's position
+# from a treaty, or turn a call for help into an overseas conquest.
+static func island_request(state:Dictionary,team:int,find_path:Callable)->Dictionary:
+ if team<=0 or not find_path.is_valid():return {}
+ for enemy in state.ages.size():
+  if team==enemy:continue
+  var pact:=Diplomacy.terms(state,team,enemy)
+  var ally:=int(pact.get("supportFor",-1))
+  if ally<0 or not Diplomacy.at_war(state,ally,enemy) or not Diplomacy.terms(state,team,ally).get("allied",false):continue
+  if state.armies.any(func(a):return a.team==team and a.get("reliefEnemy")==enemy):continue
+  if state.ships.any(func(v):return v.team==team and v.get("hp",0)>0 and v.get("defencePassage",{}).get("enemy")==enemy):continue
+  var target:=Diplomacy.capital(state,ally)
+  var claim:=int(Diplomacy.terms(state,ally,enemy).get("claim",-1))
+  for city:Dictionary in state.cities:
+   if city.team==ally and city.id==claim:target=city;break
+  if target.is_empty() or state.cities.any(func(c):return c.team==team and find_path.call(c,target,team) is Array):continue
+  return {"enemy":enemy,"ally":ally,"town":target}
+ return {}
+
+# Use a company waiting on shore and a real idle transport. Respect the
+# normal home guard allowance, hull capacity, sea technology and provisions.
+static func send_relief(state:Dictionary,ship:Dictionary,request:Dictionary,cells:Array,distances:PackedInt32Array,can_traverse:Callable,find_path:Callable)->bool:
+ if ship.kind!="transport" or ship.get("cargo")!=null or not ship.path.is_empty() or state.get("battle")!=null:return false
+ if float(state.time)<float(ship.get("nextReliefSurvey",0)):return false
+ var team:=int(ship.team)
+ var spare:=embarkable(state,team)
+ if spare<2:return false
+ var target:Dictionary=request.town
+ var capacity:=int(Naval.SHIPS.data.transport.capacity)
+ for army:Dictionary in state.armies:
+  if not sails(state,army,team) or not army.get("path",[]).is_empty() or not Naval.near(army,ship):continue
+  if army.get("hungry",0)>0 or float(army.get("retreatUntil",0))>float(state.time):continue
+  var size:=Armies.units(state,army).size()
+  if size<2 or mini(size,capacity)>spare:continue
+  ship.nextReliefSurvey=state.time+60.
+  var leg:Variant=landing_route(state,ship,target,cells,distances,can_traverse)
+  if leg==null:return false
+  var road:Variant=find_path.call(leg.shore,target,team)
+  if not road is Array:return false
+  var strategy=preload("res://scripts/ai_strategy.gd")
+  var steps:=int(road.size())+ceili(float(leg.path.size())*Naval.step_duration(ship,cells)/60.)
+  if strategy.packed(state,[army],steps)<.85:
+   strategy.order_rations([army],steps)
+   continue
+  var company:=army
+  if size>capacity:
+   shipload(state,army)
+   company=state.armies.back()
+  if not Naval.embark_army(state,ship,int(company.get("id",0)),cells).is_empty():return false
+  company.erase("marchMinutes")
+  ship.defencePassage={"town":target.id,"ally":request.ally,"enemy":request.enemy}
+  ship.path=leg.path
+  ship.landing=leg.shore
+  ship.clock=0.
+  ship.targetKind="defence"
+  return true
+ return false
+
+static func follow_relief(state:Dictionary,ship:Dictionary,cells:Array,distances:PackedInt32Array,can_traverse:Callable,find_path:Callable)->void:
+ var army:Variant=Naval.cargo_army(state,ship)
+ if army==null:
+  ship.erase("defencePassage")
+  return
+ var mission:Dictionary=ship.defencePassage
+ var team:=int(ship.team)
+ var target:Dictionary={}
+ for town:Dictionary in state.cities:
+  if town.id==mission.town and town.team==mission.ally:target=town;break
+ var pact:=Diplomacy.terms(state,team,mission.enemy)
+ var live:bool=not target.is_empty() and pact.get("supportFor")==mission.ally and Diplomacy.at_war(state,mission.ally,mission.enemy) and Diplomacy.terms(state,team,mission.ally).get("allied",false)
+ if not live and not mission.get("returning",false):
+  var route:Variant=landing_route(state,ship,ship.boardingLand,cells,distances,can_traverse)
+  if route==null:return
+  mission.returning=true
+  ship.path=route.path
+  ship.landing=route.shore
+ if not ship.path.is_empty():return
+ var landing:Dictionary=ship.landing
+ var error:=Naval.disembark_army(state,ship,landing,cells,func(_team,p):return can_traverse.call(p),func(t,p,r):Campaign.reveal(state,t,int(p.c),int(p.r),r))
+ if not error.is_empty():return
+ ship.erase("defencePassage")
+ var road:Variant=find_path.call(army,ship.boardingLand if mission.get("returning",false) else target,team)
+ if not road is Array:return
+ army.path=road
+ if not live or mission.get("returning",false):return
+ army.reliefEnemy=mission.enemy
+ army.reliefFor=mission.ally
+ army.reliefTown=target.id
+ army.reliefName=target.name
+
 # Known enemies whose towns cannot be reached on foot from any own town.
 static func overseas_enemies(state:Dictionary,team:int,find_path:Callable)->Array:
  var result:Array=[]
  for enemy in state.cities+state.settlers:
   if int(enemy.team)==team or not Diplomacy.at_war(state,int(enemy.team),team) or not state.explored[team].has(str(int(enemy.c))+":"+str(int(enemy.r))):continue
+  if Diplomacy.terms(state,team,enemy.team).has("supportFor"):continue
   var by_land:=false
   for town in state.cities:
    if int(town.team)==team and find_path.is_valid() and find_path.call(town,enemy,team) is Array:by_land=true;break
@@ -384,7 +555,7 @@ static func fleet_size(state:Dictionary,team:int,find_path:Callable)->int:
  return clampi(ceili(embarkable(state,team)/float(Naval.SHIPS.data.transport.capacity)),1,3)
 
 static func sails(state:Dictionary,army:Dictionary,team:int)->bool:
- return int(army.team)==team and army.get("embarked")==null and not army.has("strike") and not army.has("landedFor") and not Discovery.army_has_scout(state,army)
+ return int(army.team)==team and army.get("embarked")==null and not army.has("strike") and not army.has("landedFor") and not army.has("homeGuard") and not army.has("reliefFor") and not Discovery.army_has_scout(state,army)
 
 # Squads that may leave home. A quarter of the army always stays behind.
 static func embarkable(state:Dictionary,team:int)->int:
@@ -393,7 +564,7 @@ static func embarkable(state:Dictionary,team:int)->int:
   if int(army.team)!=team or Discovery.army_has_scout(state,army):continue
   var count:=Armies.units(state,army).size()
   all+=count
-  if army.get("embarked")!=null or army.has("strike") or army.has("landedFor"):away+=count
+  if army.get("embarked")!=null or army.has("strike") or army.has("landedFor") or army.has("reliefFor"):away+=count
  return maxi(0,floori(all*.75)-away)
 
 # A loaded ship waits for the rest of the fleet, but not for ever.
@@ -431,6 +602,7 @@ static func invasion(state: Dictionary,ship: Dictionary,army: Dictionary,cells: 
  var best:Variant=null
  for target in state.get("cities",[])+state.get("settlers",[]):
   if not Diplomacy.at_war(state,int(target.team),int(ship.team)) or not state.explored[int(ship.team)].has(str(int(target.c))+":"+str(int(target.r))):continue
+  if Diplomacy.terms(state,ship.team,target.team).has("supportFor"):continue
   var route:Variant=landing_route(state,ship,target,cells,distances,can_traverse)
   if route!=null and (best==null or int(route.score)<int(best.route.score)):best={"target":target,"route":route,"kind":"city" if target in state.cities else "settler"}
  if best==null:return false

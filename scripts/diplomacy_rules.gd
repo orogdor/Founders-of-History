@@ -37,16 +37,80 @@ static func set_relation(state: Dictionary,a: int,b: int,status: String,assist:=
 		current.trust=0.
 		current.tradePeriods=0
 		current.erase("lastExchange")
+	if old.get("allied",false):end_relief(state,a,b)
 	if previous=="war":
+		# A supporting alliance ends its expedition when the protected war ends.
+		for helper in state.get("ages",[]).size():
+			for defender:int in [a,b]:
+				var enemy:=a if defender==b else b
+				if int(terms(state,helper,enemy).get("supportFor",-1))==defender:
+					set_relation(state,helper,enemy,"neutral")
 		state.relations[key].truceUntil=float(state.time)+TRUCE
 		state.relations[key].tension=minf(tension,25.)
-	if status=="war" and not assist:
-		for ally in state.get("ages",[]).size():
-			if ally!=a and terms(state,b,ally).get("allied",false) and relation(state,a,ally)!="war":
-				set_relation(state,a,ally,"war",true)
+	if status=="war":
+		current.declaredBy=a
+		if not assist:
+			for ally in state.get("ages",[]).size():
+				if ally==a or not terms(state,b,ally).get("allied",false) or at_war(state,a,ally):continue
+				if ally==0:
+					# A human ruler must opt in even if the treaty predates the attack.
+					appeal(state,b,a)
+				else:
+					call_defence(state,b,ally,a)
 	if not state.has("events"):state.events=[]
 	var description: String="war" if status=="war" else "friendship" if status=="friendly" else "neutral"
 	state.events.append({"time":state.time,"text":TranslationServer.translate("Realms %d / %d · %s") % [a+1,b+1,TranslationServer.translate(description)]})
+
+static func end_relief(state:Dictionary,a:int,b:int)->void:
+	for enemy in state.get("ages",[]).size():
+		if enemy in [a,b]:continue
+		if int(terms(state,a,enemy).get("supportFor",-1))==b:set_relation(state,a,enemy,"neutral")
+		if int(terms(state,b,enemy).get("supportFor",-1))==a:set_relation(state,b,enemy,"neutral")
+
+static func realm_name(team:int)->String:
+	var names:Array=preload("res://scripts/match_setup.gd").NATIONS
+	return TranslationServer.translate(names[team]) if team>=0 and team<names.size() else TranslationServer.translate("Realm %d")%(team+1)
+
+# Claims can change. Identify the side attacked from the declaration, including
+# campaigns saved before the declaration field was added.
+static func defending(state:Dictionary,defender:int,enemy:int)->bool:
+	if not at_war(state,defender,enemy):return false
+	var conflict:=terms(state,defender,enemy)
+	if conflict.has("supportFor"):return false
+	if conflict.has("declaredBy"):return int(conflict.declaredBy)==enemy
+	for item:Dictionary in state.get("conflictHistory",[]):
+		if item.kind!="war" or item.teams.size()!=2:continue
+		if pair(int(item.teams[0]),int(item.teams[1]))==pair(defender,enemy):
+			return int(item.teams[0])==enemy
+	return int(conflict.get("aggressor",-1))==enemy
+
+static func appeal(state:Dictionary,ally:int,enemy:int)->void:
+	var city:=capital(state,0)
+	if city.is_empty() or not city.has("id") or not city.has("name"):return
+	var message:=TranslationServer.translate("%s requests help against %s. Open Diplomacy to decide whether to enter the war.")%[realm_name(ally),realm_name(enemy)]
+	var board=load("res://scripts/town_notice_board.gd")
+	board.post(state,"defence:%d:%d:%d"%[ally,enemy,int(state.time)],"raid",city,message)
+
+static func defence_block(state:Dictionary,defender:int,helper:int,enemy:int)->String:
+	if helper in [defender,enemy] or not terms(state,defender,helper).get("allied",false) or not defending(state,defender,enemy):
+		return TranslationServer.translate("A current defensive alliance and an attack on the protected realm are required.")
+	if capital(state,defender).is_empty() or capital(state,helper).is_empty() or capital(state,enemy).is_empty():
+		return TranslationServer.translate("A realm has lost its last town.")
+	if at_war(state,helper,enemy):return TranslationServer.translate("Already fighting this enemy.")
+	if not can_declare(state,helper,enemy):return TranslationServer.translate("A truce or alliance prevents intervention.")
+	return ""
+
+static func call_defence(state:Dictionary,defender:int,helper:int,enemy:int)->String:
+	var error:=defence_block(state,defender,helper,enemy)
+	if not error.is_empty():return error
+	# Do not call the helpers' allies, or allow the call to become a war of conquest.
+	set_relation(state,enemy,helper,"war",true)
+	var support:=terms(state,helper,enemy)
+	support.supportFor=defender
+	support.contactAt=state.time
+	state.events.append({"time":state.time,"text":TranslationServer.translate("%s joined the defence of %s against %s.")%[realm_name(helper),realm_name(defender),realm_name(enemy)]})
+	return ""
+
 static func change_player_relation(state: Dictionary,team: int,status: String) -> Dictionary:
 	if team<1 or team>=state.get("ages",[0,0,0,0]).size() or status not in ["neutral","friendly","war"]:return {"error":"Invalid diplomatic order"}
 	if status=="friendly" and at_war(state,0,team):return {"error":TranslationServer.translate("Agree on peace first.")}
@@ -82,16 +146,25 @@ static func tick(state: Dictionary,dt: float) -> void:
 # Persist the temperament on first use so a later seed change cannot rewrite history.
 const OUTLOOKS := ["Merchant","Conqueror","Builder","Scholar","Defender"]
 const TRUCE := 600.
-# Two rivals fight on for at most an hour. A fleet needs half of it to arrive.
+# Review idle wars after an hour. Active marches have a longer hard limit.
 const WAR_LENGTH := 3600.
 const TRIBUTE := 15.
 
 ## An army on the march is not called home by the calendar, only by a long stalemate.
 static func campaigning(state:Dictionary,a:int,b:int)->bool:
+	var pact:=terms(state,a,b)
+	var defender:=int(pact.get("supportFor",-1))
+	var enemy:=int(pact.get("declaredBy",-1))
+	var supporting:=defender>=0 and enemy in [a,b] and at_war(state,defender,enemy)
 	for army:Dictionary in state.get("armies",[]):
-		if int(army.team) not in [a,b] or not army.has("strike") or army.get("path",[]).is_empty():continue
+		if int(army.team) not in [a,b] or army.get("path",[]).is_empty():continue
+		# The contested city belongs to a third realm in a defensive pact.
+		if supporting and int(army.get("reliefFor",-1))==defender and int(army.get("reliefEnemy",-1))==enemy:return true
+		if not army.has("strike"):continue
 		for city:Dictionary in state.cities:
-			if city.id==army.strike and int(city.team) in [a,b] and int(city.team)!=int(army.team):return true
+			if city.id!=army.strike:continue
+			if int(city.team) in [a,b] and int(city.team)!=int(army.team):return true
+			if supporting and int(army.team)==enemy and int(city.team)==defender:return true
 	return false
 
 static func beaten(state:Dictionary,side:int,other:int,since:float)->bool:
@@ -162,6 +235,13 @@ static func negotiate(state:Dictionary,a:int,b:int,action:String)->String:
 				return TranslationServer.translate("Open trade and friendly relations are required.")
 			pact.allied=true
 			pact.erase("proposal")
+			for enemy in state.get("ages",[]).size():
+				if enemy in [a,b]:continue
+				for defender:int in [a,b]:
+					var helper:=a if defender==b else b
+					if not defending(state,defender,enemy) or at_war(state,helper,enemy):continue
+					if helper==0:appeal(state,defender,enemy)
+					elif defender!=0:call_defence(state,defender,helper,enemy)
 		"embargo":
 			if status=="war":return TranslationServer.translate("Trade is already blocked.")
 			if pact.is_empty():
@@ -172,6 +252,7 @@ static func negotiate(state:Dictionary,a:int,b:int,action:String)->String:
 				pact.erase("proposal")
 				pact.trust=maxf(0.,float(pact.get("trust",0))-20.)
 				pact.allied=false
+				end_relief(state,a,b)
 				pact.tension=minf(100.,float(pact.get("tension",0))+18.)
 		"accept","decline":
 			var offer:=proposal(state,a,b)

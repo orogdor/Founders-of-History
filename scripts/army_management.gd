@@ -17,11 +17,12 @@ static func split(state: Dictionary,army: Dictionary) -> Dictionary:
  var half:=floori(float(people.size())/2)
  for i in range(people.size()-half,people.size()):people[i].armyId=id
  state.armies.append(group);return {"army":group,"count":half}
-static func merge(state: Dictionary,selected: Variant) -> Dictionary:
+static func merge(state: Dictionary,selected: Variant,eligible:Array=[]) -> Dictionary:
  Aside.breathe()
  if selected==null or selected.get("embarked")!=null or state.get("battle")!=null:return {"error":"To merge, the armies must be on land and out of battle."}
  var groups: Array=[]
  for army in state.armies:
+  if not eligible.is_empty() and not eligible.has(army):continue
   if int(army.team)==int(selected.team) and army.get("embarked")==null and int(army.c)==int(selected.c) and int(army.r)==int(selected.r) and not units(state,army).is_empty():groups.append(army)
  if groups.size()<2:return {"error":"Bring at least two of your armies into the same tile."}
  var target: Dictionary=selected

@@ -335,6 +335,19 @@ func choose(state: Dictionary,city: Dictionary,build_rule: Callable,excluded: Ar
    for option:Dictionary in candidates:
     if option.type==type:return option.merged({"starter_core":true})
    candidates.clear()
+ # After warrior training a settled village can afford a small guard. Keep
+ # timber for the next home and stock for the first hand weapons.
+ if age==0 and "warfare" in science.known and pending<3 and homes>=3 and pop>=11. and pressure!="food" and not realm.get("housingShortage",false) and not realm.get("waterShortage",false) and not realm.get("foodShortage",false):
+  var camp_cost:Dictionary=Economy.DATA.data.buildings.barracks.cost
+  if Needs.food_total(stock)>=maxf(24.,pop*2.) and float(stock.get("wood",0))>=float(camp_cost.wood)+float(Economy.DATA.data.buildings.house.cost.wood)+10. and float(stock.get("stone",0))>=float(camp_cost.stone)+10.:
+   # A local water source is adequate even if the town keeps no
+   # barrels in stock. Protect actual food, timber and water work.
+   plan_foundation=foundation_needs(state,city,build_rule).filter(func(k):return k in ["hunter","farm","fisher","well","lumber","quarry"])
+   if city.get("waterFetchV267",false) and not city.get("waterFetchFarV280",false):plan_foundation.erase("well")
+   if plan_foundation.is_empty():plan_foundation=["barracks"]
+   add_candidate("barracks",305,TranslationServer.translate("Train a local guard before the next raid"),true)
+   for candidate:Dictionary in candidates:
+    if candidate.type=="barracks":return candidate
  # One working garrison per established town. Do not wait on distant
  # mining deliveries when the town has crews and stores for a local camp.
  if age==1 and not realm.get("foodShortage",false) and not realm.get("housingShortage",false) and pending<5 and pop>=14 and homes>=4 and Needs.food_total(stock)>=pop*1.35 and not realm.get("waterShortage",false):

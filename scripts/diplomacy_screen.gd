@@ -35,7 +35,7 @@ func rebuild(message: String="") -> void:
  feedback.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  feedback.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;feedback.size_flags_vertical=Control.SIZE_FILL
  feedback.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
- feedback.text=message if not message.is_empty() else tr("Friendship opens trade. Allies join defensive wars.")
+ feedback.text=message if not message.is_empty() else tr("Friends can trade. Call allies into an existing defensive war here. You choose whether to defend them.")
  header.add_child(feedback)
  var history:=Button.new()
  history.text=tr("World history")
@@ -98,6 +98,7 @@ func rebuild(message: String="") -> void:
   var proposal:=Rules.proposal(host.game,0,team)
   if not proposal.is_empty() and cities>0 and not Rules.capital(host.game,0).is_empty():
    add_proposal(team,proposal,float(terms.proposal.until))
+  if terms.get("allied",false):add_defensive_calls(team)
   add_neighbor_goal(team)
   var row:=BoxContainer.new();row.vertical=get_viewport().get_visible_rect().size.x<390;row.add_theme_constant_override("separation",8);target.add_child(row)
   for entry in [["friendly","Friendship"],["neutral","Neutral"],["war","War"]]:
@@ -121,7 +122,7 @@ func rebuild(message: String="") -> void:
    if action=="tribute":
     var capital:=Rules.capital(host.game,0)
     offer.disabled=float(capital.economy.realms[0].resources.get("gold",0.))<Rules.TRIBUTE
-   offer.tooltip_text={"alliance":tr("Allies defend one another when attacked."),"embargo":tr("Block bilateral trade. An embargo breaks an alliance and raises tension."),"tribute":tr("Pay from your first town to secure a longer truce.")}[action]
+   offer.tooltip_text={"alliance":tr("Partners respond to future attacks. Request help separately for current wars."),"embargo":tr("Block bilateral trade. An embargo breaks an alliance and raises tension."),"tribute":tr("Pay from your first town to secure a longer truce.")}[action]
    Art.decorate(offer,{"alliance":"guard","embargo":"trade","tribute":"gold"}[action])
    offer.size_flags_horizontal=Control.SIZE_EXPAND_FILL
    offer.pressed.connect(treaty.bind(team,action))
@@ -149,6 +150,44 @@ func rebuild(message: String="") -> void:
  if recent>0:
   body.add_child(Ui.divider(12));body.add_child(Ui.heading(tr("Recent wars and battles"),18));body.add_child(target)
  else:target.free()
+func add_defensive_calls(ally:int)->void:
+ var game:Dictionary=host.game
+ for enemy in range(1,game.ages.size()):
+  if enemy==ally:continue
+  var defending:=Rules.defending(game,0,enemy)
+  if not defending and not Rules.defending(game,ally,enemy):continue
+  var defender:=0 if defending else ally
+  var helper:=ally if defending else 0
+  var enemy_name:=Rules.realm_name(enemy)
+  var info:=Label.new()
+  info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+  target.add_child(info)
+  if Rules.at_war(game,helper,enemy):
+   info.text=tr("Fighting together against %s")%enemy_name
+   info.add_theme_color_override("font_color",Ui.GOOD)
+   var status:Dictionary=Rules.terms(game,helper,enemy)
+   if helper!=0 and status.get("supportFor")==0:
+    info.text+=" · "+tr(str(status.get("reliefStatus","Reinforcements are gathering")))
+    for army:Dictionary in game.get("armies",[]):
+     if army.team!=helper or army.get("reliefEnemy")!=enemy:continue
+     info.text=tr("Defence against %s · %s · %d steps remaining")%[enemy_name,army.get("reliefName",""),army.path.size()]
+     break
+   continue
+  var block:=Rules.defence_block(game,defender,helper,enemy)
+  if not block.is_empty():
+   info.text=enemy_name+" · "+block
+   continue
+  info.text=tr("Your ally enters this war and stops trading with %s. Troops need a safe route and supplies.")%enemy_name if defending else tr("You enter the war and lose trade with %s. Your armies remain under your command.")%enemy_name
+  var call_button:=Button.new()
+  call_button.text=tr("Call %s against %s")%[Rules.realm_name(ally),enemy_name] if defending else tr("Join the war against %s")%enemy_name
+  Art.decorate(call_button,"guard",27)
+  call_button.pressed.connect(answer_call.bind(defender,helper,enemy))
+  target.add_child(call_button)
+
+func answer_call(defender:int,helper:int,enemy:int)->void:
+ var problem:=Rules.call_defence(host.game,defender,helper,enemy)
+ rebuild(problem if not problem.is_empty() else tr("%s joined the defence against %s.")%[Rules.realm_name(helper),Rules.realm_name(enemy)])
+
 func add_proposal(team:int,action:String,until:float)->void:
  var row:=BoxContainer.new()
  row.vertical=get_viewport().get_visible_rect().size.x<490
@@ -163,7 +202,7 @@ func add_proposal(team:int,action:String,until:float)->void:
  row.add_child(label)
  var accept:=Button.new()
  accept.text=tr("Accept");Ui.make_primary(accept)
- accept.tooltip_text=tr("Join a defensive war if your ally is attacked.") if action=="alliance" else tr("Open trade with this realm.")
+ accept.tooltip_text=tr("Agree to mutual defence. Request help separately in current wars. You decide whether to enter a war.") if action=="alliance" else tr("Open trade with this realm.")
  accept.pressed.connect(treaty.bind(team,"accept"))
  row.add_child(accept)
  var decline:=Button.new()
@@ -196,28 +235,28 @@ func add_neighbor_goal(team: int) -> void:
   var span:=float(Merchants.distance(own,city)) if not own.is_empty() else 0.
   if span<distance:nearest=city;distance=span
  if nearest.is_empty():return
- var goal := PackedStringArray([str(nearest.name)+" · "+str(Policy.ROLES[Policy.role(nearest)])])
+ var goal := PackedStringArray([str(nearest.name)+" · "+tr(str(Policy.ROLES[Policy.role(nearest)]))])
  var signals := Merchants.trade_signals(host.game,nearest)
  if not signals.requests.is_empty():
   var wanted: Dictionary=signals.requests[0]
-  goal.append("Needs %s (%d)" % [good(wanted.key),wanted.amount])
+  goal.append(tr("Needs %s (%d)") % [good(wanted.key),wanted.amount])
  if not signals.offers.is_empty():
   var offer: Dictionary=signals.offers[0]
-  goal.append("Offers %s (%d)" % [good(offer.key),offer.amount])
+  goal.append(tr("Offers %s (%d)") % [good(offer.key),offer.amount])
  for army: Dictionary in host.game.get("armies",[]):
   if int(army.team)!=team or not Campaign.visible_now(host.game,0,army):continue
   if not own.is_empty() and Merchants.distance(army,own)<=4 and Rules.at_war(host.game,0,team):
-   goal.append("An enemy army is near your town")
+   goal.append(tr("An enemy army is near your town"))
    break
  for settler: Dictionary in host.game.get("settlers",[]):
   if int(settler.team)==team and Campaign.visible_now(host.game,0,settler):
-   goal.append("Settlers are looking for a new town site")
+   goal.append(tr("Settlers are looking for a new town site"))
    break
  # Scouts can report visible construction in a town they currently see.
  if Campaign.visible_now(host.game,0,nearest):
   for site:Dictionary in Merchants.buildings(nearest):
    if site.get("virtual",false) or site.get("ready",false) or float(site.get("hp",0))<=0:continue
-   goal.append("Under construction · "+str(Economy.DATA.data.buildings.get(site.type,{}).get("name",site.type)))
+   goal.append(tr("Under construction · %s")%tr(str(Economy.DATA.data.buildings.get(site.type,{}).get("name",site.type))))
    break
  var notice:=Label.new()
  notice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -242,7 +281,7 @@ func add_neighbor_goal(team: int) -> void:
  target.add_child(button)
 
 func good(key: String) -> String:
- return str(Economy.DATA.data.resource_names.get(key,key)).to_lower()
+ return preload("res://scripts/research_catalog.gd").good(key).to_lower()
 
 func order_goods(city: Dictionary,source: Dictionary,key: String) -> void:
  if Merchants.request_import(host.game,city,source,key):

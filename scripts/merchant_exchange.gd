@@ -86,14 +86,25 @@ static func establish(w:Variant,hub:Dictionary,age:int,known:Array=[])->bool:
 			if merchant.is_empty() or b.type=="merchant_house":merchant=b
 	if age==0:return true
 	if merchant.is_empty():return false
-	if hub.has("exchange") and str(hub.exchange.family)!=str(merchant.ownerFamily):
+	if hub.has("exchange"):
 		var former:=str(hub.exchange.family)
 		var people:Array=hub.get("residentLife",{}).get("people",[])
-		if not people.is_empty() and not people.any(func(p):return str(int(p.get("familyId",p.id)))==former):
-			var heir:Dictionary=hub.familyAccounts.get(str(merchant.ownerFamily),{})
-			var estate:=owner(hub)
-			if not heir.is_empty() and not estate.is_empty():
-				heir.gold+=estate.gold;estate.gold=0.;hub.exchange.family=str(merchant.ownerFamily)
+		var estate:=owner(hub)
+		var departed:=not people.is_empty() and not people.any(func(p):return str(int(p.get("familyId",p.id)))==former)
+		if former!=str(merchant.ownerFamily) and (estate.is_empty() or departed):
+			var heir:Dictionary=hub.get("familyAccounts",{}).get(str(merchant.ownerFamily),{})
+			if not heir.is_empty():
+				if not estate.is_empty():
+					heir.gold+=estate.gold
+					estate.gold=0.
+				hub.exchange.family=str(merchant.ownerFamily)
+		# A caravan may have come home after the family left. Keep the
+		# books dormant until the post has an actual trading household.
+		var payee:=owner(hub)
+		if payee.is_empty():return false
+		if hub.exchange.has("unclaimedGold"):
+			payee.gold+=hub.exchange.unclaimedGold
+			hub.exchange.erase("unclaimedGold")
 	if not hub.has("exchange"):
 		var family:=str(merchant.ownerFamily)
 		var wallet:Dictionary=hub.get("familyAccounts",{}).get(family,{})
@@ -356,7 +367,10 @@ static func arrive(w:Variant,state:Dictionary,cargo:Dictionary,city:Dictionary)-
 		return
 	if cargo.get("returning",false):
 		var returned:=float(cargo.cash)+float(cargo.get("purse",0))
-		if returned>0:owner(hub).gold+=returned
+		if returned>0:
+			var payee:=owner(hub)
+			if payee.is_empty():hub.exchange.unclaimedGold=float(hub.exchange.get("unclaimedGold",0))+returned
+			else:payee.gold+=returned
 		if cargo.get("sell",false) and cargo.get("backload",false):report(hub,"returnLoads",1.)
 		for key:String in cargo.goods:
 			if not hub.exchange.has("storedSince"):hub.exchange.storedSince={}

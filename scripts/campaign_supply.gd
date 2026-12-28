@@ -64,7 +64,7 @@ static func contract_budget(city:Dictionary)->float:
 	var reserve:=maxf(wages,float(city.get("treasuryReserve",0)))
 	return maxf(0.,float(realm.resources.get("gold",0))-reserve)
 
-static func purchase_rations(city:Dictionary,now:float,missing:float,manifest:Dictionary={})->float:
+static func purchase_rations(city:Dictionary,now:float,missing:float,manifest:Dictionary={},space:=INF)->float:
 	Aside.breathe()
 	if missing<=.00001:return 0.
 	var budget:=contract_budget(city)
@@ -73,7 +73,7 @@ static func purchase_rations(city:Dictionary,now:float,missing:float,manifest:Di
 	var before:=float(stock.get("gold",0))
 	var keep:=maxf(3.,maxf(float(city.get("pantryReserve",0)),Economy.reserve_hours(city,now)))
 	var sites:=preload("res://scripts/district_context.gd").all_buildings(city)
-	var meals:=preload("res://scripts/land_market.gd").meal_contract(city,sites,missing,before-budget,manifest,INF,keep)
+	var meals:=preload("res://scripts/land_market.gd").meal_contract(city,sites,missing,before-budget,manifest,space,keep)
 	city.armyMealsBought=float(city.get("armyMealsBought",0))+meals
 	city.armyFoodSpent=float(city.get("armyFoodSpent",0))+(before-float(stock.gold))
 	return meals

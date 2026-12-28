@@ -1316,6 +1316,7 @@ func tick_auto_explore(delta: float) -> void:
 	game.autoExploreClock=0.0
 	for army in game.armies:
 		if int(army.team)!=0 or not army.get("autoExplore",false) or army.get("hiddenInBandV274",false) or army.get("embarked")!=null or not army.get("path",[]).is_empty() or not Discoveries.army_has_scout(game,army):continue
+		if Discoveries.awaiting_survey(game,army):continue
 		var stamp: String="%s:%s:%s:%s" % [army.c,army.r,game.get("visionRevision",0),game.get("crossingRevision",0)]
 		if army.get("waitingForShip",false) and army.get("waitingStamp","")==stamp:continue
 		var path: Variant=Discoveries.exploration_path(game,grid,army,func(p):return army_can_traverse(p))
@@ -4315,6 +4316,12 @@ func process_game(delta: float) -> void:
 		update_status(message.text)
 	start_camp_assault()
 	mythic_world.simulation_step(delta)
+	# Execute approved rural orders on the main thread, never from a background town job.
+	if float(game.time)>=float(game.get("villagePlanReviewV1",0)):
+		game.villagePlanReviewV1=game.time+20.
+		for home:Dictionary in game.cities:
+			if int(home.team)==0 and home.has("villageOrderV1"):
+				preload("res://scripts/village_charter.gd").tick(self,home)
 	TownNotices.observe(game)
 	resident_simulation.tick(game,delta,peace,city_runtimes)
 	if migration_active():follow_migration_band()
@@ -8483,7 +8490,9 @@ func manage_ai_settlers(team: int) -> void:
 			var destination: Variant=goal if goal is Dictionary and int(goal.c)==int(person.c) and int(goal.r)==int(person.r) else choose_ai_settlement_tile(person,blocked)
 			if destination==null:
 				person.aiSeaNeeded=game.cities.any(func(c):return int(c.team)==team)
-				if person.aiSeaNeeded:person.nextLandSurvey=float(game.time)+45.
+				if person.aiSeaNeeded:
+					person.nextLandSurvey=float(game.time)+45.
+					if not person.has("isolatedSince"):person.isolatedSince=game.time
 				continue
 			person.aiSeaNeeded=false
 			if int(destination.c)!=int(person.c) or int(destination.r)!=int(person.r):
@@ -8492,6 +8501,7 @@ func manage_ai_settlers(team: int) -> void:
 					var detour:Variant=Grid.find_path(grid,Vector2i(person.c,person.r),Vector2i(destination.c,destination.r),func(cell,at):return not blocked.has(DistrictContexts.key(at)) and Geography.traversable_cell(cell,at))
 					path=null if detour==null else detour.map(func(at):return {"c":at.x,"r":at.y})
 				if path is Array and not path.is_empty():
+					person.erase("isolatedSince")
 					person.path=path;person.aiSettlementGoal={"c":destination.c,"r":destination.r}
 					if migration_active() and int(game.ages[team])<=2:person.aiMigrationPathIssuedAt=game.time
 					continue
@@ -8707,7 +8717,7 @@ func army_in_battle(army: Dictionary) -> bool:
 	var battle: Variant=game.get("battle")
 	if not battle is Dictionary or battle.get("result")!=null:return false
 	for squad in battle.squads:
-		if int(squad.team)==int(army.team) and int(squad.get("armyId",0))==int(army.get("id",0)):return true
+		if int(squad.get("ownerTeam",squad.team))==int(army.team) and int(squad.get("armyId",0))==int(army.get("id",0)):return true
 	return false
 
 func start_raid_battle(raid:Dictionary,town:Dictionary,site:Dictionary,guard:Dictionary)->bool:
@@ -9755,7 +9765,9 @@ func plan_village_workplace(parent:Dictionary)->bool:
 				viable=true
 				production[b.type]=int(production.get(b.type,0))+1
 		if not viable:
-			if AIRural.recoverable(ctx):recover.append(Vector2i(ctx.c-parent.c,ctx.r-parent.r))
+			# Briefly idle workshops should not trigger another paid order.
+			if AIRural.recoverable(ctx) and game.time-float(ctx.get("village",{}).get("idleSince",-300.))>=120.:
+				recover.append(Vector2i(ctx.c-parent.c,ctx.r-parent.r))
 			continue
 		if not AIRural.village_kind(parent,ctx).is_empty():villages+=1
 		elif float(ctx.get("homeSurveyRetry",0.))<=float(game.time):outposts+=1
@@ -9763,7 +9775,9 @@ func plan_village_workplace(parent:Dictionary)->bool:
 	if parent.get("nationalFocus","")=="farms" and realm.pop>=22.:goal+=1
 	parent.villageGoal=goal
 	parent.villagePlan=villages<goal
-	if villages+outposts>=goal or outposts>=2 or parent.get("besieged",false):return false
+	if parent.get("besieged",false):return false
+	var recovery_only:=villages+outposts>=goal or outposts>=2
+	if recovery_only and recover.is_empty():return false
 	var stock:Dictionary=realm.resources
 	var types:=["lumber","farm","fisher","quarry","hunter"]
 	if int(game.ages[team])>0:types=["coppermine","tinmine","mine"]+types
@@ -9775,7 +9789,8 @@ func plan_village_workplace(parent:Dictionary)->bool:
 	for kind:String in types:
 		var material:String=AIRural.SITES[kind]
 		var shortage:=float(parent.get("transitionReserve",{}).get(material,0))>float(stock.get(material,0))
-		priorities[kind]=int(production.get(kind,0))*3-(2 if kind in specialty else 0)-(4 if shortage else 0)
+		var first_supply:=kind=="lumber" and not production.has("lumber") and float(stock.get("wood",0))<50.
+		priorities[kind]=int(production.get(kind,0))*3-(2 if kind in specialty else 0)-(4 if shortage or first_supply else 0)
 	types.sort_custom(func(a,b):return priorities[a]<priorities[b])
 	# Short cart routes first, including diagonal sites and modest detours.
 	var offsets:Array[Vector2i]=[]
@@ -9787,7 +9802,10 @@ func plan_village_workplace(parent:Dictionary)->bool:
 	var distant:bool=villages>=2 and not parent.get("districts",{}).values().any(func(v):return v.has("village") and maxi(absi(int(v.c-parent.c)),absi(int(v.r-parent.r)))>=3)
 	var rank:=func(offset:Vector2i):return offset.length_squared()-(9 if distant and maxi(absi(offset.x),absi(offset.y))>=3 else 0)
 	offsets.sort_custom(func(a,b):return rank.call(a)<rank.call(b))
-	for offset:Vector2i in recover+offsets:
+	# Retain the normal expansion cap. A community that has already
+	# paid for its homes may replace a closed business even at that cap.
+	var candidates:Array=recover if recovery_only else recover+offsets
+	for offset:Vector2i in candidates:
 		var at:=Vector2i(parent.c,parent.r)+offset
 		if territory_allocation.territory.get(DistrictContexts.key(at),{}).get("id")!=parent.id:continue
 		var tile:={"c":at.x,"r":at.y}
@@ -9826,7 +9844,7 @@ func support_village(parent:Dictionary)->bool:
 	candidates.sort_custom(func(a,b):return priority.call(a)<priority.call(b))
 	for ctx:Dictionary in candidates:
 		var key:=DistrictContexts.key(Vector2i(ctx.c,ctx.r))
-		if territory_allocation.territory.get(key,{}).get("id")!=parent.id or AIRural.village_kind(parent,ctx).is_empty():continue
+		if territory_allocation.territory.get(key,{}).get("id")!=parent.id or AIRural.active_village(parent,ctx).is_empty():continue
 		for kind:String in AIRural.service_choices(ctx,stock,realm.pop,game.ages[team],game.time):
 			if not city_build_error(ctx,kind).is_empty():continue
 			var cost:Dictionary=Economy.DATA.data.buildings[kind].cost

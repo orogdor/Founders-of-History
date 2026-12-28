@@ -60,6 +60,7 @@ static func scarcity(city:Dictionary,kind:String)->bool:
 		"water":return bool(realm.get("waterShortage",false)) or preload("res://scripts/water_supply.gd").stage(city)>0
 		"housing":
 			var capacity:=float(realm.get("housingCapacity",0))
+			if city.economy.get("buildings",[]).any(func(b):return b.type=="house" and not b.get("ready",false) and b.get("hp",0)>0 and not b.get("disabled",false) and not b.has("deliveryRetryAfter")):return false
 			return capacity>0. and float(realm.pop)>=capacity and not realm.get("foodShortage",false) and not realm.get("waterShortage",false)
 	return false
 
@@ -131,6 +132,62 @@ static func freight_notices(state:Dictionary,board:Dictionary)->void:
 			post(state,"pass:%s:%d"%[key,floori(now/300.)],"ambush",city,message,step)
 	if not active.is_empty() or not previous.is_empty():board.slowRoads=active
 
+# Only offer exploration to an idle scout. A late click cannot cancel a march,
+# detach a guard, or divert a military formation that has since absorbed it.
+static func idle_scout(state:Dictionary)->Variant:
+	for army:Dictionary in state.get("armies",[]):
+		if int(army.team)!=0 or army.get("autoExplore",false) or army.get("embarked")!=null or army.get("hiddenInBandV274",false):continue
+		if not army.get("path",[]).is_empty() or army.has("strike"):continue
+		var units:=preload("res://scripts/army_management.gd").units(state,army)
+		if units.size()==1 and units[0].kind=="scout":return army
+	return null
+
+const Work=preload("res://scripts/city_policy.gd")
+const FIRST_PRIORITIES:=["supplies","building","balanced"]
+
+static func set_first_priority(state:Dictionary,entry:Dictionary,priority:String)->bool:
+	if priority not in FIRST_PRIORITIES or entry.get("kind")!="intro" or entry.has("decision") or float(state.time)>2700.:return false
+	var city:=city_for(state,int(entry.city))
+	if city.is_empty() or city.get("besieged",false):return false
+	city.laborPriority=priority
+	preload("res://scripts/labor_allocation.gd").allocate(state,city)
+	entry.decision=priority
+	entry.text=TranslationServer.translate("Your first work priority was %s.")%TranslationServer.translate(Work.PRIORITIES[priority][0])
+	entry.read=true
+	return true
+
+# Suggest founding a second town only when a fully paid expedition can
+# depart without taking the bread needed by the remaining residents.
+static func expedition_ready(state:Dictionary,city:Dictionary)->bool:
+	if state.get("singleCityScenarioV176",false) or state.get("research",[]).is_empty():return false
+	if "settlement" not in state.research[0].get("known",[]):return false
+	if state.get("settlers",[]).any(func(s):return int(s.team)==0):return false
+	var realm:Dictionary=city.economy.realms[0]
+	if int(realm.pop)<12 or realm.get("foodShortage",false) or realm.get("waterShortage",false):return false
+	var rules=preload("res://scripts/settlement_rules.gd")
+	if float(realm.resources.get("bread",0))<float(rules.RECRUIT_COST.bread):return false
+	if preload("res://scripts/campaign_supply.gd").surplus(city,state.time,4.)<float(rules.RECRUIT_COST.bread):return false
+	return rules.recruit_error(state,city).is_empty()
+
+static func opening(state:Dictionary,city:Dictionary,board:Dictionary)->void:
+	# Let the emergency messages take precedence over expansion advice.
+	if city.get("besieged",false) or int(city.get("sickWorkers",0))>0 or float(city.get("unfundedWages",0))>0:return
+	var realm:Dictionary=city.economy.realms[0]
+	var pop:=int(realm.get("pop",0))
+	var free:=int(realm.get("housingCapacity",0))-pop
+	if pop>=7 and free>0 and free<=2 and not board.get("firstHomeTip",false):
+		var pending:bool=city.economy.get("buildings",[]).any(func(b):return b.type=="house" and not b.get("ready",false) and b.get("hp",0)>0)
+		if not pending:
+			board.firstHomeTip=true
+			post(state,"first-home","housing",city,TranslationServer.translate("Room for %d more. Choose a house plot before new families have to wait.")%free)
+	if pop>=9 and not city.has("villageOrderV1") and not city.get("besieged",false) and not board.get("firstVillageTip",false):
+		board.firstVillageTip=true
+		if int(city.get("villageTrips",0))==0 and not city.get("districts",{}).values().any(func(d):return d.has("village")):
+			post(state,"first-village","village_plan",city,TranslationServer.translate("Choose a rural workplace and two homes in Village plans. Your builders will carry the materials."))
+	if not board.get("firstCartTip",false) and int(city.get("villageTrips",0))>0:
+		board.firstCartTip=true
+		post(state,"first-cart","village_trade",city,TranslationServer.translate("The first village delivery has arrived. Check your stores before committing the next shipment."))
+
 static func observe(state:Dictionary)->void:
 	Aside.breathe()
 	var own:Array=state.get("cities",[]).filter(func(city):return int(city.team)==0)
@@ -139,12 +196,26 @@ static func observe(state:Dictionary)->void:
 	var time:=float(state.time)
 	if not board.get("intro",false):
 		board.intro=true
-		post(state,"intro","intro",own[0],TranslationServer.translate("Important notices from your towns appear on the notice board. You can see unread notices on the journal button."))
+		var message:=TranslationServer.translate("Important notices from your towns appear on the notice board. You can see unread notices on the journal button.")
+		if time<=2700.:message=TranslationServer.translate("Choose how the first town assigns its workers. You can change this in the town overview.")
+		post(state,"intro","intro",own[0],message)
 	if time<float(board.get("next_check",0)):return
 	board.next_check=time+5.
 	envoys(state,own[0])
 	freight_notices(state,board)
-	for city:Dictionary in own:local_events(state,city,board)
+	if own.size()>=2 and not board.get("supplyTip",false):
+		board.supplyTip=true
+		if not own[1].get("domesticOrders",false):
+			post(state,"network","supply_network",own[1],TranslationServer.translate("Your towns can send surplus supplies to each other. Set priorities and reserves for each town."))
+	elif time<=2700. and own.size()==1 and not board.get("firstExpedition",false) and not own[0].get("besieged",false) and expedition_ready(state,own[0]):
+		board.firstExpedition=true
+		post(state,"expedition","expedition",own[0],TranslationServer.translate("The first expedition can leave with two residents, 45 wood, 20 stone and 15 food. Review the cost in Cities."))
+	if time>=300. and time<=1200. and not board.get("scoutOffered",false) and state.has("units") and idle_scout(state)!=null:
+		board.scoutOffered=true
+		post(state,"explore","explore",own[0],TranslationServer.translate("An explorer is ready. Send them to survey nearby villages and ruins, or keep them close to home."))
+	for city:Dictionary in own:
+		if time<=2700.:opening(state,city,board)
+		local_events(state,city,board)
 	for raid:Dictionary in state.get("mythicWorld",{}).get("raids",[]):
 		if raid.get("kind")=="harpy" or raid.has("cartTarget") or raid.has("theftId"):continue
 		if int(raid.get("team",-1))!=0 or int(raid.get("target",-1))<0:continue
@@ -163,6 +234,7 @@ static func observe(state:Dictionary)->void:
 				var caption:=str(preload("res://data/economy.json").data.resource_names.get(good,good))
 				goods.append("%s %s"%[str(raid.cargo[good]),caption])
 			var result:String=TranslationServer.translate("The raid ended; no plundered goods were recorded.") if goods.is_empty() else TranslationServer.translate("Carried off in the raid: %s.") % ", ".join(goods)
+			if raid.has("frontierOutcome"):result=str(raid.frontierOutcome)
 			post(state,"mythic:"+id+":result","raid_result",town,result,tile)
 	for city:Dictionary in own:
 		for kind in ["food","water","housing"]:

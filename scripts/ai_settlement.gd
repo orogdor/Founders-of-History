@@ -33,6 +33,7 @@ static func route_hazards(state:Dictionary,team:int)->Dictionary:
   if not state.explored[team].has(CityTerritory.key_of(site)):continue
   if not MythicRules.alive(site) or float(site.get("pacifiedUntil",0))>float(state.time):continue
   if MythicRules.Frontier.standing(site,team,float(state.time))>0:continue
+  if MythicRules.Frontier.truce(site,team,float(state.time)):continue
   if site.kind in ["dragon","forest_spirit","stone_golem"] and team!=int(site.get("angerTeam",-1)):continue
   var radius:=float(MythicRules.Catalog.entry(site.kind).radius)
   if int(site.get("angerTeam",-1))>=0:radius=maxf(radius,1.25)
@@ -58,19 +59,24 @@ static func policy(time: float,age: int,cities: int,pending: int,pop: float,food
  return GrowthBalance.settler_policy(time,age,cities,pending,pop,food,last,has_settlement,frontier)
 static func recruit(state: Dictionary,city: Dictionary,frontier:=false) -> Dictionary:
  Aside.breathe()
- var team:=int(city.team);var age:=int(state.ages[team]);var towns:=0;var pending:=0
+ var team:=int(city.team);var age:=int(state.ages[team]);var towns:=0;var pending:=0;var stranded:=false
  for c in state.cities:
   if int(c.team)==team:towns+=1
  for settler in state.settlers:
   if int(settler.team)!=team:continue
   if settler.get("originCity")==city.id:return {}
   pending+=1
+  # Allow one additional, paid expedition from a different town only
+  # when one household has been stranded for ten minutes. It still
+  # counts against the age's city limit and keeps all its own goods.
+  if settler.has("isolatedSince") and float(state.time)-float(settler.isolatedSince)>=600. and settler.get("path",[]).is_empty():
+   stranded=true
  if not state.has("aiSettlerLastAt"):state.aiSettlerLastAt={}
  var realm: Dictionary=city.economy.realms[team];var key:=str(team)
  if city.get("besieged",false) or realm.get("foodShortage",false) or realm.get("waterShortage",false) or realm.get("housingShortage",false):return {}
  var nearby_water:bool=city.get("waterFetchV267",false) and not city.get("waterFetchFarV280",false)
  if not nearby_water and float(realm.resources.get("water",0))<float(realm.pop):return {}
- var decision:=policy(float(state.time),age,towns,pending,float(realm.pop),Needs.food_total(realm.resources),float(state.aiSettlerLastAt.get(key,0)),"settlement" in state.research[team].known,frontier)
+ var decision:=policy(float(state.time),age,towns+(1 if stranded else 0),pending-(1 if stranded else 0),float(realm.pop),Needs.food_total(realm.resources),float(state.aiSettlerLastAt.get(key,0)),"settlement" in state.research[team].known,frontier)
  if not decision.allow or state.get("singleCityScenarioV176",false):return {}
  # Do not let an expedition take the last logs and stone from its
  # home town. Buy the shortfall locally only when the whole order fits.

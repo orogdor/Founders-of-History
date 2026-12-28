@@ -63,11 +63,53 @@ static func passable_route(parent:Dictionary,ctx:Dictionary,nav:LocalNavigation,
   if open:return true
  return false
 
+# A world cell may be split by a river. Try the two short routes around
+# a blocked seam using real county rights, land routes and door components.
+# Keep the intermediate tiles until passed; otherwise the next tick turns back.
+static func around_seam(worker:Dictionary,next:Dictionary,endpoint:Dictionary,nav:LocalNavigation,dest_nav:LocalNavigation,context_at:Callable,nav_for:Callable,path_for:Callable)->Array:
+ var start:=Vector2i(worker.c,worker.r)
+ var end:=Vector2i(next.c,next.r)
+ var step:=end-start
+ if absi(step.x)+absi(step.y)!=1:return []
+ for side:Vector2i in [Vector2i(-step.y,step.x),Vector2i(step.y,-step.x)]:
+  var from:=start
+  var previous:=nav
+  var at:=worker
+  var route:=[]
+  for tile:Vector2i in [start+side,end+side,end]:
+   var dest:={"c":tile.x,"r":tile.y}
+   var walk:Variant=path_for.call({"c":from.x,"r":from.y},dest,int(worker.team))
+   if not walk is Array or walk.size()!=1 or int(walk[0].c)!=tile.x or int(walk[0].r)!=tile.y:break
+   var target_nav:=dest_nav
+   if tile!=end:
+    var area:Variant=context_at.call(tile)
+    if area==null:break
+    target_nav=nav_for.call(area,worker)
+   var gate:=Commutes.crossing(previous,target_nav,at,tile-from,endpoint if tile==end else {})
+   if not gate.has("exit"):break
+   route.append(dest)
+   from=tile
+   previous=target_nav
+   at=gate.entry
+  if route.size()==3:return route
+ return []
+
 static func travel(state: Dictionary,worker: Dictionary,target: Dictionary,dt: float,context_at: Callable,nav_for: Callable,path_for: Callable,goal:Dictionary={},depot:Dictionary={},village_run:=false) -> bool:
  Aside.breathe()
- if int(worker.c)==int(target.c) and int(worker.r)==int(target.r):return true
+ if int(worker.c)==int(target.c) and int(worker.r)==int(target.r):
+  worker.erase("cartDetourV1")
+  return true
  var path:Variant=path_for.call(worker,target,int(worker.team))
  if path==null or path.is_empty():worker.status="No road to the building site";return false
+ var destination:=str(int(target.c),":",int(target.r),":",int(state.get("crossingRevision",0)),":",int(state.get("terrainRevision",0)))
+ var detour:Dictionary=worker.get("cartDetourV1",{})
+ if not detour.is_empty():
+  if detour.destination!=destination or detour.route.is_empty():
+   worker.erase("cartDetourV1")
+  else:
+   var step:Variant=path_for.call(worker,detour.route[0],int(worker.team))
+   if step is Array and step.size()==1:path=step
+   else:worker.erase("cartDetourV1")
  var next:Dictionary=path[0];var dc:=int(next.c)-int(worker.c);var dr:=int(next.r)-int(worker.r)
  var ctx:Variant=context_at.call(Vector2i(int(worker.c),int(worker.r)))
  if ctx==null:worker.status="Waiting for a way through";return false
@@ -87,7 +129,18 @@ static func travel(state: Dictionary,worker: Dictionary,target: Dictionary,dt: f
   # The crossing dictionary is shared by workers of the same component.
   worker.districtCrossing=passage.duplicate()
   worker.districtCrossing.stamp=stamp
- if not passage.has("exit"):worker.status="Waiting for a way through";return false
+ if not passage.has("exit"):
+  worker.status="Waiting for a way through"
+  if worker.erase("cartDetourV1"):return false
+  var now:=float(state.get("time",0))
+  if now>=float(worker.get("nextCartSurveyV1",0)):
+   worker.nextCartSurveyV1=now+45.
+   var route:=around_seam(worker,next,endpoint,nav,dest_nav,context_at,nav_for,path_for)
+   if not route.is_empty():
+    worker.cartDetourV1={"destination":destination,"route":route}
+    worker.erase("deliveryWait")
+    worker.status="Moving to the next area"
+  return false
  worker.status="Moving to the next area"
  # A used road helps the same cart on later deliveries. Terrain and
  # local obstruction checks still determine the actual crossing.
@@ -103,6 +156,9 @@ static func travel(state: Dictionary,worker: Dictionary,target: Dictionary,dt: f
  if arrived:
   var from:Dictionary={"c":worker.c,"r":worker.r};worker.c=int(next.c);worker.r=int(next.r)
   worker.x=passage.entry.x;worker.z=passage.entry.z;worker.erase("districtCrossing");worker.erase("crossingStall")
+  if worker.has("cartDetourV1"):
+   worker.cartDetourV1.route.pop_front()
+   if worker.cartDetourV1.route.is_empty():worker.erase("cartDetourV1")
   Roads.record_step(state,from,worker,"builder",float(state.get("time",0)))
  return false
 

@@ -10,7 +10,9 @@ const HeroLife = preload("res://scripts/hero_life.gd")
 const FOOD := 4
 const SPEED := 4.5
 const MAX_RANGE := 8
-const NAMES := ["Roog", "Saar"]
+# Geography, not the length of the name list, determines who can take work.
+const MAX_REGIONS_PER_REALM := 3
+const REGIONAL_INTERVAL := 480.
 
 static func heroes(state: Dictionary) -> Array:
 	return state.get("roamingHeroesV1", {}).get("heroes", [])
@@ -105,18 +107,44 @@ static func disengage(hero: Dictionary, now: float) -> void:
 	set_route(hero, [])
 
 static func spawn(state: Dictionary, sys: Dictionary) -> void:
-	var cities: Array = state.get("cities", [])
-	for city: Dictionary in cities:
-		if sys.heroes.size() >= NAMES.size():
-			return
-		var age := int(state.get("ages", [])[int(city.team)]) if int(city.team) >= 0 and int(city.team) < state.get("ages", []).size() else 0
-		if age < 1 or city.get("districtOf") != null or str(int(city.id)) in sys.origins:
-			continue
-		var id: int = sys.heroes.size()
+	var now:=float(state.get("time",0.))
+	var ages:Array=state.get("ages",[])
+	if not sys.has("origins"):sys.origins=[]
+	if not sys.has("regionReady"):sys.regionReady={}
+	var homes:={}
+	var taken:={}
+	var next_id:=int(sys.get("nextIdV1",0))
+	for hero:Dictionary in sys.heroes:
+		taken[str(hero.name)]=true
+		next_id=maxi(next_id,int(hero.id)+1)
+		var home:=town(state,int(hero.get("home",-1)))
+		if home.is_empty():continue
+		var owner:=int(home.team)
+		if not homes.has(owner):homes[owner]=[]
+		homes[owner].append(home)
+	for old:Dictionary in sys.get("retiredV1",[]):
+		taken[str(old.name)]=true
+		next_id=maxi(next_id,int(old.id)+1)
+	for city:Dictionary in state.get("cities",[]):
+		var team:=int(city.team)
+		if team<0 or team>=ages.size() or int(ages[team])<1 or city.get("districtOf")!=null:continue
+		if str(int(city.id)) in sys.origins:continue
+		var region:Array=homes.get(team,[])
+		if region.size()>=MAX_REGIONS_PER_REALM or now<float(sys.regionReady.get(str(team),0.)):continue
+		if region.any(func(other):return distance(city,other)<=Quests.SITE_RADIUS):continue
+		var hero_name:="%s %d"%[HeroLife.NAME_POOL[next_id%HeroLife.NAME_POOL.size()],next_id+1]
+		for candidate:String in HeroLife.NAME_POOL:
+			if not taken.has(candidate):
+				hero_name=candidate
+				break
+		taken[hero_name]=true
 		sys.origins.append(str(int(city.id)))
-		var hero: Dictionary={"id":id,"name":NAMES[id],"age":age,"c":int(city.c),"r":int(city.r),"home":int(city.id),"phase":"roam","path":[],"progress":0.0,"ready":float(state.time),"loyalty":{},"scout":0}
+		sys.regionReady[str(team)]=now+REGIONAL_INTERVAL
+		var hero:Dictionary={"id":next_id,"name":hero_name,"age":int(ages[team]),"c":int(city.c),"r":int(city.r),"home":int(city.id),"phase":"roam","path":[],"progress":0.0,"ready":now,"loyalty":{},"scout":0,"careerStartV1":now}
 		HeroCampaign.ensure(state,hero)
 		sys.heroes.append(hero)
+		next_id+=1
+		sys.nextIdV1=next_id
 
 static func take_job(state: Dictionary, hero: Dictionary, pathfinder: Callable, peace: bool) -> bool:
 	if peace:
@@ -132,12 +160,14 @@ static func take_job(state: Dictionary, hero: Dictionary, pathfinder: Callable, 
 		if heroes(state).any(func(other):return str(other.get("raid","")) == id):
 			continue
 		var city := town(state, int(raid.to))
-		if city.is_empty() or distance(hero,city) > MAX_RANGE:
+		if city.is_empty():continue
+		var reach:=MAX_RANGE+2 if city.get("localDeeds",{}).has("trail_signs") else MAX_RANGE
+		if distance(hero,city) > reach:
 			continue
 		var site := {"c":int(raid.get("target_c",city.c)),"r":int(raid.get("target_r",city.r))}
 		var path: Variant = pathfinder.call(hero,city,int(city.team))
 		var onward: Variant = pathfinder.call(city,site,int(city.team))
-		if not path is Array or not onward is Array or path.size()+onward.size() > MAX_RANGE:
+		if not path is Array or not onward is Array or path.size()+onward.size() > reach:
 			continue
 		var travel := travel_seconds(hero,path)
 		var last_arrival := float(raid.start)+float(raid.eta)-travel_seconds(city,onward)-2.
@@ -188,6 +218,41 @@ static func scout(hero: Dictionary, state: Dictionary, pathfinder: Callable) -> 
 			hero.scout = index+1
 			set_route(hero,path)
 			return
+
+# An available local hero can join the defence of an actual store or
+# pasture. A route is only a reservation. The impact checks arrival again.
+static func answer_frontier(state:Dictionary,hero:Dictionary,pathfinder:Callable,now:float)->bool:
+	for raid:Dictionary in state.get("mythicWorld",{}).get("raids",[]):
+		if raid.get("kind") not in ["goblin","wolf","griffin"] or raid.get("phase")!="outbound":continue
+		if raid.has("cartTarget") or raid.has("tribeTarget") or raid.has("frontierGuard") or not raid.has("targetC"):continue
+		if raid.kind=="griffin" and hero.get("classV1")!="bow":continue
+		var city:=town(state,int(raid.get("target",-1)))
+		var origin:=town(state,int(hero.get("home",-1)))
+		if city.is_empty() or origin.is_empty() or int(city.team)!=int(raid.team):continue
+		if int(origin.team)!=int(city.team) and not HeroLife.friend(hero,city):continue
+		var goal:={"c":int(raid.targetC),"r":int(raid.targetR)}
+		if distance(hero,goal)>4:continue
+		var left:float=float(raid.get("stepTime",14.))*raid.get("path",[]).size()-float(raid.get("travel",0.))+8.
+		var path:Variant=Quests.route(hero,goal,int(city.team),pathfinder)
+		if not path is Array or travel_seconds(hero,path)>maxf(float(raid.get("strikeNotBefore",0.))-now,left):continue
+		hero.frontierRaid=str(raid.id)
+		hero.phase="frontier"
+		raid.frontierGuard=int(hero.id)
+		set_route(hero,path)
+		return true
+	return false
+
+static func run_frontier(state:Dictionary,hero:Dictionary,delta:float,valid_step:Callable,now:float)->void:
+	for raid:Dictionary in state.get("mythicWorld",{}).get("raids",[]):
+		if str(raid.get("id",""))!=str(hero.frontierRaid) or int(raid.get("frontierGuard",-1))!=int(hero.id):continue
+		var city:=town(state,int(raid.target))
+		if raid.phase in ["outbound","strike"] and not city.is_empty() and int(city.team)==int(raid.team) and advance(hero,delta,valid_step):return
+		raid.erase("frontierGuard")
+		break
+	hero.erase("frontierRaid")
+	hero.phase="roam"
+	hero.ready=now+12.
+	set_route(hero,[])
 
 static func run_commission(state: Dictionary,hero: Dictionary,delta: float,pathfinder: Callable,valid_step: Callable,now: float)->void:
 	var q:=Quests.quest(state,int(hero.get("questId",-1)))
@@ -296,7 +361,18 @@ static func tick(state: Dictionary, delta: float, peace: bool, pathfinder: Calla
 			var visit:=HeroLife.visit(state,hero,now)
 			if not visit.is_empty():hero.lastVisitV1=visit
 		if HeroCampaign.recover(state,hero) or HeroCampaign.follow(state,hero):continue
+		if scan and hero.phase=="roam":
+			# Update the travelling kit only on a real visit, never mid-fight.
+			var stop:=HeroLife.town_at(state,hero)
+			if not stop.is_empty() and Quests.town_age(state,stop)>int(hero.get("age",0)):
+				var origin:=town(state,int(hero.home))
+				if not origin.is_empty() and int(origin.team)==int(stop.team):
+					hero.age=Quests.town_age(state,stop)
+					HeroCampaign.ensure(state,hero)
 		if scan and not hero.has("kind"):HeroCampaign.ensure(state,hero)
+		if hero.phase=="frontier":
+			run_frontier(state,hero,delta,valid_step,now)
+			continue
 		if hero.phase=="commission":
 			run_commission(state,hero,delta,pathfinder,valid_step,now)
 			continue
@@ -325,6 +401,9 @@ static func tick(state: Dictionary, delta: float, peace: bool, pathfinder: Calla
 					run_recovery(state,hero,delta,pathfinder,valid_step,now)
 					continue
 				if call.is_empty():
+					if not peace and work.is_empty() and answer_frontier(state,hero,pathfinder,now):
+						run_frontier(state,hero,delta,valid_step,now)
+						continue
 					if work.is_empty():work=Quests.offer(state,hero,pathfinder)
 					if not work.is_empty():
 						Quests.start(hero,work.q,now)

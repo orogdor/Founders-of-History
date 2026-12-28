@@ -592,7 +592,21 @@ func pay_ransom(entry:Dictionary)->void:
 	TownNotices.mark_read(host.game,int(entry.id))
 	rebuild()
 
+func choose_first_priority(entry:Dictionary,priority:String)->void:
+	if TownNotices.set_first_priority(host.game,entry,priority):notice_done(int(entry.id))
+	else:rebuild()
+
 func notice_action(entry:Dictionary,mode:String)->void:
+	if mode=="explore":
+		var scout:Variant=TownNotices.idle_scout(host.game)
+		if scout!=null and not host.army_in_battle(scout):
+			host.select_army_id(int(scout.get("id",0)))
+			if is_same(host.selected_army(),scout):
+				host.toggle_auto_explore()
+				notice_done(int(entry.id))
+				return
+		host.update_status(tr("No idle explorer is available."),false)
+		return
 	if mode=="treaty":
 		TownNotices.mark_read(host.game,int(entry.id))
 		open_treaties(int(entry.envoy))
@@ -610,6 +624,16 @@ func notice_action(entry:Dictionary,mode:String)->void:
 			host.switch_city(i)
 			break
 	match mode:
+		"expedition":
+			TownNotices.mark_read(host.game,int(entry.id))
+			open_menu("cities")
+		"supply_network":
+			TownNotices.mark_read(host.game,int(entry.id))
+			open_market("safety")
+		"village":
+			TownNotices.mark_read(host.game,int(entry.id))
+			close_menu()
+			hud.city_overview.open_village_plans()
 		"overview":
 			TownNotices.mark_read(host.game,int(entry.id))
 			close_menu()
@@ -673,9 +697,35 @@ func populate_notice_items(feed:VBoxContainer)->void:
 				var minutes:=ceili((float(entry.until)-host.game.time)/60.)
 				actions.add_child(notice_button(tr("Review offer · %d min")%minutes,notice_action.bind(entry,"treaty")))
 			else:body.text+=" · "+tr("Offer closed")
-		elif entry.kind!="intro":
+		elif entry.kind=="intro":
+			var first_home:=TownNotices.city_for(host.game,int(entry.city))
+			if not entry.has("decision") and float(host.game.time)<=2700. and not first_home.is_empty() and not first_home.get("besieged",false):
+				for priority:String in TownNotices.FIRST_PRIORITIES:
+					var policy:Array=TownNotices.Work.PRIORITIES[priority]
+					var button:=notice_button(tr(policy[0]),choose_first_priority.bind(entry,priority))
+					button.tooltip_text=tr(policy[1])
+					actions.add_child(button)
+		else:
 			actions.add_child(notice_button(tr("Show on map"),notice_action.bind(entry,"map")))
 			match str(entry.kind):
+				"expedition":
+					actions.add_child(notice_button(tr("Prepare a settler"),notice_action.bind(entry,"expedition")))
+				"supply_network":
+					actions.add_child(notice_button(tr("Supply settings"),notice_action.bind(entry,"supply_network")))
+				"explore":
+					if TownNotices.idle_scout(host.game)!=null:
+						actions.add_child(notice_button(tr("Start exploring"),notice_action.bind(entry,"explore")))
+				"discovery":
+					for site:Dictionary in host.game.get("landmarks",[]):
+						if site.kind!="ruins" or int(site.c)!=int(entry.c) or int(site.r)!=int(entry.r):continue
+						var caption:=tr("Examine the ruins") if site.get("claimedBy")==null else tr("Read survey record")
+						actions.add_child(notice_button(caption,open_survey.bind(int(entry.id),str(site.id))))
+						break
+				"village_plan":
+					actions.add_child(notice_button(tr("Village plans"),notice_action.bind(entry,"village")))
+				"village_trade":
+					actions.add_child(notice_button(tr("Stocks"),notice_action.bind(entry,"stocks")))
+					actions.add_child(notice_button(tr("Market orders"),notice_action.bind(entry,"market")))
 				"hero_request":populate_hero_actions(entry,actions,column)
 				"hero_quest_help":actions.add_child(notice_button("See the call for help",func():close_menu();host.open_hero_commissions(int(entry.city))))
 				"hero_result":pass
@@ -1243,6 +1293,10 @@ func village_details(site: Dictionary) -> String:
 		if int(economy.tradeDays)>=target:text+=" · waiting for the day's food and work supplies"
 	return text
 
+func open_survey(notice_id:int,site_id:String)->void:
+	TownNotices.mark_read(host.game,notice_id)
+	open_ruins(site_id)
+
 func open_ruins(id: String) -> void:
 	selected_ruins_id=id
 	open_menu("ruins")
@@ -1259,6 +1313,14 @@ func populate_ruins() -> void:
 		if not clue.is_empty():summary+="\n"+Discoveries.clue_text(clue)
 	if site.has("relic") and stage<2:
 		summary=tr("Survey in progress") if stage==1 else tr("Bring an explorer or settler to this site.")
+	if site.has("recordVerifiedAt"):
+		summary+="\n"+tr("The inscription was confirmed. The explorers earned 12 research points.")
+	elif site.has("recordFrom"):
+		summary+="\n"+tr("Resolve this find to confirm an earlier inscription for 12 research points.")
+	elif site.has("recordTarget"):
+		var linked:=Discoveries.find_site(host.game,str(site.recordTarget))
+		if not linked.is_empty() and linked.get("claimedBy")==null:
+			summary+="\n"+tr("Confirm the inscription at %d, %d for 12 more research points.")%[int(linked.c)+1,int(linked.r)+1]
 	make_trade_group(site.get("title","Ancient ruins"),summary,"cmd_explore")
 	if site.get("claimedBy")!=null:return
 	if stage<2:
@@ -1267,7 +1329,9 @@ func populate_ruins() -> void:
 		add_card("Continue exploring" if stage==1 else "Survey site" if site.has("relic") else "Open the entrance","cmd_explore",note,act_on_ruins.bind("survey"),party and ready)
 	else:
 		add_card("Take the find to the town","res_gold",BuildFeedback.format(site.reward),act_on_ruins.bind("recover"),party)
-		add_card("Preserve intact","cmd_research","Documentation · +20 research",act_on_ruins.bind("preserve"),party)
+		var preserve:=tr("Documentation · +20 research")
+		if not Discoveries.linked_site(host.game,site).is_empty():preserve+="\n"+tr("Follow the clue to confirm this record for 12 more research points.")
+		add_card(tr("Preserve intact"),"cmd_research",preserve,act_on_ruins.bind("preserve"),party)
 
 func act_on_ruins(action: String) -> void:
 	var result: Dictionary=host.act_on_ruins(selected_ruins_id,action)

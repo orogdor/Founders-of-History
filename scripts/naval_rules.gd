@@ -122,11 +122,12 @@ static func harbor_exit(cells: Array,distances: PackedInt32Array,known: Array,at
 static func near(a: Dictionary,b: Dictionary) -> bool:
  return maxi(absi(int(a.c)-int(b.c)),absi(int(a.r)-int(b.r)))<=1
 
-static func embark_settler(state: Dictionary,ship: Dictionary) -> String:
+static func embark_settler(state: Dictionary,ship: Dictionary,requested:Variant=null) -> String:
  if ship.get("kind","")!="transport" or ship.get("cargo")!=null:return "An empty transport ship is needed."
  if not ship.get("path",[]).is_empty():return "Stop the ship before loading."
  var settler: Variant=null
  for candidate in state.get("settlers",[]):
+  if requested!=null and not is_same(candidate,requested):continue
   if candidate.team==ship.team and candidate.get("embarked")==null and near(candidate,ship) and candidate.get("path",[]).is_empty():settler=candidate;break
  if settler==null:return "The settler must stand on the shore next to the ship."
  settler.embarked=ship.id;settler.landed=false;settler.path=[];settler.localTarget=null

@@ -225,6 +225,8 @@ func _build_card(row: Dictionary) -> void:
 		info.add_child(_label(tr(summary), 14, TEXT))
 	if _is_finished(row) and not outcome.is_empty():
 		info.add_child(_label(tr(outcome), 14, tint))
+		if row.has("legacy"):
+			info.add_child(_label(tr(str(row.legacy)), 14, GOLD))
 	elif not stage.is_empty() and stage != summary:
 		info.add_child(_label(tr(stage), 14, TEXT))
 

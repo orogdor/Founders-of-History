@@ -72,24 +72,41 @@ static func assign_sites(city:Dictionary,jobs:Array,workers:Array,active:int)->A
 	var loads:Array[int]=[]
 	loads.resize(jobs.size())
 	loads.fill(0)
+	var own_roster:bool=int(city.get("team",-1))==0 and not city.get("builderManual",false) and city.get("laborPriority","balanced") in ["balanced","building"]
+	var realms:Array=city.get("economy",{}).get("realms",[])
+	var urgent_home:=false
+	var timber_job:=-1
+	var short_of_wood:=false
+	if own_roster and not realms.is_empty():
+		var realm:Dictionary=realms[0]
+		var pop:=float(realm.get("pop",0))
+		short_of_wood=pop>=7. and pop<=16. and float(realm.get("resources",{}).get("wood",INF))<40. and not realm.get("foodShortage",false) and not realm.get("waterShortage",false)
+		urgent_home=pop>=7. and pop<=24. and float(realm.get("housingCapacity",INF))<=pop+2. and not realm.get("needsShortage",false)
 	for j in jobs.size():
 		var task:Dictionary=jobs[j]
 		task.key=site_key(task.get("ctx",city),int(task.index),task.has("owner"))
 		by_key[task.key]=j
+		if short_of_wood and is_same(task.get("ctx",city),city) and task.building.get("type","")=="lumber" and not task.building.has("deliveryRetryAfter"):timber_job=j
 		if task.get("building",{}).get("starterCoreJobV1",false):starter=j
+		elif starter<0 and urgent_home and is_same(task.get("ctx",city),city) and task.building.get("type","")=="house":starter=j
 		if task.get("building",{}).get("civicReplacement",false):replacement=j
 		elif replacement<0 and city.get("masonrySupplyWork",false) and task.building.get("type","")=="mason":replacement=j
 	# Reserve one builder per founding site, leaving at least one in town.
 	# Loaded carts, starter works and urgent civic works have first claim.
 	var rural_jobs:={}
-	if count>=2 and city.get("villagePlan",false) and int(city.get("team",0))>0:
+	var plan:Dictionary=city.get("villageOrderV1",{}) if own_roster else {}
+	if count>=2 and (not plan.is_empty() or (city.get("villagePlan",false) and int(city.get("team",0))>0)):
 		for j in jobs.size():
 			var ctx:Dictionary=jobs[j].get("ctx",city)
 			if maxi(absi(ctx.c-city.c),absi(ctx.r-city.r))<2:continue
 			var b:Dictionary=jobs[j].building
+			if not plan.is_empty() and (int(ctx.c)!=int(plan.c) or int(ctx.r)!=int(plan.r) or b.type not in ["house",plan.type]):continue
 			if b.has("deliveryRetryAfter") or (b.type!="house" and not ctx.get("villageWork",false)):continue
 			var tile:=Vector2i(ctx.c,ctx.r)
 			if not rural_jobs.has(tile) or b.type!="house":rural_jobs[tile]=j
+	# Keep the first paid logging job staffed when the rural order and
+	# town houses compete for timber. Occupied carts still unload first.
+	if starter<0 and replacement<0 and count>=2:starter=timber_job
 	if starter>=0:replacement=starter
 	var share_limit:=ceili(float(count)/jobs.size())
 	# Give carried materials priority over older, empty-handed reservations.
@@ -123,7 +140,7 @@ static func assign_sites(city:Dictionary,jobs:Array,workers:Array,active:int)->A
 					if previous==j:
 						pick=i
 						break
-					if previous>=0 and (previous==replacement or jobs[previous].building.type in ["well","hunter","fisher","farm"]):continue
+					if previous>=0 and (previous==replacement or previous==timber_job or jobs[previous].building.type in ["well","hunter","fisher","farm"]):continue
 					if pick<0 or previous<0:pick=i
 				if pick>=0:
 					assignments[pick]=j

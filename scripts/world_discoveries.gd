@@ -106,12 +106,34 @@ static func frontier(c: int,r: int,seen: Dictionary) -> bool:
 			if x>=0 and x<Grid.COLS and y>=0 and y<Grid.ROWS and not seen.has(str(x)+":"+str(y)):return true
 	return false
 
+# Hold an auto-scout through shoring, then give the player time to decide.
+# Never choose a relic outcome for them or keep a scout circling an open site.
+const SURVEY_GRACE:=90.
+static func awaiting_survey(state:Dictionary,army:Dictionary)->bool:
+	for site:Dictionary in state.get("landmarks",[]):
+		if site.get("kind")!="ruins" or site.get("claimedBy")!=null or distance(army,site)!=0:continue
+		if int(site.get("surveyStage",0))<1:return false
+		var ready:=float(site.get("surveyReadyAt",0.))
+		if float(state.time)<ready:return true
+		if float(state.time)>=ready+SURVEY_GRACE:return false
+		if not site.get("surveyNotified",false):
+			site.surveyNotified=true
+			var own:Dictionary={}
+			for city:Dictionary in state.get("cities",[]):
+				if int(city.team)==0 and (own.is_empty() or distance(city,site)<distance(own,site)):own=city
+			if not own.is_empty():
+				var note:=TranslationServer.translate("Survey ready at %d, %d. Open the ruins to examine the find. The explorer will move on shortly.")%[int(site.c)+1,int(site.r)+1]
+				preload("res://scripts/town_notice_board.gd").post(state,"survey:"+str(site.id),"discovery",own,note,site)
+		return true
+	return false
+
 static func exploration_path(state: Dictionary,grid: Array,army: Dictionary,passable: Callable) -> Variant:
 	Aside.breathe()
 	if army.is_empty() or not passable.call({"c":army.c,"r":army.r}):return null
 	var seen: Dictionary=state.explored[army.team]
 	var sites: Array=[]
 	for landmark in state.get("landmarks",[]):
+		if village_type(landmark)=="raiders" or int(landmark.get("surveyStage",0))>0:continue
 		var distance:=absi(int(army.c)-int(landmark.c))+absi(int(army.r)-int(landmark.r))
 		if landmark.get("claimedBy") == null and seen.has(str(int(landmark.c))+":"+str(int(landmark.r))) and distance<=16:
 			sites.append({"landmark":landmark,"distance":distance,"order":sites.size()})
@@ -160,7 +182,8 @@ static func collect(state: Dictionary,team: int,pos: Dictionary) -> Dictionary:
 		return announce(state,team,found,"The ruins' entrance is open. A clue was found under the threshold. You can continue exploring from the ruins' map marker.")
 	found.claimedBy=team;found.claimedAt=state.time
 	var earned:=award(state,team,pos,found.reward)
-	return announce(state,team,found,"Friendly village discovered! "+", ".join(earned)+".")
+	if team==0:complete_link(state,found,earned)
+	return announce(state,team,found,TranslationServer.translate("Friendly village discovered! %s")%", ".join(earned))
 
 static func award(state: Dictionary,team: int,pos: Dictionary,reward: Dictionary) -> Array[String]:
 	Aside.breathe()
@@ -191,7 +214,7 @@ static func award(state: Dictionary,team: int,pos: Dictionary,reward: Dictionary
 				if not state.discoveryBank.has(str(team)):state.discoveryBank[str(team)]={}
 				stock=state.discoveryBank[str(team)]
 		stock[kind]=float(stock.get(kind,0))+amount
-		earned.append("+%.0f %s" % [amount,{"bread":"toitu","wood":"puitu","stone":"kivi","gold":"kulda"}.get(kind,kind)])
+		earned.append("+%.0f %s" % [amount,TranslationServer.translate("food" if kind=="bread" else str(kind))])
 	return earned
 
 static func announce(state: Dictionary,team: int,found: Dictionary,message: String) -> Dictionary:
@@ -347,7 +370,7 @@ static func party_at(state: Dictionary,site: Dictionary,team:=0) -> bool:
 	for army in state.get("armies",[]):
 		if int(army.team)!=team or army.get("embarked")!=null or army.get("hiddenInBandV274",false) or distance(army,site)!=0:continue
 		for unit in state.get("units",[]):
-			if int(unit.get("armyId",-1))==int(army.get("id",0)) and int(unit.team)==team and float(unit.get("hp",0))>0 and not ArmyExperience.is_garrisoned(unit):return true
+			if int(unit.get("armyId",0))==int(army.get("id",0)) and int(unit.team)==team and float(unit.get("hp",0))>0 and not ArmyExperience.is_garrisoned(unit):return true
 	return false
 
 static func site_clue(state: Dictionary,grid: Array,site: Dictionary) -> Dictionary:
@@ -376,6 +399,24 @@ static func clue_text(clue: Dictionary) -> String:
 		"trade":return "Trade marks lead to a village that survived the ages · "+where
 	return ""
 
+# A preserved record can be verified at the place it actually named.
+# Link by ID, never by object reference, since saves duplicate dictionaries.
+static func linked_site(state:Dictionary,site:Dictionary)->Dictionary:
+	var clue:Dictionary=site.get("surveyClue",{})
+	if clue.get("kind") not in ["trade","ruins"]:return {}
+	var other:=find_site(state,str(clue.get("id","")))
+	if other.is_empty() or other.get("claimedBy")!=null or other.has("recordFrom"):return {}
+	return other
+
+static func complete_link(state:Dictionary,site:Dictionary,earned:Array[String])->void:
+	if not site.has("recordFrom") or site.has("recordVerifiedAt"):return
+	var original:=find_site(state,str(site.recordFrom))
+	if original.get("ruinResolution")!="preserved" or original.get("recordTarget")!=site.id:return
+	site.recordVerifiedAt=state.time
+	original.recordVerifiedAt=state.time
+	earned.append(TranslationServer.translate("Earlier inscription confirmed at this site"))
+	earned.append_array(award(state,0,site,{"science":12}))
+
 static func survey(state: Dictionary,grid: Array,site: Dictionary,action: String) -> Dictionary:
 	Aside.breathe()
 	if site.get("kind")!="ruins" or site.get("claimedBy")!=null:return {"error":"This site has already been explored."}
@@ -396,7 +437,15 @@ static func survey(state: Dictionary,grid: Array,site: Dictionary,action: String
 	site.ruinResolution="preserved" if action=="preserve" else "recovered"
 	var reward: Dictionary={"science":20} if action=="preserve" else site.reward
 	var earned:=award(state,0,site,reward)
-	var message: String="The site was preserved intact. " if action=="preserve" else "The find was sent to the home settlement. "
+	complete_link(state,site,earned)
+	var message:=TranslationServer.translate("The site was preserved intact.") if action=="preserve" else TranslationServer.translate("The find was sent to the home settlement.")
+	message+=" "
+	if action=="preserve":
+		var linked:=linked_site(state,site)
+		if not linked.is_empty():
+			linked.recordFrom=site.id
+			site.recordTarget=linked.id
+			message+=TranslationServer.translate("Confirm the inscription at %d, %d for 12 more research points.")%[int(linked.c)+1,int(linked.r)+1]+" "
 	return announce(state,0,site,message+", ".join(earned)+".")
 
 static func village_profile(grid: Array,landmark: Dictionary,forest_at:=Callable()) -> String:

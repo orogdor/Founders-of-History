@@ -85,6 +85,7 @@ static func plan_ambush(state: Dictionary,site: Dictionary,now: float,step_time:
 	var best_wait:=INF
 	for cargo: Dictionary in state.get("shipments",[]):
 		if not eligible_cart(cargo):continue
+		if float(site.get("truceUntil",{}).get(str(int(cargo.get("team",0))),0.))>now:continue
 		var claimed:=false
 		for raid: Dictionary in state.get("mythicWorld",{}).get("raids",[]):
 			if str(raid.get("cartTarget",""))==str(cargo.id):claimed=true;break

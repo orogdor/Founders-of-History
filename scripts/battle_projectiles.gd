@@ -40,7 +40,7 @@ static func damage_man(battle: Dictionary,attacker: Variant,target: Dictionary,a
  if before>0 and float(man.hp)<=0:
   man.deathTime=battle.elapsed
   if not battle.has("casualties"):battle.casualties={}
-  var team_key:=str(int(unit.team));battle.casualties[team_key]=int(battle.casualties.get(team_key,0))+1
+  var team_key:=str(int(unit.get("ownerTeam",unit.team)));battle.casualties[team_key]=int(battle.casualties.get(team_key,0))+1
   if attacker is Dictionary and not is_same(actor.m,man):actor.m.kills=int(actor.m.get("kills",0))+1;actor.u.kills=int(actor.u.get("kills",0))+1
  return hit
 

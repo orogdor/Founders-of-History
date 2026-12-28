@@ -477,23 +477,59 @@ static func family_shipment(state:Dictionary,to:Dictionary,towns:Array,path:Call
 			return true
 	return false
 
+static func mark_supply(cargo:Dictionary,purpose:String)->void:
+	if purpose.is_empty():return
+	cargo.domesticSupply=purpose
+	match purpose:
+		"relief":
+			cargo.relief=true
+			cargo.status=TranslationServer.translate("Emergency food shipment")
+		"depot":cargo.status=TranslationServer.translate("Provisions for the garrison")
+		"water":cargo.status=TranslationServer.translate("Water from another town")
+		_:cargo.status=TranslationServer.translate("Building supplies from another town")
+
+# Towns with a training ground can ask other towns in the same realm
+# for a recruiting reserve. Other towns only request emergency meals.
+static func domestic_orders(city:Dictionary)->bool:
+	return int(city.team)>0 or city.get("domesticOrders",false)
+
+static func depot_reserve(city:Dictionary,sites:Array,age:int)->float:
+	if age<1 or not domestic_orders(city):return 0.
+	for b:Dictionary in sites:
+		if b.type in ["barracks","archery","stable","siegeworkshop","crossbow_range"] and b.get("ready",false) and not b.get("disabled",false) and float(b.get("hp",0))>0:
+			return preload("res://scripts/ai_military.gd").recruitment_food(city.economy.realms[city.team].pop,age)
+	return 0.
+
+# Only expedite goods already permitted by the era and normal market
+# targets. The same wagon can also fill lower-priority ordinary orders.
+static func urgent_material(city:Dictionary,need:Dictionary,inbound:Dictionary)->String:
+	if not domestic_orders(city) or city.get("besieged",false):return ""
+	var stock:=city_stock(city)
+	for key:String in ["water","wood","stone"]:
+		if not need.has(key) or city.get("supplyAgreements",{}).has(key):continue
+		if key=="water" and city.get("waterFetchV267",false) and not city.get("waterFetchFarV280",false) and not city.economy.realms[city.team].get("waterShortage",false):continue
+		var critical:=minf(float(need[key])*.4,{"water":6.,"wood":16.,"stone":8.}[key])
+		if float(stock.get(key,0))+float(inbound.get(key,0))<critical:return key
+	return ""
+
 # Use the ordinary caravan pipeline for domestic famine relief. A town
 # can share several staple foods without accumulating a full reserve of
 # each variety first. The same goods cannot be promised a second time.
 static func relief_needed(city:Dictionary,inbound:Dictionary)->float:
-	if int(city.team)<=0 or city.get("besieged",false):return 0.
+	if not domestic_orders(city) or city.get("besieged",false):return 0.
 	var realm:Dictionary=city.economy.realms[city.team]
 	var meals:=maxf(1.,float(realm.pop))*Economy.MEAL
 	var stores:=Needs.food_total(realm.resources)+float(city.get("wellbeingHouseholds",{}).get("food",0))
 	if stores>=meals*1.5 and not realm.get("foodShortage",false):return 0.
 	return maxf(0.,meals*4.-stores-Needs.food_total(inbound))
 
-static func relief_load(state:Dictionary,source:Dictionary,dest:Dictionary,missing:float,space:float,reserved:Dictionary)->Dictionary:
+static func relief_load(state:Dictionary,source:Dictionary,dest:Dictionary,missing:float,space:float,reserved:Dictionary,keep:float=0.)->Dictionary:
 	if missing<=0. or space<1. or source.team!=dest.team or source.id==dest.id or source.get("besieged",false):return {}
 	var realm:Dictionary=source.economy.realms[source.team]
 	if realm.get("needsShortage",false) or realm.get("foodShortage",false):return {}
 	var stock:Dictionary=realm.resources
 	var spare:=preload("res://scripts/campaign_supply.gd").surplus(source,state.time,5.)
+	spare=minf(spare,Needs.food_total(stock)-keep)
 	if spare<.5:return {}
 	var locked:Dictionary={}
 	if int(source.team)<state.get("research",[]).size():
@@ -572,22 +608,46 @@ static func plan(state: Dictionary,find_path: Callable,cells: Array=[],distances
 	var targets:Dictionary={}
 	var limits:Dictionary={}
 	var bulk:Dictionary={}
+	var depots:Dictionary={}
+	var queues:=[[],[],[],[],[]]
+	var expected_goods:={}
 	for town:Dictionary in towns:
 		var sites:=buildings(town)
 		targets[town.id]=demand(state,town)
 		limits[town.id]=Economy.storage_counts(sites)
 		bulk[town.id]=Taxes.bulk(sites)
-	for destination in towns:
+		depots[town.id]=depot_reserve(town,sites,int(state.ages[town.team]))
+		var expected:=incoming_goods(state,town)
+		expected_goods[town.id]=expected
+		if not active_order(state,town).is_empty():queues[0].append(town)
+		elif relief_needed(town,expected)>0.:queues[1].append(town)
+		elif Needs.food_total(city_stock(town))+Needs.food_total(expected)<depots[town.id]:queues[2].append(town)
+		elif not urgent_material(town,targets[town.id],expected).is_empty():queues[3].append(town)
+		else:queues[4].append(town)
+	# Keep the original order within each priority. Each destination is
+	# visited just once and only receives new wagons during its own turn.
+	var destinations:=[]
+	for queue:Array in queues:destinations.append_array(queue)
+	for destination in destinations:
 		renew_supply(state,destination,towns,targets)
 		var arriving:=0
 		for cargo in state.shipments:
 			if cargo.to==destination.id and (not cargo.has("exchangeCity") or (cargo.get("sell",false) and not cargo.get("returning",false))):arriving+=1
 		if arriving>=2:continue
-		var dst:=city_stock(destination);var need:Dictionary=targets[destination.id];var inbound:=incoming_goods(state,destination)
+		var dst:=city_stock(destination);var need:Dictionary=targets[destination.id];var inbound:Dictionary=expected_goods[destination.id]
 		var order:=priority_order(state,destination,inbound)
 		var rail:=Rail.active(state,destination)
-		var relief:=relief_needed(destination,inbound) if order.is_empty() or order.get("automatic",false) else 0.
-		if relief<=0. and family_shipment(state,destination,towns,find_path,cells,distances,reserved,threats):count+=1;continue
+		var free_order:bool=order.is_empty() or order.get("automatic",false)
+		var famine:=relief_needed(destination,inbound) if free_order else 0.
+		var relief:=famine
+		var material:=""
+		if free_order and not destination.get("besieged",false):
+			var buffer:float=depots[destination.id]
+			var meals_in_store:=Needs.food_total(dst)+Needs.food_total(inbound)
+			if famine<=0. and meals_in_store<buffer:
+				relief=buffer+maxf(4.,buffer*.15)-meals_in_store
+			if relief<=0.:material=urgent_material(destination,need,inbound)
+		if relief<=0. and material.is_empty() and family_shipment(state,destination,towns,find_path,cells,distances,reserved,threats):count+=1;continue
 		var ranked: Array=[];var index:=0
 		for key in need:
 			if float(need[key])<=0.:continue
@@ -596,12 +656,15 @@ static func plan(state: Dictionary,find_path: Callable,cells: Array=[],distances
 		ranked.sort_custom(func(a,b):return int(a.order)<int(b.order) if float(a.ratio)==float(b.ratio) else float(a.ratio)<float(b.ratio))
 		var sources: Array=[];index=0
 		for town in towns:
-			var preferred: bool = not order.is_empty() and town.id==order.source
+			var preferred: bool = not order.is_empty() and town.id==order.source and (not free_order or (relief<=0. and material.is_empty()))
 			var distance_cost:=distance(town,destination)
 			if relief>0.:
 				var supply:=Needs.food_total(city_stock(town))
 				var minimum:=float(town.economy.realms[town.team].pop)*Economy.MEAL*5.
-				if town.team!=destination.team or supply<=minimum:distance_cost+=1000
+				if town.team!=destination.team or supply<=maxf(minimum,depots[town.id]) or town.get("besieged",false):distance_cost+=1000
+			elif not material.is_empty():
+				var available:=float(city_stock(town).get(material,0))-float(targets[town.id].get(material,0))-float(reserved.get("%d/%s"%[town.id,material],0))
+				if town.team!=destination.team or available<1. or town.get("besieged",false):distance_cost+=1000
 			sources.append({"city":town,"order":index,"dist":-1 if preferred else distance_cost})
 			index+=1
 		sources.sort_custom(func(a,b):return int(a.order)<int(b.order) if a.dist==b.dist else int(a.dist)<int(b.dist))
@@ -626,17 +689,21 @@ static func plan(state: Dictionary,find_path: Callable,cells: Array=[],distances
 				fast=express.call(from,destination)
 				if not fast.is_empty():room=90. if fast.mode=="rail" else 75.
 			var meals:=Taxes.spare_meals(from)
+			if depots[from.id]>0.:meals=minf(meals,maxf(0.,Needs.food_total(src)-float(depots[from.id])))
 			var prices:Dictionary={}
 			var cost:=0.0
 			var budget:=INF if from.team==destination.team else Taxes.funds(destination)
 			var requests := ranked
-			if not order.is_empty() and from.id==order.source:
+			if not material.is_empty() and from.team==destination.team:
+				requests=[{"key":material}]
+				requests.append_array(ranked.filter(func(row):return row.key!=material))
+			elif not order.is_empty() and from.id==order.source:
 				requests=[{"key":order.key}]
 				requests.append_array(ranked.filter(func(row):return row.key!=order.key))
 			var once:=active_order(state,destination)
 			if relief>0.:
 				var free_food:=Economy.storage_limit_for_counts(limits[destination.id],"bread")-Economy.food_storage_total(dst)-Economy.food_storage_total(inbound)
-				goods=relief_load(state,from,destination,relief,minf(room,free_food),reserved)
+				goods=relief_load(state,from,destination,relief,minf(room,free_food),reserved,depots[from.id])
 			var sending_aid:=not goods.is_empty()
 			if sending_aid:requests=[]
 			for rank in requests:
@@ -670,6 +737,9 @@ static func plan(state: Dictionary,find_path: Callable,cells: Array=[],distances
 				meals-=quantity*nutrition
 				prices[key]=unit_price;cost+=quantity*unit_price
 			if goods.is_empty():continue
+			var purpose:=""
+			if sending_aid:purpose="relief" if famine>0. else "depot"
+			elif not material.is_empty() and from.team==destination.team and goods.has(material):purpose=material
 			var legs:Variant=null
 			if fast.is_empty():
 				legs=merchant_route(state,from,destination,int(destination.team),find_path,cells,distances,"visitor",Ports.load_size({"goods":goods}),threats)
@@ -689,9 +759,7 @@ static func plan(state: Dictionary,find_path: Callable,cells: Array=[],distances
 				else:destination.erase("preferredImport")
 			if not fast.is_empty():
 				fast.merge({"id":state.nextShipment,"from":from.id,"to":destination.id,"team":from.team,"c":from.c,"r":from.r,"goods":goods,"startedAt":state.time,"wagon":false,"roadCrew":false})
-				if sending_aid:
-					fast.relief=true
-					fast.status=TranslationServer.translate("Emergency food shipment")
+				mark_supply(fast,purpose)
 				state.nextShipment=int(state.nextShipment)+1
 				state.shipments.append(fast)
 				count+=1
@@ -703,15 +771,13 @@ static func plan(state: Dictionary,find_path: Callable,cells: Array=[],distances
 			cargo.purse=minf(floorf(Taxes.funds(destination)),2.0*(legs.size()-1+floori(float(steps)/ROAD_SHIFT))) if steps>=ROAD_SHIFT or legs.size()>1 else 0.0
 			if cargo.purse>0:dst.gold-=cargo.purse
 			cargo.shiftSteps=0
-			if sending_aid:
-				cargo.relief=true
-				cargo.status=TranslationServer.translate("Emergency food shipment")
+			mark_supply(cargo,purpose)
 			if ordinary_busy:cargo.merchantHouseExport=true
 			state.nextShipment=int(state.nextShipment)+1;pay_visit(state,cargo,from);state.shipments.append(cargo);count+=1
 			dispatched=true
 			break
 		# A blocked emergency route must not suspend unrelated private freight.
-		if relief>0. and not dispatched and family_shipment(state,destination,towns,find_path,cells,distances,reserved,threats):count+=1
+		if (relief>0. or not material.is_empty()) and not dispatched and family_shipment(state,destination,towns,find_path,cells,distances,reserved,threats):count+=1
 	return count
 
 static func advance(state: Dictionary,cargo: Dictionary,dt: float,can_traverse: Callable,cells: Array=[],distances: PackedInt32Array=PackedInt32Array()) -> void:
@@ -865,6 +931,11 @@ static func receive(state: Dictionary,cargo: Dictionary) -> void:
 		if amount>0.:
 			Taxes.record(state,city,int(cargo.from),key,amount,true,cargo)
 			city.lastTradeDelivery={"key":key,"amount":amount,"from":cargo.from,"at":state.time}
+			if cargo.has("domesticSupply"):
+				if not cargo.get("deliveryCounted",false):
+					cargo.deliveryCounted=true
+					city.domesticArrivals=int(city.get("domesticArrivals",0))+1
+				city.lastDomesticDelivery=city.lastTradeDelivery
 			if cargo.get("relief",false):
 				var delivered:=amount*float(Economy.DATA.data.food_nutrition.get(key,0))
 				city.reliefMeals=float(city.get("reliefMeals",0))+delivered

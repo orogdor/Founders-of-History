@@ -188,6 +188,7 @@ func draw_selected_village(tile:Vector2i)->void:
 		if int(parent.team)==0 and ctx.has("village"):
 			text+=tr(" · %d residents · %d%% happy · %d in store")%[ctx.village.population,roundi(ctx.village.happiness),floori(preload("res://scripts/village_economy.gd").total(ctx.villageStore))]
 			if ctx.get("outpost",{}).get("held",false):text+=" · "+tr("Occupied")
+			elif ctx.village.has("idleSince"):text+=" · "+tr("Needs a workplace")
 			elif ctx.village.blocked:text+=" · "+tr("Awaiting cart")
 			if ctx.village.guarded:text+=" · "+tr("Guarded")
 		var font:=get_theme_default_font()

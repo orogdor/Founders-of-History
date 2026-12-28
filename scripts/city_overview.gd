@@ -20,6 +20,13 @@ const Society=preload("res://scripts/town_society.gd")
 const Chronicle=preload("res://scripts/campaign_supply.gd")
 const PageTabs=preload("res://scripts/page_tabs.gd")
 var pages:VBoxContainer
+const Charter=preload("res://scripts/village_charter.gd")
+var village_action:=Button.new()
+var village_note:=Label.new()
+var village_sites:=HBoxContainer.new()
+var village_choices:Array=[]
+var village_town:=-1
+var village_result:=""
 var health_note:=Label.new()
 var clean_water:=Button.new()
 var society_note:=Label.new()
@@ -85,6 +92,7 @@ func _ready() -> void:
  town_goals.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  town_goals.pressed.connect(open_era_goal)
  body.add_child(town_goals)
+ make_village_panel(body)
  alerts=Label.new();alerts.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;alerts.add_theme_color_override("font_color",Color("f2ca8a"));body.add_child(alerts)
  var health:=HBoxContainer.new()
  health.add_theme_constant_override("separation",8)
@@ -272,6 +280,96 @@ func build_culture_panel(body:VBoxContainer)->void:
  body.add_child(culture_priority)
  culture_tales.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;body.add_child(culture_tales)
 
+# One explicit approval covers only the named site. Surveying remains a
+# read-only action; changing towns invalidates the displayed choices.
+func make_village_panel(body:VBoxContainer)->void:
+ var row:=HBoxContainer.new()
+ village_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ village_note.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ row.add_child(village_note)
+ Art.decorate(village_action,"tech/village_council",32)
+ village_action.pressed.connect(survey_village)
+ row.add_child(village_action)
+ body.add_child(row)
+ body.add_child(village_sites)
+ for i in 2:
+  var button:=Button.new()
+  button.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+  button.alignment=HORIZONTAL_ALIGNMENT_LEFT
+  button.pressed.connect(accept_village.bind(i))
+  button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+  village_sites.add_child(button)
+
+func survey_village(allow_stop:=true)->void:
+ var city:=culture_city()
+ if city.is_empty() or int(city.team)!=0:return
+ village_choices=[]
+ if city.has("villageOrderV1"):
+  if not allow_stop:return
+  city.erase("villageOrderV1")
+  village_result=tr("Plan stopped. Paid construction continues.")
+ elif Charter.allowed(city):
+  village_choices=Charter.proposals(host,city)
+  village_result=tr("No suitable site found. Check county roads, deposits and research.") if village_choices.is_empty() else ""
+  for i in village_choices.size():
+   var site:Dictionary=village_choices[i]
+   var button:Button=village_sites.get_child(i)
+   Art.decorate(button,Art.workplace(site.type),36)
+   var label:=tr("Existing %s")%Catalog.name_of(site.type) if site.existing else Catalog.name_of(site.type)
+   button.text=tr("Approve · %s (%d, %d) · %d road steps\n%d new homes · Base cost %s")%[label,int(site.c)+1,int(site.r)+1,site.steps,2-int(site.homes),Charter.goods(Charter.base_cost(site))]
+   if site.get("repair",false):button.text=tr("Reopen · %s (%d, %d)\nBase cost %s")%[label,int(site.c)+1,int(site.r)+1,Charter.goods(Charter.base_cost(site))]
+   button.tooltip_text=tr("The town pays as each building is ordered. Actual costs depend on local materials and design. Builders check the route and place the buildings on this tile.")
+ refresh()
+
+func accept_village(i:int)->void:
+ var city:=culture_city()
+ if city.is_empty() or int(city.id)!=village_town or i>=village_choices.size():return
+ village_result="" if Charter.approve(host,city,village_choices[i]) else tr("The site has changed. Survey again.")
+ village_choices=[]
+ refresh()
+
+func refresh_village(city:Dictionary,realm:Dictionary)->void:
+ if village_town!=int(city.id):
+  village_choices=[]
+  village_result=""
+  village_town=int(city.id)
+ var ours:=int(city.team)==0
+ village_note.visible=ours
+ village_action.visible=ours
+ var order:Dictionary=city.get("villageOrderV1",{})
+ village_sites.visible=ours and not village_choices.is_empty() and order.is_empty() and Charter.allowed(city)
+ if not ours:return
+ for i in 2:village_sites.get_child(i).visible=i<village_choices.size()
+ village_action.text=tr("Village plans") if order.is_empty() else tr("Stop plan")
+ village_action.disabled=order.is_empty() and not Charter.allowed(city)
+ village_action.tooltip_text=tr("Survey sites for a workplace and two rental homes. Choose a site to approve construction.") if order.is_empty() else tr("Stop future orders. Already paid buildings and their deliveries stay in place.")
+ var lines:=PackedStringArray()
+ if float(realm.pop)+2.>=float(realm.get("housingCapacity",0)) and float(realm.pop)>=7.:
+  var pending:bool=city.economy.buildings.any(func(b):return b.type=="house" and not b.get("ready",false) and b.get("hp",0)>0)
+  lines.append(tr("Homes nearly full · A home is being built.") if pending else tr("Homes nearly full · Build a home or grant a residential plot."))
+ for worker:Dictionary in city.get("builderAgents",[]):
+  if float(worker.get("deliveryWait",0))>=12. and worker.get("status","") in ["Waiting for a way through","No road to the building site","No reachable store"]:
+   lines.append(tr("Builder blocked at (%d, %d) · Check the road or crossing.")%[int(worker.c)+1,int(worker.r)+1])
+   break
+ var idle:=0
+ for ctx:Dictionary in city.get("districts",{}).values():
+  if ctx.get("village",{}).has("idleSince"):idle+=1
+ if idle>0:lines.append(tr("Villages needing a working business · %d")%idle)
+ if not order.is_empty():
+  var status:=tr(str(order.get("status","Waiting for builders"))) if Charter.allowed(city) else tr("Plan paused · Requires 9 residents and no siege")
+  var goods:=Charter.goods(order.get("missing",{}))
+  if not goods.is_empty():status+=" · "+goods
+  lines.append(tr("%s (%d, %d) · %s")%[Catalog.name_of(order.type),int(order.c)+1,int(order.r)+1,status])
+ elif not village_result.is_empty():lines.append(village_result)
+ elif village_sites.visible:
+  var wood:=floori(float(realm.resources.get("wood",0)))
+  var target:=Charter.wood_with_home(village_choices)
+  if wood<target:lines.append(tr("Wood %d/%d · Estimated for the cheapest village plan plus one town house. You can pay in stages.")%[wood,target])
+  else:lines.append(tr("Choose one rural site. The town pays for each building as work starts. Designs and costs may vary."))
+ elif not Charter.allowed(city):lines.append(tr("Village plans need 9 residents and no siege."))
+ else:lines.append(tr("A working rural business and two finished homes form a village."))
+ village_note.text="\n".join(lines)
+
 func culture_city()->Dictionary:
  if not host.city_created or host.active_city_index<0 or host.active_city_index>=host.game.cities.size():return {}
  return host.game.cities[host.active_city_index]
@@ -362,14 +460,14 @@ func make_picker(parent: Control, heading: String, choices: Dictionary) -> Optio
  picker.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  picker.fit_to_longest_item=false
  picker.custom_minimum_size.y=UiTheme.TOUCH_MIN
- picker.tooltip_text=heading
+ picker.tooltip_text=tr(heading)
  for key in choices:
   var value: Variant=choices[key]
   var art:String={"balanced":"medallions/deed","supplies":"medallions/grain","building":"medallions/hammer","defense":"medallions/castle","trade":"buildings/market","food":"buildings/farm","timber":"buildings/lumber","industry":"buildings/mine","craft":"buildings/smith","port":"tech/shipbuilding","energy":"tech/electricity"}.get(key,"city")
-  Art.add_choice(picker,Art.texture(art),str(value[0]) if value is Array else str(value))
+  Art.add_choice(picker,Art.texture(art),tr(str(value[0])) if value is Array else tr(str(value)))
   picker.set_item_metadata(picker.item_count-1,key)
-  if value is Array and value.size()>1:picker.set_item_tooltip(picker.item_count-1,str(value[1]))
- parent.add_child(UiTheme.labelled(heading,picker))
+  if value is Array and value.size()>1:picker.set_item_tooltip(picker.item_count-1,tr(str(value[1])))
+ parent.add_child(UiTheme.labelled(tr(heading),picker))
  return picker
 
 func set_policy(index: int, field: String, picker: OptionButton) -> void:
@@ -442,6 +540,18 @@ func open_screen() -> void:
  grid.columns=2 if viewport_size.x<700 else 3
  refresh();popup_centered();host.fit_game_dialog(self,Vector2i(1060,790))
 
+func open_village_plans()->void:
+ var city:=culture_city()
+ if city.is_empty() or int(city.team)!=0:return
+ pages.turn(0)
+ open_screen()
+ if Charter.allowed(city) and not city.has("villageOrderV1"):survey_village(false)
+ # Scroll after the choice widgets have their final wrapped heights.
+ await get_tree().process_frame
+ if visible:
+  scroll.ensure_control_visible(village_action)
+  if village_sites.visible:scroll.ensure_control_visible(village_sites)
+
 func open_era_goal()->void:
  var age:=int(host.game.ages[0])
  hide()
@@ -473,7 +583,7 @@ func update_town_goals(city:Dictionary,needs:Dictionary,buildings:Array,pop:floa
  var defended:=watch_staffed(buildings)
  var labels:=PackedStringArray()
  for pair in [["Food stock",float(needs.food_minutes)>=3.],["Homes",capacity>=pop],["Guard",defended]]:
-  labels.append(("✓ " if pair[1] else "○ ")+str(pair[0]))
+  labels.append(("✓ " if pair[1] else "○ ")+tr(str(pair[0])))
  var next:="Develop districts ›"
  var tip:="Choose the next district from the town plan."
  if age<host.Research.MAX_AGE:
@@ -535,6 +645,7 @@ func refresh() -> void:
  var reason:String=host.recruitment_reason()
  recruit_button.tooltip_text=(reason+" " if not reason.is_empty() else "")+host.Settlement.RECRUIT_TERMS
  refresh_society(city,stock)
+ refresh_village(city,realm)
  var boiling:=Health.active(city,host.game.time)
  var bill:=Health.cost(city)
  health_note.text=tr("Health · %d sick · Fever %d / 18")%[city.get("sickWorkers",0),ceili(float(city.get("illness",0)))]
@@ -606,30 +717,30 @@ func refresh() -> void:
   if int(shipment.get("to",-1))==int(city.id):incoming+=1
   if int(shipment.get("from",-1))==int(city.id):outgoing+=1
  update_town_goals(city,needs,buildings,pop,capacity)
- title="Town overview · "+str(city.name)
- set_card("population","%.0f / %.1f" % [pop,capacity],"Growth %d%%" % roundi(growth*100),growth,realm.get("housingShortage",false))
+ title=tr("Town overview · %s")%city.name
+ set_card("population","%.0f / %.1f" % [pop,capacity],tr("Growth %d%%") % roundi(growth*100),growth,realm.get("housingShortage",false))
  set_card("food","%.0f / %.0f" % [food_storage,Economy.storage_limit(buildings,"bread")],tr("Use %.1f/min%s") % [food_need,trend_suffix(city,"food")],food_storage/maxf(1,Economy.storage_limit(buildings,"bread")),float(needs.food_minutes)<2)
  var fetching: bool=city.get("waterFetchV267",false) and water<1
- var water_text: String=("From the well" if city.get("waterFetchSource","")=="well" else "From the spring" if city.get("waterFetchFarV280",false) else "From the river") if fetching else "%.0f / %.0f" % [water,Economy.storage_limit(buildings,"water")]
- set_card("water",water_text,("Carried home · " if fetching else "Cost ")+"%.1f/min" % water_need+("" if fetching else trend_suffix(city,"water")),1.0 if fetching else water/maxf(1,Economy.storage_limit(buildings,"water")),not fetching and water<water_need*2)
- set_card("workers","%.1f / %.0f" % [employed,pop],"Free %.1f" % maxf(0,pop-employed),employed/maxf(1,pop))
- set_card("productivity","%d / 100" % roundi(float(needs.happiness)),"Productivity %d%%" % roundi(float(needs.productivity)*100),float(needs.happiness)/100.,float(needs.happiness)<50)
- set_card("trade","Paused" if city.get("tradeDisabled",false) else "%d on the road" % (incoming+outgoing),"Arriving %d · leaving %d" % [incoming,outgoing])
+ var water_text: String=(tr("From the well") if city.get("waterFetchSource","")=="well" else tr("From the spring") if city.get("waterFetchFarV280",false) else tr("From the river")) if fetching else "%.0f / %.0f" % [water,Economy.storage_limit(buildings,"water")]
+ set_card("water",water_text,(tr("Carried home · ") if fetching else tr("Cost "))+"%.1f/min" % water_need+("" if fetching else trend_suffix(city,"water")),1.0 if fetching else water/maxf(1,Economy.storage_limit(buildings,"water")),not fetching and water<water_need*2)
+ set_card("workers","%.1f / %.0f" % [employed,pop],tr("Free %.1f") % maxf(0,pop-employed),employed/maxf(1,pop))
+ set_card("productivity","%d / 100" % roundi(float(needs.happiness)),tr("Productivity %d%%") % roundi(float(needs.productivity)*100),float(needs.happiness)/100.,float(needs.happiness)<50)
+ set_card("trade",tr("Paused") if city.get("tradeDisabled",false) else tr("%d on the road") % (incoming+outgoing),tr("Arriving %d · leaving %d") % [incoming,outgoing])
  var warnings:=PackedStringArray();var waiting:=0
  select_key(priority_picker,Policy.priority(city))
  select_key(role_picker,Policy.role(city))
- policy_note.text=Policy.PRIORITIES[Policy.priority(city)][1]
+ policy_note.text=tr(Policy.PRIORITIES[Policy.priority(city)][1])
  match Policy.priority(city):
   "building":
-   policy_note.text+=" Builders %.1f / %.1f." % [float(city.get("buildersAssigned",0)),float(city.get("builderCount",1))]
+   policy_note.text+=tr(" Builders %.1f / %.1f.") % [float(city.get("buildersAssigned",0)),float(city.get("builderCount",1))]
   "supplies":
-   policy_note.text+=" Food stock %.1f min." % float(needs.food_minutes)
+   policy_note.text+=tr(" Food stock %.1f min.") % float(needs.food_minutes)
   "defense":
    var watch:=0.
    for b: Dictionary in buildings:
     if b.type in ["watchtower","stonetower","gatehouse","keep"] and b.get("ready",false) and float(b.get("hp",0))>0:
      watch+=float(b.get("assigned",0))
-   policy_note.text+=" On guard %.1f." % watch
+   policy_note.text+=tr(" On guard %.1f.") % watch
  shelter_button.visible=buildings.any(func(b):return b.type=="pasture" and b.get("ready",false) and float(b.get("hp",0))>0)
  shelter_button.set_pressed_no_signal(Policy.sheltering(city))
  var now:=float(host.game.time)

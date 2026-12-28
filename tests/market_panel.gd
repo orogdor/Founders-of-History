@@ -92,6 +92,13 @@ func run()->void:
 	check(city.homeCraftOrders,"Home craft order control is bound to the selected city")
 	await process_frame
 	panel.switch("safety")
+	var network:CheckButton=panel.find_child("DomesticOrders",true,false)
+	check(network!=null and not network.button_pressed,"New priority transfers need the player's order")
+	if network!=null:
+		network.button_pressed=true
+		await process_frame
+		check(city.domesticOrders and not state.cities[1].get("domesticOrders",false),"Only request supplies for the selected town")
+		check(panel.find_child("DomesticOrders",true,false).button_pressed,"Refresh restores supply orders")
 	var provisions:CheckButton=panel.find_child("LocalArmyProvisions",true,false)
 	check(provisions!=null and not provisions.button_pressed,"The player opts in to local army purchases")
 	if provisions!=null:

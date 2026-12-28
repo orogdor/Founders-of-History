@@ -639,6 +639,16 @@ func show_safety()->void:
 		supply=tr("Food %.1f min · water carried home · housing %d / %d")%[needs.food_minutes,realm.pop,beds]
 	note(supply,true)
 	if int(city.team)!=0:return
+	var network:=order_switch("DomesticOrders","grain_storage",tr("Request priority supplies from our other towns"),W.domestic_orders(city))
+	network.toggled.connect(func(on):
+		city.domesticOrders=on
+		draw_page.call_deferred())
+	if network.button_pressed:
+		note(tr("Request food, water, building materials and garrison provisions from surplus stores. Existing orders and reserves take priority."))
+		var pending:=0
+		for cargo in host.game.get("shipments",[]):
+			if cargo.to==city.id and cargo.has("domesticSupply"):pending+=1
+		note(tr("Priority shipments · %d on the way · %d received")%[pending,city.get("domesticArrivals",0)])
 	var emergency:=order_switch("","fire_use",tr("Buy spare food from local families"),city.get("localFoodOrders",false))
 	emergency.toggled.connect(func(on):
 		city.localFoodOrders=on

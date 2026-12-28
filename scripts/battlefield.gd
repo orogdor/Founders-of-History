@@ -3,7 +3,7 @@ extends RefCounted
 const State=preload("res://scripts/battle_state.gd")
 const Grid=preload("res://scripts/campaign_grid.gd")
 static func identity(u: Dictionary) -> String:
- return str(int(u.team))+":"+str(int(u.get("armyId",0)))
+ return str(int(u.get("ownerTeam",u.team)))+":"+str(int(u.get("armyId",0)))
 static func withdraw(b: Dictionary,u: Dictionary) -> void:
  var key:=identity(u)
  for q in b.squads:
@@ -20,7 +20,7 @@ static func check_retreats(b: Dictionary) -> void:
    var key:=identity(u);var exists:=false
    for record in b.retreatedArmies:
     if identity(record)==key:exists=true;break
-   if not exists:b.retreatedArmies.append({"team":u.team,"armyId":u.get("armyId",0),"exit":{"x":u.x,"z":u.z},"at":b.elapsed})
+   if not exists:b.retreatedArmies.append({"team":u.get("ownerTeam",u.team),"armyId":u.get("armyId",0),"exit":{"x":u.x,"z":u.z},"at":b.elapsed})
    for q in b.squads:
     if not q.get("civilian",false) and not q.get("guardPost",false) and identity(q)==key:q.retreated=true;q.target=null;q.advance=false;q.moving=false
   return
@@ -45,7 +45,7 @@ static func check_retreats(b: Dictionary) -> void:
     if not q.get("retreated",false):all=false
   for record in b.retreatedArmies:
    if identity(record)==key:exists=true;break
-  if count>0 and all and not exists:b.retreatedArmies.append({"team":u.team,"armyId":u.get("armyId",0),"exit":u.get("lastExit",{"x":u.x,"z":u.z}),"at":b.elapsed})
+  if count>0 and all and not exists:b.retreatedArmies.append({"team":u.get("ownerTeam",u.team),"armyId":u.get("armyId",0),"exit":u.get("lastExit",{"x":u.x,"z":u.z}),"at":b.elapsed})
 static func apply_retreats(state: Dictionary,b: Dictionary,can_traverse: Callable,find_path: Callable) -> void:
  for record in b.get("retreatedArmies",[]):
   if record.get("applied",false):continue

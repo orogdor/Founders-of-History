@@ -108,6 +108,55 @@ static func barter(state:Dictionary,site:Dictionary,team:int,now:float)->Diction
 	var result:=TranslationServer.translate("The clan will guard nearby roads and stores for 10 minutes.") if pact else TranslationServer.translate("Safe passage for 8 minutes. Trade again before it ends to secure a patrol.")
 	return {"ok":true,"text":deal.text+" · "+result}
 
+# A living goblin village remembers who stopped its last raid. An envoy
+# can spend that leverage once. It does not pacify unrelated teams or camps.
+const TRUCE_SECONDS:=900.
+const TRUCE_MEALS:=6
+static func truce(site:Dictionary,team:int,now:float)->bool:
+	return site.kind=="goblin" and float(site.get("truceUntil",{}).get(str(team),0.))>now
+
+static func repelled(site:Dictionary,city:Dictionary,raid:Dictionary,now:float,source:String)->void:
+	var team:=int(city.team)
+	if not site.has("repulses"):site.repulses={}
+	if raid.has("frontierRecorded"):return
+	raid.frontierRecorded=true
+	site.repulses[str(team)]={"raid":str(raid.get("id","")),"time":now,"city":int(city.id)}
+	var result:=TranslationServer.translate("%s protected %s. The stores are safe.")%[source,city.name]
+	if team==0 and site.get("discovered",false) and living(site):
+		result+=" "+TranslationServer.translate("Bring a settler or army to %d, %d. Offer 6 food for 15 minutes of peace in the creature atlas.")%[int(site.c)+1,int(site.r)+1]
+	raid.frontierOutcome=result
+
+static func truce_quote(state:Dictionary,site:Dictionary,team:int,now:float)->Dictionary:
+	if site.kind!="goblin" or not living(site) or not site.get("repulses",{}).has(str(team)):return {}
+	if truce(site,team,now):return {}
+	if float(site.get("combatUntil",0.))>now or int(site.get("angerTeam",-1))==team:
+		return {"error":TranslationServer.translate("The goblins will not bargain during hostilities.")}
+	for raid:Dictionary in state.get("mythicWorld",{}).get("raids",[]):
+		if int(raid.site)==int(site.id) and int(raid.get("team",-1))==team and raid.phase!="returning":
+			return {"error":TranslationServer.translate("The goblins will negotiate after this raid.")}
+	var city:=nearest_town(state,site,team)
+	if city.is_empty():return {"error":TranslationServer.translate("A truce needs an open town within 10 tiles.")}
+	var stock:=stocks(city)
+	if not Economy.can_afford(stock,{"bread":TRUCE_MEALS}):
+		return {"error":TranslationServer.translate("%s needs 6 food for a truce.")%city.name}
+	return {"stock":stock,"text":TranslationServer.translate("%s pays 6 food. No raids from this village for 15 minutes.")%city.name}
+
+static func buy_truce(state:Dictionary,site:Dictionary,team:int,now:float)->Dictionary:
+	var deal:=truce_quote(state,site,team,now)
+	if deal.is_empty():return {"error":TranslationServer.translate("Repel a raid from this village first.")}
+	if deal.has("error"):return deal
+	Economy.spend_resources(deal.stock,{"bread":TRUCE_MEALS})
+	site.repulses.erase(str(team))
+	if not site.has("truceUntil"):site.truceUntil={}
+	site.truceUntil[str(team)]=now+TRUCE_SECONDS
+	if not site.has("campStores"):site.campStores={"wood":0.,"food":0.}
+	site.campStores.food=float(site.campStores.get("food",0.))+TRUCE_MEALS
+	if str(site.get("warnedArmy","")).begins_with(str(team)+":"):
+		site.erase("warnedArmy")
+		site.erase("warningUntil")
+		if site.phase=="alert":site.phase="idle"
+	return {"ok":true,"text":TranslationServer.translate("Truce agreed. This goblin village will leave your people and wagons alone for 15 minutes.")}
+
 static func watching(city:Dictionary,now:float)->bool:
 	return float(city.get("villageWatchUntil",0.))>now and int(city.get("villageWatchTeam",-1))==int(city.team)
 

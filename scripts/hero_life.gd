@@ -160,8 +160,9 @@ static func visit(state: Dictionary,hero: Dictionary,now: float) -> Array:
 		gear["travel_cloak"]=true;hero.fineGearV1=gear
 		lines.append(TranslationServer.translate("%s bought: %s, %d gold, in %s.") % [str(hero.name),TranslationServer.translate(str(Fine.NAMES.travel_cloak)),cloak,str(city.name)])
 		tale(state,int(city.id),lines[-1],now)
-	if wounded(state,hero) and not hero.get("caredV1",false) and (friend(hero,city) or gold>=CARE_GOLD):
-		if not friend(hero,city):
+	var free_care:bool=friend(hero,city) or city.get("localDeeds",{}).has("trapped_healer")
+	if wounded(state,hero) and not hero.get("caredV1",false) and (free_care or gold>=CARE_GOLD):
+		if not free_care:
 			gold-=CARE_GOLD;store.gold=float(store.get("gold",0.0))+CARE_GOLD
 		hero.recoverUntil=now+(float(hero.recoverUntil)-now)*.5;hero.ready=float(hero.recoverUntil)
 		hero.caredV1=true

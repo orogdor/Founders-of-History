@@ -300,7 +300,18 @@ static func settlement_sites(parent:Dictionary,territory:Dictionary)->Array:
 
 # Classify existing buildings so save/load, damage and rebuilding never
 # leave a second population record or a stale village on the map.
+# Keep a founded hamlet on the map across seasonal or exhausted jobs.
+# Recovery planning still needs to see a genuinely idle workplace.
 static func village_kind(parent:Dictionary,ctx:Dictionary)->String:
+ var kind:=active_village(parent,ctx)
+ if not kind.is_empty() or not ctx.has("village") or not rural_tile(parent,ctx):return kind
+ var homes:=0
+ for b:Dictionary in ctx.economy.buildings:
+  if b.type=="house" and not b.get("virtual",false) and b.get("ready",false) and float(b.get("hp",0))>0.:homes+=1
+  if homes>=2:return "Village"
+ return ""
+
+static func active_village(parent:Dictionary,ctx:Dictionary)->String:
  Aside.breathe()
  if maxi(absi(int(ctx.c-parent.c)),absi(int(ctx.r-parent.r)))<2:return ""
  var homes:=0

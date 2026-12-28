@@ -173,33 +173,47 @@ static func observe(state: Dictionary,grid: Array,width: int,pathfinder: Callabl
 	if now<float(sys.nextScan):return
 	sys.nextScan=now+55.0
 	if state.get("roamingHeroesV1",{}).get("heroes",[]).is_empty():return
+	# A hard worldwide queue of ten was exhausted before late starters had
+	# a chance. Reserve room for two local cases per wandering hero, rotate
+	# the town scanned first and bound the number of path searches per scan.
 	var active:=0
-	for q: Dictionary in rows(state):
-		if q.status not in ["done","failed"]:active+=1
-	if active>=WORLD_CAP:return
+	var counts:={}
+	for q:Dictionary in rows(state):
+		if q.status in ["done","failed"]:continue
+		active+=1
+		var town_id:=int(q.city)
+		counts[town_id]=int(counts.get(town_id,0))+1
+	var capacity:=maxi(WORLD_CAP,2*state.roamingHeroesV1.heroes.size())
+	if active>=capacity:return
 	var definitions:=Catalog.all()
 	definitions.sort_custom(func(a,b):
 		var x: int=FLAGSHIP.find(a.id);var y: int=FLAGSHIP.find(b.id)
 		return (x if x>=0 else 99)<(y if y>=0 else 99))
-	for city: Dictionary in state.get("cities",[]):
-		if town_age(state,city)<1:continue
-		var number:=0
-		for q: Dictionary in rows(state):
-			if int(q.city)==int(city.id) and q.status not in ["done","failed"]:number+=1
-		if number>=MAX_ACTIVE:continue
+	var cities:Array=state.get("cities",[])
+	var cursor:=int(sys.get("cursor",0))
+	var examined:=0
+	for offset in cities.size():
+		var index:=(cursor+offset)%cities.size()
+		var city:Dictionary=cities[index]
+		sys.cursor=index+1
+		if town_age(state,city)<1 or city.get("districtOf")!=null:continue
+		if int(counts.get(int(city.id),0))>=MAX_ACTIVE:continue
+		examined+=1
 		for d: Dictionary in definitions:
 			if sys.used.has(str(int(city.id))+":"+str(d.id)) or not applicable(state,city,d):continue
 			var sites:=choose_sites(state,city,d,grid,width,pathfinder,valid_step)
 			if not sites.is_empty() and not spawn(state,city,d,sites,now,pathfinder).is_empty():
 				active+=1;break
-		if active>=WORLD_CAP:break
+		if active>=capacity or examined>=6:break
 
 static func offer(state: Dictionary,hero: Dictionary,pathfinder: Callable)->Dictionary:
 	var best: Dictionary={};var score:=INF
 	for q: Dictionary in rows(state):
 		if q.status!="posted":continue
 		var city:=town(state,int(q.city))
-		if city.is_empty() or int(city.team)!=int(q.team) or distance(hero,city)>SITE_RADIUS:continue
+		if city.is_empty() or int(city.team)!=int(q.team):continue
+		var reach:=SITE_RADIUS+2 if city.get("localDeeds",{}).has("trail_signs") else SITE_RADIUS
+		if distance(hero,city)>reach:continue
 		if int(hero.get("age",0))<int(q.age):continue
 		var home:=town(state,int(hero.get("home",-1)))
 		var rank:=int(hero.get("loyalty",{}).get(str(int(city.id)),{}).get("rank",0))
@@ -311,6 +325,15 @@ static func fail(q: Dictionary,hero: Dictionary,now: float,reason: String)->void
 	q.status="failed";q.needsHelp=false;q.outcome=reason;q.ended=now
 	release(hero,now)
 
+# Only an actual handover changes local conditions. Store the commission
+# ID in the town so a later visit can use the outcome without scanning history.
+const LEGACIES:={
+	"wolf_herd":"Shepherds now recognise wolf tracks. Local pasture defence against wolves increases by 6.",
+	"granary_rats":"Sealed stores give this town 3 extra defence against goblin theft.",
+	"trail_signs":"Repaired waymarks carry requests for help two tiles farther.",
+	"trapped_healer":"The rescued healer now treats visiting heroes without charge."
+}
+
 static func finish(state: Dictionary,q: Dictionary,hero: Dictionary,city: Dictionary,now: float)->void:
 	if q.status!="return":return
 	var d:=Catalog.get_quest(str(q.key));var sys:=data(state)
@@ -321,6 +344,10 @@ static func finish(state: Dictionary,q: Dictionary,hero: Dictionary,city: Dictio
 	q.status="done";q.needsHelp=false;q.ended=now
 	q.progress=int(q.delivered) if q.mode in ["recover","hunt"] and int(q.delivered)>0 else int(q.count)
 	q.stageText="Commission completed.";q.outcome=str(d.get("outcome","Job done."))
+	if LEGACIES.has(q.key):
+		if not city.has("localDeeds"):city.localDeeds={}
+		city.localDeeds[q.key]=int(q.id)
+		q.legacy=LEGACIES[q.key]
 	if q.key=="potter_cargo":
 		q.outcome="The potter got back %d of six clay pots." % int(q.delivered)
 	if q.has("cargoGood") and amount>0:

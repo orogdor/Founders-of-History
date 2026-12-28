@@ -14,6 +14,32 @@ static func army_has_units(state: Dictionary,army: Dictionary) -> bool:
   if int(unit.team)==int(army.team) and int(unit.get("armyId",0))==int(army.get("id",0)) and float(unit.get("hp",0))>0 and not Experience.is_garrisoned(unit):return true
  return false
 
+# Tactical targeting compares team IDs. Give a relief column and the
+# defenders one battle side, retaining the owner for losses, XP and retreat.
+static func joint_defence(state:Dictionary,battle:Dictionary,city:Variant)->void:
+ var present:={}
+ for squad:Dictionary in battle.squads:present[int(squad.team)]=true
+ if city is Dictionary:present[int(city.team)]=true
+ if present.size()<3:return
+ var sides:={}
+ for helper:int in present:
+  for enemy:int in present:
+   var defender:=int(Diplomacy.terms(state,helper,enemy).get("supportFor",-1))
+   if not present.has(defender) or not Diplomacy.at_war(state,defender,enemy) or not Diplomacy.terms(state,defender,helper).get("allied",false):continue
+   # Only combine forces defending against the same attacker.
+   if city is Dictionary and int(city.team) not in [helper,defender]:continue
+   var key:=str(defender)
+   if not sides.has(key):sides[key]=[defender]
+   sides[key].append(helper)
+ for members:Array in sides.values():
+  var lead:int=0 if 0 in members else int(members[0])
+  if not battle.has("alliedSides"):battle.alliedSides={}
+  for team:int in members:battle.alliedSides[str(team)]=lead
+  for squad:Dictionary in battle.squads:
+   if int(squad.team) in members and int(squad.team)!=lead:
+    squad.ownerTeam=squad.team
+    squad.team=lead
+
 static func encounter(state: Dictionary,cells: Array,navigation_factory: Callable=Callable(),skip: Variant=null) -> Variant:
  if state.get("battle")!=null or state.get("winner")!=null:return null
  for army in state.armies:
@@ -35,6 +61,11 @@ static func encounter(state: Dictionary,cells: Array,navigation_factory: Callabl
   for candidate in state.armies:
    if candidate.get("embarked")!=null or int(candidate.c)!=c or int(candidate.r)!=r or not army_has_units(state,candidate):continue
    if int(candidate.team)==int(army.team) or Diplomacy.at_war(state,int(candidate.team),int(army.team)):present.append(candidate)
+   elif city==null and Diplomacy.terms(state,candidate.team,army.team).get("allied",false):
+    for foe:Dictionary in foes:
+     if int(Diplomacy.terms(state,candidate.team,foe.team).get("supportFor",-1))==army.team or int(Diplomacy.terms(state,army.team,foe.team).get("supportFor",-1))==candidate.team:
+      present.append(candidate)
+      break
   var sources: Dictionary={}
   for i in state.units.size():
    var unit: Dictionary=state.units[i]
@@ -49,6 +80,7 @@ static func encounter(state: Dictionary,cells: Array,navigation_factory: Callabl
    var hero_squad: Dictionary=State.create(battle.cell,[u]).squads[0]
    hero_squad.source=source
    return hero_squad)
+  joint_defence(state,battle,city)
   Tactics.deploy(battle);battle.attackerTeam=army.team
   if hostile_city:
    var hall: Dictionary={}
@@ -57,6 +89,15 @@ static func encounter(state: Dictionary,cells: Array,navigation_factory: Callabl
    if hall.is_empty():continue
    battle.fortress={"team":city.team,"cityId":city.id,"x":hall.x,"z":hall.z,"hp":city.get("hp",600),"maxHp":600,"cool":0}
    Siege.mobilize(battle,city);Siege.fortify(battle,city,state)
+   # The siege adds city-owned militia and wall crews after formation deployment.
+   if battle.get("alliedSides",{}).has(str(int(city.team))):
+    var side:int=battle.alliedSides[str(int(city.team))]
+    battle.fortress.team=side
+    for section:Dictionary in battle.get("siegeSections",[]):section.team=side
+    for squad:Dictionary in battle.squads:
+     if int(squad.team)==int(city.team) and int(squad.team)!=side:
+      squad.ownerTeam=squad.team
+      squad.team=side
   if not take_field(battle,navigation_factory):return null
   army.path=[]
   for foe in foes:foe.path=[]

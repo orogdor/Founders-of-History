@@ -94,7 +94,7 @@ static func reward_battle_experience(state: Dictionary,battle: Dictionary) -> Ar
   for unit in state.units:
    if unit.team==army.team and int(unit.get("armyId",0))==int(army.get("id",0)) and not is_garrisoned(unit) and float(unit.get("hp",0))>0:alive=true;break
   if not alive:army.xp=0;army.level=1;continue
-  var earned:=floori(float(group.xp)+(100.0 if army.team==battle.get("winnerTeam") else 0.0)+0.5)
+  var earned:=floori(float(group.xp)+(100.0 if battle.get("alliedSides",{}).get(str(int(army.team)),army.team)==battle.get("winnerTeam") else 0.0)+0.5)
   army.xp=minf(xp_for_level(10),float(army.get("xp",0))+earned)
   sync_army_stats(state,army)
   if army.level>=2 and not army.has("commander"):

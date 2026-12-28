@@ -104,6 +104,15 @@ static func goals(state: Dictionary,team: int,coastal: bool) -> Array:
 		var focus:Dictionary={"Defender":["stone_fortifications","archery"],"Merchant":["commerce","trade_roads"],"Scholar":["literacy","apprenticeship"],"Builder":["stone_fortifications","field_channels"],"Conqueror":["warfare","archery"]}
 		for topic:String in focus.get(outlook,[]):
 			if Research.DATA.data.techs.has(topic):urgent.append(topic)
+	# Once the settlement can feed itself, learn to defend the farms
+	# while the town is still in the Stone Age.
+	if age==0 and team>0 and "warfare" not in research.known and "woodworking" in research.known and "settlement" in research.known:
+		for home:Dictionary in state.cities:
+			if int(home.team)!=team or not home.has("economy"):continue
+			var people:Dictionary=home.economy.realms[team]
+			if float(people.get("pop",0))>=11. and not people.get("foodShortage",false):
+				urgent.append("warfare")
+				break
 	if age==1:urgent.append_array(["warfare","copper_tin","copper_smelting","archery"])
 	if age==0 and state.cities.any(func(city):return int(city.team)==team and CivicWatch.capital_alarm(state,city) and not city.get("civicWallClosedV2",false)):
 		urgent.append("fortifications")

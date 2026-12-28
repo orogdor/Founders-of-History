@@ -911,3 +911,27 @@ msgstr " (%d kulda)"
 
 msgid " (+%d gold)"
 msgstr " (+%d kulda)"
+
+msgid "Request priority supplies from our other towns"
+msgstr "Telli esmavajalikud varud oma riigi teistest linnadest"
+
+msgid "Request food, water, building materials and garrison provisions from surplus stores. Existing orders and reserves take priority."
+msgstr "Telli ülejäägiga ladudest toitu, vett, ehitusmaterjale ja garnisoni moona. Varasemad tellimused ja linna enda varu on esmatähtsad."
+
+msgid "Priority shipments · %d on the way · %d received"
+msgstr "Kiirsaadetised · %d teel · %d kohal"
+
+msgid "Emergency food shipment"
+msgstr "Erakorraline toidusaadetis"
+
+msgid "Provisions for the garrison"
+msgstr "Garnisoni moon"
+
+msgid "Water from another town"
+msgstr "Vesi teisest linnast"
+
+msgid "Building supplies from another town"
+msgstr "Ehitusmaterjalid teisest linnast"
+
+msgid "Buy local food for troops and supply wagons"
+msgstr "Osta vägedele ja varustusvankritele kohalikku toitu"

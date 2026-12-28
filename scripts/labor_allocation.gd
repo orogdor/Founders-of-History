@@ -293,6 +293,12 @@ static func allocate(state: Dictionary,city: Dictionary) -> void:
 	# labor after normal jobs and basic gathering have been allocated.
 	var spare:=remaining-total*fraction
 	var growth_shift:bool=is_ai and age<=1 and not food_critical and not water_critical and not realm.get("needsShortage",false) and not realm.get("waterShortage",false)
+	# The first approved town homes should not miss an entire workday
+	# while the only other crew is carrying materials to the countryside.
+	if not is_ai and age<=1 and not city.get("builderManual",false) and Policy.priority(city) in ["balanced","building"] and not food_critical and not water_critical and spare>=1. and budget>=7.:
+		var extra:=opening_crew(city,realm,spare)
+		city.buildersAssigned+=extra
+		remaining-=extra
 	if growth_shift and spare>=1. and is_equal_approx(float(city.buildersAssigned),2.):
 		var sites:Array=economy.buildings.filter(func(b):return not b.get("ready",false) and not b.get("disabled",false) and float(b.get("hp",0))>0.)
 		if sites.size()>=2 and city.economy.buildings.any(func(b):return b in sites and b.get("starterCoreJobV1",false)):
@@ -316,3 +322,20 @@ static func auto_builders(city:Dictionary,population:float)->float:
 	city.builderCount=float(crews)
 	return city.builderCount
 
+
+# Only for paid orders. Leave the manual cap, training, food and water alone.
+static func opening_crew(city:Dictionary,realm:Dictionary,spare:float)->float:
+	var pop:=float(realm.pop)
+	if pop>24. or realm.get("needsShortage",false) or realm.get("waterShortage",false) or realm.get("foodShortage",false):return 0.
+	var sites:=0
+	var urgent:=false
+	for ctx:Dictionary in preload("res://scripts/district_context.gd").contexts(city):
+		for b:Dictionary in ctx.economy.buildings:
+			if b.get("ready",false) or b.get("virtual",false) or b.get("disabled",false) or b.get("workerLimit",1)==0 or float(b.get("hp",0))<=0.:continue
+			sites+=1
+			if not is_same(ctx,city):continue
+			if b.type=="house" and pop+2.>=float(realm.get("housingCapacity",0)):urgent=true
+			if b.type=="lumber" and pop<=16. and float(realm.get("resources",{}).get("wood",INF))<40. and not b.has("deliveryRetryAfter"):urgent=true
+	if sites==0 or not (urgent or city.has("villageOrderV1")):return 0.
+	var cap:=minf(AUTO_BUILDER_MAX,minf(sites+int(urgent),floorf(pop/3.)))
+	return minf(floorf(spare),maxf(0.,cap-float(city.buildersAssigned)))

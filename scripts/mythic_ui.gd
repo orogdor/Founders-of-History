@@ -237,7 +237,7 @@ func stat(symbol: String,text: String,tooltip: String) -> void:
 func frontier_tip(kind:String)->String:
 	match kind:
 		"orc":return tr("Trade twice within 8 minutes for a 10-minute patrol within 3 tiles. Overhunting and logging can break the pact.")
-		"goblin":return tr("Call the watch in the town overview. Guard village depots and intercept thieves before they reach home.")
+		"goblin":return tr("Call the watch in the town overview. Repel a raid to negotiate a truce. Intercept thieves before they reach home.")
 		"troll":return tr("Wagons within 2 tiles travel 20% slower by day and 45% slower by night. Bring an escort or food.")
 		"bog_beast":return tr("Wagons slow by 40% on nearby wet ground. Bring an escort or food.")
 		"forest_spirit":return tr("An angry guardian slows nearby logging by 35%.")
@@ -269,7 +269,14 @@ func refresh_site() -> void:
 				if party.is_empty():tip+="\n"+tr("Bring a settler or an army to trade.")
 				elif standing==1:tip+="\n"+tr("Trade again to secure a patrol.")
 		elif site.kind in ["troll","bog_beast"] or int(site.get("angerTeam",-1))==0:tip=rule
-		elif site.kind=="goblin" and site.phase=="away":tip=rule
+		elif site.kind=="goblin":
+			deal=Rules.Frontier.truce_quote(host.game,site,0,now)
+			if Rules.Frontier.truce(site,0,now):
+				tip=tr("Truce · %d s. Attacking ends protection.")%ceili(float(site.truceUntil["0"])-now)
+			elif not deal.is_empty():
+				tip=deal.get("error",deal.get("text",""))
+				if party.is_empty() and not deal.has("error"):tip+=" "+tr("Bring a settler or an army.")
+			elif site.phase=="away":tip=rule
 		var expires:=float(Rules.Frontier.terms(site,0).get("until",0.)) if standing>0 else float(site.get("pacifiedUntil",0.))
 		if expires>now:
 			var title:=tr("Clan patrol") if standing==2 else tr("Safe passage") if standing==1 else tr("Peace")
@@ -296,6 +303,8 @@ func refresh_site() -> void:
 		elif standing>0:state_label.text=tr("Friendly clan")
 		elif not deal.is_empty() and not deal.has("error"):state_label.text=tr("Open to barter")
 	if site.kind=="goblin":
+		if Rules.Frontier.truce(site,0,now):state_label.text=tr("Truce with your realm")
+		elif deal.has("stock"):state_label.text=tr("Open to a truce")
 		var crafts:=Rules.Tribes.craft_status(site)
 		if not crafts.is_empty():hint.text+="\nAdapted techniques: "+crafts+"."
 	if stopped:hint.text+="\n"+tr("Continue the game to act.")
@@ -320,7 +329,8 @@ func refresh_site() -> void:
 		host.selected=Rules.tile(site);host.open_selected_tile();host.camera_target=Vector3(site.x,0,site.z);host.zoom=40;host.update_camera()))
 	if Rules.alive(site):
 		if not deal.is_empty():
-			var trade:=button("shield",tr("Barter"),rule,act.bind("barter"))
+			var truce:bool=site.kind=="goblin"
+			var trade:=button("shield",tr("Truce") if truce else tr("Barter"),tip if truce else rule,act.bind("truce" if truce else "barter"))
 			trade.disabled=not can_act or deal.has("error")
 			action_row.add_child(trade)
 		if site.kind in ["troll","forest_spirit","bog_beast","stone_golem","unicorn","dragon"]:

@@ -97,8 +97,9 @@ static func remember(state: Dictionary,battle: Dictionary) -> void:
   var teams:=[]
   var units:=[]
   for squad:Dictionary in battle.squads:
-   if squad.team not in teams:teams.append(squad.team)
-   units.append({"team":squad.team,"kind":squad.get("kind",""),"source":squad.get("source"),"retreated":squad.get("retreated",false)})
+   var owner:=int(squad.get("ownerTeam",squad.team))
+   if owner not in teams:teams.append(owner)
+   units.append({"team":owner,"kind":squad.get("kind",""),"source":squad.get("source"),"retreated":squad.get("retreated",false)})
   preload("res://scripts/diplomacy_rules.gd").log_conflict(state,{
    "kind":"siege" if battle.get("fortress") is Dictionary else "battle",
    "teams":teams,"units":units,"c":battle.cell.c,"r":battle.cell.r,
@@ -106,7 +107,7 @@ static func remember(state: Dictionary,battle: Dictionary) -> void:
    "losses":battle.get("casualties",{}).duplicate()})
   for city:Dictionary in state.get("cities",[]):
    var side:=int(city.team)
-   if side not in teams or battle.get("winnerTeam")==side:continue
+   if side not in teams or battle.get("winnerTeam")==battle.get("alliedSides",{}).get(str(side),side):continue
    var losses:=int(battle.get("casualties",{}).get(str(side),0))
    city.warWeariness=minf(24.,float(city.get("warWeariness",0))+4.+minf(8.,losses*.2))
   battle.historyRecorded=true

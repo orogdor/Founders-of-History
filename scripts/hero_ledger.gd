@@ -93,6 +93,8 @@ func render() -> void:
 			status="On a resident's errand"
 		elif str(h.get("phase",""))=="recover":
 			status=tr("Recovering stolen goods for a merchant or family")
+		elif str(h.get("phase",""))=="frontier":
+			status=tr("Helping the local watch against a creature raid")
 		elif str(h.get("phase",""))=="assist":
 			status=tr("Helping another hero at a goblin hideout")
 		elif not away:

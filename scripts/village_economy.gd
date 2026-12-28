@@ -50,8 +50,9 @@ static func review(parent:Dictionary,now:float,age:int=-1)->void:
  for key in parent.get("districts",{}):
   var ctx:Dictionary=parent.districts[key]
   var kind:=Rural.village_kind(parent,ctx)
+  var idle:=kind=="Village" and Rural.active_village(parent,ctx).is_empty()
   for house:Dictionary in ctx.economy.buildings:
-   if not kind.is_empty() and age>=3 and house.type in ["farm","orchard","vegetable_garden","spice_garden","pasture","coffee_farm","forester","quarry"]:
+   if not idle and not kind.is_empty() and age>=3 and house.type in ["farm","orchard","vegetable_garden","spice_garden","pasture","coffee_farm","forester","quarry"]:
     house.villageSource=key
    else:house.erase("villageSource")
    if house.type=="house":
@@ -82,7 +83,9 @@ static func review(parent:Dictionary,now:float,age:int=-1)->void:
   var pop:=int(residents.get(key,0))
   mood=clampf(mood,0.,100.)
   var trips:=int(ctx.get("completedCollections",0))
+  var since:=float(ctx.get("village",{}).get("idleSince",now))
   ctx.village=freight(services,age,trips,kind=="Market town")
+  if idle:ctx.village.idleSince=since
   ctx.village.merge({"population":pop,"happiness":mood,"kind":kind,"guarded":guarded,"blocked":blocked,"deliveries":trips})
   weighted+=(mood-happiness)*pop
  parent.villageAppeal=weighted/maxf(1.,float(realm.pop))
