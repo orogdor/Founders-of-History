@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Frontier=preload("res://scripts/mythic_frontier.gd")
 const Raids=preload("res://scripts/world_raids.gd")
 const Armies=preload("res://scripts/army_management.gd")
 const Supply=preload("res://scripts/campaign_supply.gd")
@@ -82,6 +83,38 @@ static func route(state:Dictionary,hero:Dictionary,pathfinder:Callable)->Array:
 		loss.patrol=hero.id
 		hero.patrol={"city":choice.city.id,"time":loss.time,"c":loss.c,"r":loss.r}
 		return path
+	return pass_route(state,hero,pathfinder)
+
+# A short local diversion, only after the normal rescue and bandit checks.
+# En route is a reservation, not protection. Abandoned claims expire.
+static func pass_route(state:Dictionary,hero:Dictionary,pathfinder:Callable)->Array:
+	var now:=float(state.time)
+	if state.get("mythicWorld",{}).get("passTiles",{}).is_empty() or now<float(hero.get("nextPassCheck",0.)):return []
+	hero.nextPassCheck=now+45.
+	var choices:={}
+	for group:String in ["villageWagons","supplyWagons","shipments"]:
+		for cart:Dictionary in state.get(group,[]):
+			if not Frontier.public_leg(cart,now):continue
+			var step:Dictionary=cart.path[0]
+			var d:=absi(int(hero.c)-int(step.c))+absi(int(hero.r)-int(step.r))
+			if d>3:continue
+			var team:=int(cart.team)
+			var key:="%d:%d"%[step.c,step.r]
+			if choices.has(key) or Frontier.road_factor(state,step,team,now)>=1.:continue
+			choices[key]={"c":step.c,"r":step.r,"distance":d,"passTeam":team,"time":now}
+	if choices.is_empty():return []
+	for other:Dictionary in state.get("roamingHeroesV1",{}).get("heroes",[]):
+		var job:Dictionary=other.get("patrol",{})
+		if job.has("passTeam") and other.phase=="roam" and now<float(job.get("until",float(job.time)+180.)):
+			choices.erase("%d:%d"%[job.c,job.r])
+	var cases:=choices.values()
+	cases.sort_custom(func(a,b):return a.distance<b.distance)
+	for spot:Dictionary in cases.slice(0,3):
+		var path:Variant=[] if spot.distance==0 else pathfinder.call(hero,spot,int(spot.passTeam))
+		if not path is Array or path.size()>3 or (path.is_empty() and spot.distance!=0):continue
+		hero.patrol=spot
+		if path.is_empty():watch(state,hero)
+		return path
 	return []
 
 # Remain physically present for a short watch. Hero requests, private
@@ -90,6 +123,17 @@ static func watch(state:Dictionary,hero:Dictionary)->bool:
 	var assignment:Dictionary=hero.get("patrol",{})
 	if assignment.is_empty():return false
 	var now:=float(state.time)
+	if assignment.has("passTeam"):
+		if Diplomacy.peace(state) or Frontier.distance_squared(hero,assignment)>0 or now>=float(assignment.get("until",float(assignment.time)+180.)):
+			hero.erase("patrol")
+			return false
+		if not assignment.has("until"):
+			if Frontier.road_factor(state,assignment,int(assignment.passTeam),now)>=1.:
+				hero.erase("patrol")
+				return false
+			assignment.until=now+120.
+			hero.nextPassCheck=now+240.
+		return true
 	var still_active:bool=state.get("landmarks",[]).any(func(site):return near(site,assignment) and Raids.is_raider(site))
 	if not still_active or Diplomacy.peace(state) or now>float(assignment.time)+660. or now>=float(assignment.get("until",INF)):
 		hero.erase("patrol")

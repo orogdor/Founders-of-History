@@ -313,7 +313,7 @@ static func merchant_route(state: Dictionary,from: Dictionary,to: Dictionary,tea
 				var cursor:Dictionary=current
 				for step:Dictionary in path:
 					var cell:=Vector2i(int(step.c),int(step.r))
-					road_time+=Movement.duration(Vector2i(int(cursor.c),int(cursor.r)),cell,3.,Roads.road_boost(state,cursor,step,float(state.time)))
+					road_time+=Movement.duration(Vector2i(int(cursor.c),int(cursor.r)),cell,3.,Roads.freight_boost(state,cursor,step,float(state.time),team,true))
 					if not areas.is_empty():
 						var danger:=float(areas.get(cell,0.))
 						if danger>0.:
@@ -747,7 +747,7 @@ static func advance(state: Dictionary,cargo: Dictionary,dt: float,can_traverse: 
 			return
 		if int(next.c)==int(cargo.c) and int(next.r)==int(cargo.r):
 			cargo.path.pop_front();continue
-		var length:=1.5 if cargo.mode=="sea" else Movement.duration(Vector2i(int(cargo.c),int(cargo.r)),Vector2i(int(next.c),int(next.r)),3.0,Roads.road_boost(state,cargo,next,float(state.time)))
+		var length:=1.5 if cargo.mode=="sea" else Movement.duration(Vector2i(int(cargo.c),int(cargo.r)),Vector2i(int(next.c),int(next.r)),3.0,Roads.freight_boost(state,cargo,next,float(state.time),int(cargo.team)))
 		Movement.rescale_travel(cargo,length)
 		var moving:=minf(remaining,maxf(0.0,length-float(cargo.travelClock)))
 		remaining-=moving;cargo.travelClock+=moving

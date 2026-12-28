@@ -145,7 +145,7 @@ static func county_capacity(ctx:Dictionary)->int:
 
 # Preserve the household supply and the local building team. A supported
 # hamlet can renew its timber, provide water, or maintain a trade road.
-static func service_choices(ctx:Dictionary,stock:Dictionary,pop:float,age:int)->Array:
+static func service_choices(ctx:Dictionary,stock:Dictionary,pop:float,age:int,now:float=0.)->Array:
  Aside.breathe()
  var present:={}
  for b:Dictionary in ctx.economy.buildings:
@@ -153,7 +153,8 @@ static func service_choices(ctx:Dictionary,stock:Dictionary,pop:float,age:int)->
   if not b.get("ready",false):return []
   present[b.type]=true
  var options:=[]
- if age>=1 and market_town(ctx) and not present.has("watchtower") and not present.has("stonetower"):options.append("watchtower")
+ var threatened:=preload("res://scripts/mythic_frontier.gd").disrupted(ctx,int(ctx.get("team",-1)),now)
+ if age>=1 and (threatened or market_town(ctx)) and not present.has("watchtower") and not present.has("stonetower"):options.append("watchtower")
  if county_capacity(ctx)<=0:return options
  if age>=1 and pop>=25. and present.has("house") and not present.has("trading_post"):options.append("trading_post")
  if not present.has("well") and float(stock.get("water",0))<pop*2.:options.append("well")

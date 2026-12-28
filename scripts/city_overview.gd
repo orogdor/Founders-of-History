@@ -51,6 +51,7 @@ var priority_picker: OptionButton
 var role_picker: OptionButton
 var recruit_button:Button
 var shelter_button: CheckButton
+var watch_button:=Button.new()
 var policy_note: Label
 
 const CULTURE_STORIES={"founding":"Founding of the city","growth":"The first eight residents","bridge":"The river bridge","defence":"The defence of the city","first_fair":"The first market fair","first_order":"The first clothiers' order"}
@@ -120,7 +121,15 @@ func _ready() -> void:
  shelter_button.text="Keep the herd under cover"
  shelter_button.tooltip_text="Livestock stay under cover. Pasture output stops."
  shelter_button.toggled.connect(toggle_shelter)
- body.add_child(shelter_button)
+ var watch_row:=HBoxContainer.new()
+ body.add_child(watch_row)
+ watch_row.add_child(shelter_button)
+ Art.decorate(watch_button,"medallions/castle",32)
+ watch_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ watch_button.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ watch_button.tooltip_text=tr("Protect town and village stores from goblins for 3 minutes. The watch needs 2 minutes to rest afterwards.")
+ watch_button.pressed.connect(call_watch)
+ watch_row.add_child(watch_button)
  var row:=HBoxContainer.new();row.add_theme_constant_override("separation",6);body.add_child(row)
  for item in [["Build","Open the build menu (B)",func():hide();host.game_hud.dock_menu.open_menu("build")],["Stocks","All town stocks and how they change",func():hide();host.show_resource_details()],["Workers","Labour allocation by building",func():hide();host.show_basic_labor()],["Recruitment","Soldier training",func():hide();host.show_training()],["Recruit a settler","Settler to found a new town",hire_settler]]:
   var button:=Button.new();button.text=tr({"Recruitment":"Train","Recruit a settler":"Settler"}.get(item[0],item[0]));button.tooltip_text=tr(item[1]);button.size_flags_horizontal=Control.SIZE_EXPAND_FILL;button.custom_minimum_size.y=UiTheme.TOUCH_MIN;button.clip_text=true;button.pressed.connect(item[2]);row.add_child(button)
@@ -376,6 +385,12 @@ func hire_settler()->void:
  hide()
  if host.game_hud.dock_menu.kind=="city":host.game_hud.dock_menu.close_menu()
 
+func call_watch()->void:
+ var city:=culture_city()
+ if city.is_empty() or int(city.team)!=0 or host.paused or host.simulation_paused or host.menu_open:return
+ if Mythic.Frontier.call_watch(city,float(host.game.time)):host.update_status(tr("The watch is guarding town and village stores."))
+ refresh()
+
 func toggle_shelter(enabled: bool) -> void:
  if not host.city_created:return
  var city: Dictionary=host.game.cities[host.active_city_index]
@@ -617,6 +632,17 @@ func refresh() -> void:
    policy_note.text+=" On guard %.1f." % watch
  shelter_button.visible=buildings.any(func(b):return b.type=="pasture" and b.get("ready",false) and float(b.get("hp",0))>0)
  shelter_button.set_pressed_no_signal(Policy.sheltering(city))
+ var now:=float(host.game.time)
+ var wait:=ceili(float(city.get("villageWatchReady",0.))-now)
+ watch_button.visible=int(city.team)==0 and host.game.has("mythicWorld")
+ watch_button.disabled=wait>0 or host.paused or host.simulation_paused or host.menu_open or not Economy.can_afford(stock,{"bread":Mythic.Frontier.WATCH_MEALS})
+ watch_button.text=tr("Call the watch · %d food")%Mythic.Frontier.WATCH_MEALS
+ if Mythic.Frontier.watching(city,now):
+  watch_button.text=tr("Stores guarded · %d s")%ceili(float(city.villageWatchUntil)-now)
+ elif wait>0:watch_button.text=tr("Watch resting · %d s")%wait
+ if Mythic.Frontier.disrupted(city,int(city.team),now):
+  var loss:Dictionary=city.creatureLoss
+  warnings.append(tr("%s at %d, %d · shortages may cost more for %d s")%[tr(Mythic.Catalog.entry(loss.kind).name),int(loss.c)+1,int(loss.r)+1,ceili(float(loss.until)-now)])
  var danger:=Mythic.incoming_warning(host.game,city)
  if not danger.is_empty():warnings.append(danger)
  var raiders:=Raids.warning(host.game,city)

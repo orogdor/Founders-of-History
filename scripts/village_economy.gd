@@ -76,6 +76,7 @@ static func review(parent:Dictionary,now:float,age:int=-1)->void:
   var mood:=happiness+(4. if guarded else 0.)+(4. if services.has("hospitality") else 0.)
   if not services.has("well") and realm.get("waterShortage",false):mood-=10.
   if blocked:mood-=8.
+  if preload("res://scripts/mythic_frontier.gd").disrupted(ctx,int(parent.team),now):mood-=6.
   if ctx.get("outpost",{}).get("held",false):mood-=18.
   if parent.get("besieged",false) and not guarded:mood-=12.
   var pop:=int(residents.get(key,0))
@@ -200,7 +201,7 @@ static func tick(state:Dictionary,dt:float,route:Callable,passable:Callable)->vo
   # A long update can span several links. Check each crossing and discard
   # surplus time at a blockade so a waiting cart cannot jump ahead later.
   var allowed:=func(step):return passable.call(step) and not Frontier.blocked(state,int(cart.team),step)
-  Move.advance_settler(cart,dt,false,func(a,b):return Roads.road_boost(state,a,b,now),func(a,b):Roads.record_step(state,a,b,"caravan",now),allowed)
+  Move.advance_settler(cart,dt,false,func(a,b):return Roads.freight_boost(state,a,b,now,int(cart.team)),func(a,b):Roads.record_step(state,a,b,"caravan",now),allowed)
   if not cart.path.is_empty() and Frontier.blocked(state,int(cart.team),cart.path[0]):cart.travelClock=0.
   if not cart.path.is_empty():continue
   if int(cart.c)!=int(town.c) or int(cart.r)!=int(town.r):continue

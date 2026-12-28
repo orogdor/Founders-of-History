@@ -1,6 +1,7 @@
 class_name MythicRules
 extends RefCounted
 
+const Frontier=preload("res://scripts/mythic_frontier.gd")
 const Water=preload("res://scripts/mythic_water.gd")
 const Tribes=preload("res://scripts/mythic_tribes.gd")
 const VillageLife=preload("res://scripts/mythic_village_life.gd")
@@ -147,10 +148,7 @@ static func new_site(kind: String,id: int,p: Vector2i,seed: int,player_age: int)
 	return site
 
 static func alive(site: Dictionary) -> bool:
-	if site.get("cleared",false):return false
-	for member: Dictionary in site.get("members",[]):
-		if float(member.hp)>0:return true
-	return false
+	return Frontier.living(site)
 
 static func health(site: Dictionary) -> float:
 	var total:=0.0
@@ -185,9 +183,7 @@ static func event(state: Dictionary,site: Dictionary,message: String,team:=0) ->
 	while state.mythicMessages.size()>8:state.mythicMessages.pop_front()
 
 static func city_stock(city: Dictionary) -> Dictionary:
-	var realms: Array=city.get("economy",{}).get("realms",[])
-	var team:=int(city.get("team",0))
-	return realms[team].get("resources",{}) if team>=0 and team<realms.size() else {}
+	return Frontier.stocks(city)
 
 static func buildings(city: Dictionary) -> Array:
 	var result: Array=city.get("economy",{}).get("buildings",[]).duplicate()
@@ -267,10 +263,14 @@ static func step(state: Dictionary,grid: Array,dt: float,now: float) -> void:
 			advance_orcs(state,grid,site,dt)
 			var sample_due:=now>=float(site.get("natureSampleAt",0))
 			for team: int in Tribes.sample_nature(state,site,now):
+				if Frontier.end_deal(site,team,now):
+					event(state,site,TranslationServer.translate("The clan withdrew safe passage after excessive hunting or logging."),team)
 				event(state,site,"The orcs now defend a larger area: felling or hunting has exhausted their surroundings.",team)
 			if sample_due:
 				var at:=int(site.r)*Grid.COLS+int(site.c)
 				Tribes.sustain_orcs(site,at>=0 and at<grid.size() and grid[at].get("biome","")=="forest",now,not Water.dry(site))
+				if site.settled and not Water.dry(site) and now>=float(site.get("nextHumanTrade",0.)):
+					ai_parley(state,site,now)
 				if site.settled and now>=float(site.get("barterUntil",0)):
 					for other: Dictionary in data.sites:
 						if other.kind!="orc" or int(other.id)==int(site.id) or not other.settled or not alive(other) or distance(site,other)>4.:continue
@@ -304,7 +304,18 @@ static func step(state: Dictionary,grid: Array,dt: float,now: float) -> void:
 			site.clock+=dt
 			if float(site.clock)>=30.0 and float(site.get("retaliatedUntil",0))<=now:
 				site.clock=0.0;dispatch(state,grid,site,now)
+	Frontier.index_passes(data,grid)
 	for raid: Dictionary in data.raids.duplicate():advance_raid(state,grid,raid,dt,now)
+
+# AI diplomats must actually visit and retain a reserve for their own smiths.
+static func ai_parley(state:Dictionary,site:Dictionary,now:float)->void:
+	for team in range(1,state.get("ages",[]).size()):
+		if int(state.ages[team])<1 or nearby_party(state,site,team).is_empty():continue
+		var stock:=city_stock(Frontier.nearest_town(state,site,team))
+		if float(stock.get("wood",0.))>=80. and Frontier.standing(site,team,now)!=1:continue
+		var metal:="bronze" if float(stock.get("bronze",0.))>=Frontier.METAL else "iron"
+		if float(stock.get(metal,0.))<12.:continue
+		if Frontier.barter(state,site,team,now).get("ok",false):return
 
 static func advance_orcs(state: Dictionary,grid: Array,site: Dictionary,dt: float) -> void:
 	var player_age:=int(state.get("ages",[0])[0]);var age:=maxi(0,player_age-1)
@@ -359,19 +370,29 @@ static func check_extraction(state: Dictionary,site: Dictionary) -> void:
 					site.angerTeam=int(city.team);site.phase="alert"
 					event(state,site,Catalog.title(site)+": the guardian woke because of the work. Bring an offering to make peace.",int(city.team));return
 
+# When both sides really can pay, give the visitor time to open the atlas.
+# Neither a trespasser nor a hostile army gains a longer grace period.
+static func invite(state:Dictionary,site:Dictionary,team:int,now:float)->bool:
+	if site.kind!="orc" or Frontier.quote(state,site,team,now).has("error"):return false
+	site.warningUntil=now+30.
+	site.parleyUntil=site.warningUntil
+	event(state,site,TranslationServer.translate("Orcs at %d, %d offer a trade. Open the creature atlas or withdraw within 30 s.")%[int(site.c)+1,int(site.r)+1],team)
+	return true
+
 static func territorial_encounter(state: Dictionary,site: Dictionary,radius: float,now: float) -> void:
 	if site.kind=="unicorn":return
 	var defenders:=home_members(state,site)
 	if defenders.is_empty():return
 	for army: Dictionary in state.get("armies",[]):
 		if army.get("embarked")!=null or army.get("hiddenInBandV274",false) or distance(site,army)>Tribes.range_for(site,int(army.team),radius):continue
-		if state.get("battle")!=null:continue
+		if state.get("battle")!=null or Frontier.standing(site,int(army.team),now)>0:continue
 		var units:=army_units(state,army)
 		if units.is_empty():continue
 		if site.kind in ["dragon","forest_spirit","stone_golem"] and int(army.team)!=int(site.get("angerTeam",-1)):continue
 		if float(site.get("warningUntil",0))>now:return
 		if site.get("warnedArmy","")!="%s:%s"%[army.team,army.get("id",0)]:
 			site.warnedArmy="%s:%s"%[army.team,army.get("id",0)];site.warningUntil=now+8.0;site.phase="alert"
+			if invite(state,site,int(army.team),now):return
 			event(state,site,Catalog.title(site)+": back away from the nest! Attack in 8 seconds.",int(army.team));return
 		var attack:=0.0;var counter:=0.0
 		for member: Dictionary in defenders:
@@ -388,7 +409,7 @@ static func territorial_encounter(state: Dictionary,site: Dictionary,radius: flo
 		return
 	if territorial_civilians(state,site,radius,now):return
 	if float(site.get("combatUntil",0))<=now:
-		site.erase("warnedArmy");site.erase("warningUntil")
+		site.erase("warnedArmy");site.erase("warningUntil");site.erase("parleyUntil")
 		if site.phase=="attack" or site.phase=="alert":site.phase="idle"
 
 static func territorial_civilians(state: Dictionary,site: Dictionary,radius: float,now: float) -> bool:
@@ -398,14 +419,19 @@ static func territorial_civilians(state: Dictionary,site: Dictionary,radius: flo
 		# Founding bands travel together with their hidden escort. This tick
 		# runs before end_migration, including the frame that founds towns.
 		if category=="settlers" and not migration.is_empty() and not migration.get("done",false):continue
+		# Carts already have separate ambush, hunting and pass mechanics.
+		if category=="shipments" and (site.kind in ["goblin","wolf","griffin","harpy","troll","bog_beast"] or now<float(state.get("peaceUntilV276",0.))):continue
 		for actor: Dictionary in state.get(category,[]).duplicate():
 			if not actor.has("c") or not actor.has("r") or actor.get("embarked")!=null or actor.get("mode","")=="sea" or distance(site,actor)>Tribes.range_for(site,int(actor.get("team",0)),radius):continue
 			var team:=int(actor.get("team",0))
+			if Frontier.standing(site,team,now)>0:continue
+			if category=="shipments" and (actor.get("mode","road")!="road" or Frontier.escorted(state,actor,team)):continue
 			if site.kind in ["dragon","forest_spirit","stone_golem"] and team!=int(site.get("angerTeam",-1)):continue
 			var identity:="%s:%s:%s"%[category,team,actor.get("id",0)]
 			if float(site.get("warningUntil",0))>now:return true
 			if site.get("warnedArmy","")!=identity:
 				site.warnedArmy=identity;site.warningUntil=now+8.0;site.phase="alert"
+				if category=="settlers" and invite(state,site,team,now):return true
 				event(state,site,Catalog.title(site)+": a settler or caravan came close to a nest. Back away!",team);return true
 			var attack:=0.0
 			for member: Dictionary in home_members(state,site):
@@ -449,6 +475,21 @@ static func goblin_frontier_busy(data:Dictionary,city_id:int)->bool:
 		if raid.kind=="goblin" and int(raid.get("target",-1))==city_id and raid.phase in ["outbound","strike"]:return true
 	return false
 
+# One real, portable stock line. Never reserve or charge goods at dispatch:
+# the village wagon may collect them before the thief reaches the depot.
+static func village_prize(context:Dictionary)->Dictionary:
+	if not context.has("village") or context.get("outpost",{}).get("held",false):return {}
+	var store:Dictionary=context.get("villageStore",{})
+	var key:=""
+	var held:=0.
+	for item:String in store:
+		if item in ["water","power","gold"] or float(store[item])<2.:continue
+		if float(store[item])>held or (float(store[item])==held and item<key):
+			key=item
+			held=float(store[item])
+	if key.is_empty():return {}
+	return {"key":key,"amount":clampf(floorf(held*.35),1.,5.)}
+
 static func goblin_target(state: Dictionary,grid: Array,site: Dictionary) -> Dictionary:
 	var candidates:=[]
 	var tribal_range:float=Catalog.entry("goblin").range
@@ -460,17 +501,26 @@ static func goblin_target(state: Dictionary,grid: Array,site: Dictionary) -> Dic
 		var stock:=city_stock(city)
 		var carryable:=0.
 		for key: String in ["gold","bread","wood","iron","bronze"]:carryable+=minf(8.,floorf(float(stock.get(key,0))*.08))
-		if carryable<=0.:continue
 		for context: Dictionary in [city]+city.get("districts",{}).values():
 			var d:=distance(site,context)
 			if d>range_:continue
+			var prize:=village_prize(context)
+			if carryable<=0. and prize.is_empty():continue
 			var storage: Dictionary={}
+			var depot:Dictionary={}
 			for b: Dictionary in context.get("economy",{}).get("buildings",[]):
+				if not prize.is_empty() and active(b):
+					if b.type in ["warehouse","cellar"]:depot=b
+					elif depot.is_empty() and preload("res://scripts/ai_rural.gd").workplace(b):depot=b
 				if b.type in ["warehouse","hall","cellar"] and active(b):
 					if storage.is_empty() or (b.type=="warehouse" and storage.type!="warehouse"):storage=b
-			if storage.is_empty():continue
+			if storage.is_empty() and depot.is_empty():continue
 			var at:={"team":city.team,"c":context.c,"r":context.r,"economy":context.economy}
-			var penalty:=12. if guards(state,at)>=18. else 0.
+			var penalty:=12. if guards(state,at)>=18. or Frontier.watching(city,float(state.time)) or Frontier.patrol(state,context,int(city.team),float(state.time)) else 0.
+			if not depot.is_empty():
+				candidates.append({"id":city.id,"team":city.team,"name":city.name,"c":context.c,"r":context.r,"building":depot,"villageDepot":true,"rank":d+penalty-2.-float(prize.amount)*.3})
+			# A rural warehouse holds the village store, not a second copy of the treasury.
+			if storage.is_empty() or context.has("village") or carryable<=0.:continue
 			candidates.append({"id":city.id,"team":city.team,"name":city.name,"c":context.c,"r":context.r,"building":storage,"rank":d+penalty-carryable*.06})
 	if not "orc_tools" in known:
 		for camp: Dictionary in state.mythicWorld.sites:
@@ -488,6 +538,20 @@ static func goblin_target(state: Dictionary,grid: Array,site: Dictionary) -> Dic
 		if path.size()>route_limit:continue
 		target.route=path
 		return target
+	return {}
+
+# Keep road wagons separate from trade ids. Trains, aircraft, ships and
+# private/exchange accounts never become ordinary food carts.
+static func food_cart(cart:Dictionary)->bool:
+	if cart.get("mode","road")!="road" or cart.has("privateFamily") or cart.has("exchangeCity") or cart.has("traderId"):return false
+	if not cart.has("c") or not cart.has("r") or not cart.has("id"):return false
+	for food:String in Economy.DATA.data.food_keys:
+		if float(cart.get("goods",{}).get(food,0.))>=1.:return true
+	return false
+
+static func harpy_cart(state:Dictionary,raid:Dictionary)->Dictionary:
+	for cart:Dictionary in state.get("villageWagons" if raid.get("villageCart",false) else "shipments",[]):
+		if str(cart.get("id",""))==str(raid.target) and int(cart.get("team",0))==int(raid.team):return cart
 	return {}
 
 static func dispatch(state: Dictionary,grid: Array,site: Dictionary,now: float) -> void:
@@ -513,14 +577,21 @@ static func dispatch(state: Dictionary,grid: Array,site: Dictionary,now: float) 
 			if eligible:
 				target={"id":city.id,"team":city.team,"name":city.name,"c":context.c,"r":context.r,"building":destination};best=d
 	if site.kind=="harpy":
-		for shipment: Dictionary in state.get("shipments",[]):
-			if not shipment.has("c") or not shipment.has("r"):continue
-			var d:=distance(site,shipment)
-			if d<best and not shipment.get("goods",{}).is_empty():target=shipment;best=d
+		for group:String in ["shipments","villageWagons"]:
+			for shipment: Dictionary in state.get(group,[]):
+				if not food_cart(shipment):continue
+				var d:=distance(site,shipment)
+				if d>=best:continue
+				target={"id":shipment.id,"c":shipment.c,"r":shipment.r,"team":shipment.get("team",0),"villageCart":group=="villageWagons","to":shipment.get("to",-1)}
+				best=d
 	if target.is_empty():return
 	var path:Array=target.route if target.has("route") else route(grid,site,target,Catalog.flying(site.kind))
 	if path.is_empty() and not (site.kind=="goblin" and tile(site)==tile(target)):return
 	var raid:={"id":"%s-%d"%[site.id,int(now)],"site":site.id,"kind":site.kind,"c":site.c,"r":site.r,"fromC":site.c,"fromR":site.r,"path":path,"travel":0.0,"stepTime":1.6 if site.kind=="harpy" else 8.0 if Catalog.flying(site.kind) else 14.0,"phase":"outbound","target":target.get("id",-1),"team":int(target.get("team",0)),"cargo":{},"variant":site.members[0].variant,"started":now,"targetC":target.c,"targetR":target.r}
+	if site.kind=="harpy":
+		raid.villageCart=target.villageCart
+		raid.cartTown=target.to
+	if target.has("villageDepot"):raid.villageDepot=true
 	if target.has("tribeTarget"):
 		raid.tribeTarget=target.tribeTarget
 		var camp:=site_by_id(state,int(target.tribeTarget))
@@ -542,7 +613,7 @@ static func dispatch(state: Dictionary,grid: Array,site: Dictionary,now: float) 
 	if raid.team==0 and site.kind!="harpy":
 		raid.strikeNotBefore=now+28.
 		var marker := {"kind":site.kind,"c":target.c,"r":target.r}
-		event(state,marker,str(target.name)+" · "+raid_advice(site.kind),0)
+		event(state,marker,str(target.name)+" · "+warning_for(raid),0)
 	state.mythicWorld.raids.append(raid)
 	site.phase="away"
 	if site.kind=="dragon":site.retaliatedUntil=now+600.0
@@ -552,15 +623,21 @@ static func raid_advice(kind: String) -> String:
 	match kind:
 		"wolf": return "Wolf tracks on the pasture. Put the herd under cover or bring guards."
 		"griffin": return "A griffin is circling over the pasture. Put the herd under cover or bring archers."
-		"goblin": return "Goblin tracks were spotted in the store. Assign workers to guard duty or bring defenders."
+		"goblin": return TranslationServer.translate("Goblins are approaching the store. Call the watch in the town overview or send guards.")
 		"dragon": return "A dragon is approaching. Man the towers and gather your ranged fighters."
 	return ""
 
+static func warning_for(raid:Dictionary)->String:
+	if raid.get("villageDepot",false):
+		return TranslationServer.translate("Goblins near the village at %d, %d. Call the watch or send guards.")%[int(raid.targetC)+1,int(raid.targetR)+1]
+	return raid_advice(str(raid.kind))
+
 static func incoming_warning(state: Dictionary,city: Dictionary) -> String:
 	for raid: Dictionary in state.get("mythicWorld",{}).get("raids",[]):
+		if raid.get("kind")=="harpy" or raid.has("cartTarget"):continue
 		if int(raid.get("target",-1))!=int(city.id) or int(raid.get("team",-1))!=int(city.team):continue
 		if raid.get("phase","") not in ["outbound","strike"]:continue
-		var advice:=raid_advice(str(raid.kind))
+		var advice:=warning_for(raid)
 		if not advice.is_empty():return advice
 	return ""
 
@@ -574,11 +651,17 @@ static func advance_raid(state: Dictionary,grid: Array,raid: Dictionary,dt: floa
 	if site.is_empty() or not alive(site) or float(site.members[int(raid.get("member",0))].hp)<=0:
 		if not site.is_empty() and alive(site):site.phase="idle"
 		return_cargo(state,raid);state.mythicWorld.raids.erase(raid);return
+	if raid.kind=="goblin" and int(raid.get("team",-1))>0 and not raid.has("cartTarget") and raid.phase in ["outbound","strike"] and raid.path.size()<=3 and not raid.get("watchChecked",false):
+		raid.watchChecked=true
+		var town:=CartThefts.town(state,int(raid.target))
+		if not town.is_empty() and int(town.team)==int(raid.team):
+			var where:=raid_area(town,raid)
+			var at:={"team":town.team,"c":where.c,"r":where.r,"economy":where.economy}
+			if guards(state,at)<18. and not Frontier.patrol(state,where,int(town.team),now) and Economy.can_afford(city_stock(town),{"bread":16}):
+				Frontier.call_watch(town,now)
 	if raid.kind=="harpy" and raid.phase=="outbound":
-		var quarry: Dictionary={}
-		for cargo: Dictionary in state.get("shipments",[]):
-			if str(cargo.get("id",""))==str(raid.target):quarry=cargo;break
-		if quarry.is_empty():
+		var quarry:=harpy_cart(state,raid)
+		if quarry.is_empty() or not food_cart(quarry):
 			raid.phase="returning";raid.path=route(grid,raid,site,true)
 		elif distance(raid,quarry)<=1.0:
 			raid.c=quarry.c;raid.r=quarry.r;raid.phase="strike";raid.travel=0;raid.path=[]
@@ -598,6 +681,12 @@ static func advance_raid(state: Dictionary,grid: Array,raid: Dictionary,dt: floa
 		raider.hp=maxf(0,float(raider.hp)-attack*dt*.25)
 		if float(raider.hp)<=0:
 			site.phase="idle" if alive(site) else "defeated"
+			if raid.has("tribeTarget") and float(raid.cargo.get("wood",0.))>0.:
+				var clan:=site_by_id(state,int(raid.tribeTarget))
+				var team:=int(army.team)
+				if not clan.is_empty() and alive(clan) and clan.settled and int(clan.angerTeam)!=team and Tribes.nature_level(clan,team)<=0.:
+					Frontier.honour(clan,team,now)
+					event(state,clan,TranslationServer.translate("Recovering stolen timber earned safe passage through the orc village."),team)
 			return_cargo(state,raid);event(state,site,Catalog.entry(site.kind).name+" was stopped on the way. The stolen goods were returned.",int(army.team));state.mythicWorld.raids.erase(raid);return
 	if raid.has("cartTarget"):
 		if CartThefts.advance(state,raid,site,dt,now,func(a,b):return route(grid,a,b))=="home":
@@ -642,16 +731,51 @@ static func return_cargo(state: Dictionary,raid: Dictionary) -> void:
 			origin.campStores.wood=minf(24.,float(origin.campStores.wood)+float(raid.cargo.get("wood",0.)))
 		return
 	if raid.kind=="harpy":
-		for shipment: Dictionary in state.get("shipments",[]):
-			if str(shipment.get("id",""))!=str(raid.target):continue
-			for key: String in raid.cargo:shipment.goods[key]=float(shipment.goods.get(key,0))+float(raid.cargo[key])
-			return
+		var cart:=harpy_cart(state,raid)
+		var town:=CartThefts.town(state,int(raid.get("cartTown",-1)))
+		var dest:Dictionary={}
+		if not cart.is_empty():dest=cart.goods
+		elif not town.is_empty() and int(town.team)==int(raid.team):dest=city_stock(town)
+		else:return
+		Frontier.recover(town,raid)
+		for key: String in raid.cargo:dest[key]=float(dest.get(key,0))+float(raid.cargo[key])
+		raid.cargo.clear()
 		return
 	for city: Dictionary in state.get("cities",[]):
-		if int(city.id)!=int(raid.target):continue
+		if int(city.id)!=int(raid.target) or int(city.team)!=int(raid.get("team",city.team)):continue
 		var stock:=city_stock(city)
-		for key: String in raid.cargo:stock[key]=float(stock.get(key,0))+float(raid.cargo[key])
+		var context:=raid_area(city,raid)
+		if raid.kind=="goblin" and not raid.cargo.is_empty():
+			Frontier.recover(city,raid)
+			Frontier.recover(context,raid)
+		for key: String in raid.cargo:
+			var amount:=float(raid.cargo[key])
+			if raid.get("villageDepot",false) and context.has("village") and context.has("villageStore"):
+				var free:=float(context.village.get("limit",12.))
+				for value in context.villageStore.values():free-=float(value)
+				var local:=clampf(free,0.,amount)
+				context.villageStore[key]=float(context.villageStore.get(key,0.))+local
+				amount-=local
+			if amount>0.:stock[key]=float(stock.get(key,0))+amount
+		raid.cargo.clear()
 		return
+
+static func raid_area(city:Dictionary,raid:Dictionary)->Dictionary:
+	for area:Dictionary in city.get("districts",{}).values():
+		if int(area.c)==int(raid.get("targetC",-1)) and int(area.r)==int(raid.get("targetR",-1)):return area
+	return city
+
+static func target_standing(context:Dictionary,raid:Dictionary)->bool:
+	for storage:Dictionary in context.economy.buildings:
+		if not active(storage):continue
+		if not raid.get("villageDepot",false) and storage.type not in ["warehouse","hall","cellar"]:continue
+		# Old saves lack the target footprint and keep their original fallback.
+		if raid.has("storeType"):
+			if storage.type!=raid.storeType:continue
+			if absf(float(storage.get("x",0))-float(raid.storeX))>.1 or absf(float(storage.get("z",0))-float(raid.storeZ))>.1:continue
+		if int(raid.get("buildingId",-1))>=0 and int(storage.get("id",-1))!=int(raid.buildingId):continue
+		return true
+	return false
 
 static func resolve_raid(state: Dictionary,raid: Dictionary,site: Dictionary,now: float) -> void:
 	if raid.kind=="goblin" and raid.has("tribeTarget"):
@@ -663,22 +787,31 @@ static func resolve_raid(state: Dictionary,raid: Dictionary,site: Dictionary,now
 				raid.cargo.wood=1.
 				raid.craftSample="orc_tools"
 		return
-	var city: Dictionary={}
-	for candidate: Dictionary in state.get("cities",[]):
-		if int(candidate.id)==int(raid.target):city=candidate;break
 	if site.kind=="harpy":
-		for shipment: Dictionary in state.get("shipments",[]):
-			if str(shipment.get("id",""))!=str(raid.target) or not shipment.has("c") or distance(shipment,raid)>1.5:continue
-			for food: String in ["bread","grain","meat"]:
-				var amount:=minf(5.0,float(shipment.get("goods",{}).get(food,0)))
-				if amount>0:shipment.goods[food]-=amount;raid.cargo[food]=amount;break
+		var shipment:=harpy_cart(state,raid)
+		if not food_cart(shipment) or distance(shipment,raid)>1.5:return
+		if Frontier.escorted(state,shipment,int(raid.team)) or Frontier.patrol(state,shipment,int(raid.team),now):return
+		for food:String in Economy.DATA.data.food_keys:
+			var held:=float(shipment.goods.get(food,0.))
+			if held<1.:continue
+			var amount:=minf(5.,maxf(1.,floorf(held*.25)))
+			shipment.goods[food]-=amount
+			if shipment.goods[food]<=0.:shipment.goods.erase(food)
+			raid.cargo[food]=amount
+			var owner:=CartThefts.town(state,int(raid.get("cartTown",-1)))
+			if not owner.is_empty() and int(owner.team)==int(raid.team):
+				Frontier.loss(owner,shipment,raid,now)
+			event(state,site,TranslationServer.translate("A harpy stole food from a wagon. Send an escort along this road."),int(raid.team))
+			break
 		return
+	var city:=CartThefts.town(state,int(raid.target))
 	if city.is_empty() or int(city.team)!=int(raid.team):return
-	var context: Dictionary=city
-	for district: Dictionary in city.get("districts",{}).values():
-		if int(district.c)==int(raid.get("targetC",raid.c)) and int(district.r)==int(raid.get("targetR",raid.r)):context=district;break
+	var context:=raid_area(city,raid)
+	if raid.has("targetC") and (int(context.c)!=int(raid.targetC) or int(context.r)!=int(raid.targetR)):return
 	var at: Dictionary={"team":city.team,"c":context.c,"r":context.r,"economy":context.economy}
 	var defence:=guards(state,at,Catalog.flying(site.kind))
+	if site.kind=="goblin" and (Frontier.watching(city,now) or Frontier.patrol(state,context,int(city.team),now)):
+		defence=maxf(defence,18.)
 	var threshold:=18.0 if site.kind=="goblin" else 14.0 if site.kind=="wolf" else 28.0 if site.kind=="griffin" else 90.0
 	if defence>=threshold:
 		var raider: Dictionary=site.members[int(raid.get("member",0))]
@@ -689,21 +822,27 @@ static func resolve_raid(state: Dictionary,raid: Dictionary,site: Dictionary,now
 	match str(site.kind):
 		"goblin":
 			if tile(context)!=Vector2i(int(raid.get("targetC",raid.c)),int(raid.get("targetR",raid.r))):return
-			var storage_exists:=false
-			for storage: Dictionary in context.economy.buildings:
-				if storage.type not in ["warehouse","hall","cellar"] or not active(storage):continue
-				# Old saves lack the target footprint and keep their original fallback.
-				if raid.has("storeType") and (storage.type!=raid.storeType or absf(float(storage.get("x",0))-float(raid.storeX))>.1 or absf(float(storage.get("z",0))-float(raid.storeZ))>.1):continue
-				if int(raid.get("buildingId",-1))>=0 and int(storage.get("id",-1))!=int(raid.buildingId):continue
-				storage_exists=true;break
-			if not storage_exists:return
+			if not target_standing(context,raid):return
+			if raid.get("villageDepot",false):
+				var prize:=village_prize(context)
+				if prize.is_empty():return
+				context.villageStore[prize.key]-=prize.amount
+				raid.cargo[prize.key]=prize.amount
+				var technique:=Tribes.craft_for_storage(context,raid.cargo,site)
+				if not technique.is_empty():raid.craftSample=technique
+				Frontier.loss(city,context,raid,now)
+				event(state,site,TranslationServer.translate("%s lost village supplies. Intercept the returning goblin to recover them.")%city.name,int(city.team))
+				return
+			if context.has("village"):return
 			if CartThefts.steal_private(state,raid,city,now):return
 			for key: String in ["gold","bread","wood","iron","bronze"]:
 				var amount:=minf(8.0,floorf(float(stock.get(key,0))*.08))
 				if amount>0:stock[key]-=amount;raid.cargo[key]=amount
 			var sample:=Tribes.craft_for_storage(context,raid.cargo,site)
 			if not sample.is_empty():raid.craftSample=sample
-			if not raid.cargo.is_empty():event(state,site,str(city.name)+": a goblin stole goods from the store. It is fleeing to its village!",int(city.team))
+			if not raid.cargo.is_empty():
+				Frontier.loss(city,context,raid,now)
+				event(state,site,str(city.name)+": a goblin stole goods from the store. It is fleeing to its village!",int(city.team))
 		"wolf","griffin":
 			if Policy.sheltering(city):
 				event(state,site,str(city.name)+": the herd taken under cover is unharmed.",int(city.team))
@@ -712,6 +851,7 @@ static func resolve_raid(state: Dictionary,raid: Dictionary,site: Dictionary,now
 				if pasture.type!="pasture" or not active(pasture) or int(pasture.get("mythicHerd",MAX_HERD))<=0:continue
 				if site.kind=="wolf" and float(pasture.get("assigned",0))>=1.0 and defence>=5.0:return
 				pasture.mythicHerd=maxi(0,int(pasture.get("mythicHerd",MAX_HERD))-1)
+				Frontier.loss(city,context,raid,now)
 				pasture.mythicAttackAt=now;raid.cargo.meat=1
 				event(state,site,str(city.name)+": "+Catalog.entry(site.kind).name.to_lower()+" killed one head of livestock.",int(city.team));break
 		"dragon":
@@ -720,13 +860,14 @@ static func resolve_raid(state: Dictionary,raid: Dictionary,site: Dictionary,now
 				if not active(b) or b.type in ["road","field"]:continue
 				b.hp=maxf(1,float(b.hp)-maxf(20,120-defence));b.mythicScorchedUntil=now+90;hits+=1
 				if hits>=3:break
+			if hits>0:Frontier.loss(city,context,raid,now)
 			site.angerTeam=-1
 			state.mythicWorld.fireRevision=int(state.mythicWorld.get("fireRevision",0))+1
 			event(state,site,str(city.name)+": the dragon scorched buildings and returned to its treasure cave.",int(city.team))
 
 static func nearby_party(state: Dictionary,site: Dictionary,team:=0) -> Dictionary:
 	for army: Dictionary in state.get("armies",[]):
-		if int(army.team)==team and army.get("embarked")==null and distance(army,site)<=1.5 and not army_units(state,army).is_empty():return army
+		if int(army.team)==team and not army.get("hiddenInBandV274",false) and army.get("embarked")==null and distance(army,site)<=1.5 and not army_units(state,army).is_empty():return army
 	for person: Dictionary in state.get("settlers",[]):
 		if int(person.team)==team and person.get("embarked")==null and distance(person,site)<=1.5:return person
 	return {}
@@ -747,7 +888,9 @@ static func nearest_stock(state: Dictionary,site: Dictionary,team:=0) -> Diction
 static func act(state: Dictionary,id: int,action: String,team:=0) -> Dictionary:
 	var site:=site_by_id(state,id)
 	if site.is_empty() or nearby_party(state,site,team).is_empty():return {"error":"Bring a settler or an army next to the nest."}
-	var now:=float(state.get("time",0));var stock:=nearest_stock(state,site,team)
+	var now:=float(state.get("time",0))
+	if action=="barter":return Frontier.barter(state,site,team,now)
+	var stock:=nearest_stock(state,site,team)
 	match action:
 		"offer":
 			if site.kind not in ["troll","forest_spirit","bog_beast","stone_golem","unicorn","dragon"] or not alive(site):return {"error":"This creature does not accept offerings."}
@@ -765,7 +908,9 @@ static func act(state: Dictionary,id: int,action: String,team:=0) -> Dictionary:
 					for unit: Dictionary in army_units(state,army):unit.hp=minf(float(Economy.DATA.data.troops.get(unit.kind,{}).get("hp",unit.hp)),float(unit.hp)+80.0)
 			if site.kind=="forest_spirit":
 				for city: Dictionary in state.get("cities",[]):
-					if int(city.team)==team and distance(city,site)<=4:city.mythicBlessingUntil=now+300.0
+					if int(city.team)!=team:continue
+					for area:Dictionary in Tribes.District.contexts(city):
+						if distance(area,site)<=4:area.mythicBlessingUntil=now+300.0
 			return {"ok":true,"text":"Offering accepted. The peace lasts five game minutes."}
 		"loot":
 			if site.loot.is_empty():return {"error":"There are no spoils here right now."}
@@ -778,6 +923,9 @@ static func act(state: Dictionary,id: int,action: String,team:=0) -> Dictionary:
 			if not alive(site):return {"error":"The nest has already been defeated."}
 			var party:=nearby_party(state,site,team)
 			if not state.get("armies",[]).has(party):return {"error":"You need an army to attack."}
+			if site.kind=="orc":
+				Frontier.end_deal(site,team,now)
+				site.erase("parleyUntil")
 			site.angerTeam=team;site.pacifiedUntil=0.0;site.warningUntil=0.0;site.warnedArmy="%s:%s"%[team,party.get("id",0)];site.phase="alert"
 			if site.kind=="unicorn":site.cleared=true;site.phase="flee";return {"ok":true,"text":"The unicorn fled. This grove's healing is no longer available."}
 			return {"ok":true,"text":"The creature is agitated. A fight begins near the nest."}

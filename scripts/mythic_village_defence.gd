@@ -24,6 +24,12 @@ static func bearing(game:Dictionary,site:Dictionary)->Vector2:
 static func respond(site:Dictionary,member:int,now:float,dir:Vector2,at:Vector2,places:Dictionary={})->Dictionary:
 	var warning:bool=site.phase=="alert"
 	var elapsed:=8.-(float(site.get("warningUntil",now+8.))-now) if warning else 6.-(float(site.get("combatUntil",now+6.))-now)
+	if warning and float(site.get("parleyUntil",0.))>now:
+		# A clan willing to barter greets the approaching visitor. Its armed
+		# sentries still cover the rest of the line until a deal is made.
+		elapsed=30.-(float(site.parleyUntil)-now)
+		if member==Life.watch(site,now):
+			return {"act":"watch","goal":at,"face":at+dir*6.,"clip":"greet" if elapsed<4. else "talk" if fposmod(elapsed,9.)<4. else "idle","rate":1.,"armed":false,"speed":1.,"stride":"walk"}
 	var delay:=posmod(member*17+int(site.id),5)*.11
 	var turn:=maxf(0.,elapsed-delay)
 	var clip:="alert"

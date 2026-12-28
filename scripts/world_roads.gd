@@ -70,6 +70,13 @@ static func road_boost(state: Dictionary,a: Dictionary,b: Dictionary,now: float)
  if level<4:return SPEEDS[level]
  return SPEEDS[level]+ROAD_BONUS[clampi(int(edge.get("surfaceGrade",0)),0,SURFACING.size())]
 
+# Separate freight from ordinary movement and road wear. Quote the same
+# hazard-adjusted travel time when choosing a route and when crossing it.
+static func freight_boost(state:Dictionary,a:Dictionary,b:Dictionary,now:float,team:int,planning:=false)->float:
+ var speed:=road_boost(state,a,b,now)
+ if not state.has("mythicWorld"):return speed
+ return speed*preload("res://scripts/mythic_frontier.gd").road_factor(state,b,team,now,planning)
+
 static func record_step(state: Dictionary,a: Dictionary,b: Dictionary,kind: String,now: float) -> void:
  if absi(int(a.c)-int(b.c))+absi(int(a.r)-int(b.r))!=1:return
  if not state.has("worldRoads"):state.worldRoads={}

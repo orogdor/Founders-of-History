@@ -107,6 +107,30 @@ static func local_events(state:Dictionary,city:Dictionary,board:Dictionary)->voi
 		if kind=="payroll" and now-since<180.:continue
 		post(state,key+":"+str(floori(since)),kind,city,message)
 
+# Only report actual delays to public wagons. The location is the road being
+# crossed, never the hidden creature's lair. Keep one warning per affected town.
+static func freight_notices(state:Dictionary,board:Dictionary)->void:
+	if state.get("mythicWorld",{}).get("passTiles",{}).is_empty():return
+	var now:=float(state.time)
+	var previous:Dictionary=board.get("slowRoads",{})
+	var active:={}
+	for group:String in ["villageWagons","supplyWagons","shipments"]:
+		for cart:Dictionary in state.get(group,[]):
+			if int(cart.get("team",-1))!=0 or not preload("res://scripts/mythic_frontier.gd").public_leg(cart,now):continue
+			var step:Dictionary=cart.path[0]
+			var rate:=preload("res://scripts/mythic_frontier.gd").road_factor(state,step,0,now)
+			if rate>=1.:continue
+			var city:=city_for(state,int(cart.get("to",-1)))
+			if city.is_empty():city=city_for(state,int(cart.get("from",-1)))
+			if city.is_empty() or city.get("besieged",false):continue
+			var key:=str(int(city.id))
+			if active.has(key):continue
+			active[key]=previous.get(key,now)
+			if previous.has(key):continue
+			var message:=TranslationServer.translate("Wagons are %d%% slower here. Send an escort or check the creature atlas.")%roundi((1.-rate)*100.)
+			post(state,"pass:%s:%d"%[key,floori(now/300.)],"ambush",city,message,step)
+	if not active.is_empty() or not previous.is_empty():board.slowRoads=active
+
 static func observe(state:Dictionary)->void:
 	Aside.breathe()
 	var own:Array=state.get("cities",[]).filter(func(city):return int(city.team)==0)
@@ -119,22 +143,27 @@ static func observe(state:Dictionary)->void:
 	if time<float(board.get("next_check",0)):return
 	board.next_check=time+5.
 	envoys(state,own[0])
+	freight_notices(state,board)
 	for city:Dictionary in own:local_events(state,city,board)
 	for raid:Dictionary in state.get("mythicWorld",{}).get("raids",[]):
+		if raid.get("kind")=="harpy" or raid.has("cartTarget") or raid.has("theftId"):continue
 		if int(raid.get("team",-1))!=0 or int(raid.get("target",-1))<0:continue
 		var town:=city_for(state,int(raid.target))
 		if town.is_empty():continue
 		var id:=str(raid.get("id",""));var phase:=str(raid.get("phase",""))
 		var name:=str(Catalog.entry(str(raid.kind)).name)
+		var tile:={"c":raid.get("targetC",town.c),"r":raid.get("targetR",town.r)}
 		if phase in ["outbound","strike"]:
-			post(state,"mythic:"+id+":warn","raid",town,TranslationServer.translate("Danger is approaching the town: %s. Check the defences or follow the band on the map.") % name)
+			var alert:=TranslationServer.translate("Danger is approaching the town: %s. Check the defences or follow the band on the map.") % name
+			if raid.get("villageDepot",false):alert=preload("res://scripts/mythic_rules.gd").warning_for(raid)
+			post(state,"mythic:"+id+":warn","raid",town,alert,tile)
 		elif phase=="returning":
 			var goods:=PackedStringArray()
 			for good:String in raid.get("cargo",{}):
 				var caption:=str(preload("res://data/economy.json").data.resource_names.get(good,good))
 				goods.append("%s %s"%[str(raid.cargo[good]),caption])
 			var result:String=TranslationServer.translate("The raid ended; no plundered goods were recorded.") if goods.is_empty() else TranslationServer.translate("Carried off in the raid: %s.") % ", ".join(goods)
-			post(state,"mythic:"+id+":result","raid_result",town,result)
+			post(state,"mythic:"+id+":result","raid_result",town,result,tile)
 	for city:Dictionary in own:
 		for kind in ["food","water","housing"]:
 			var key:="%s:%s"%[city.id,kind]

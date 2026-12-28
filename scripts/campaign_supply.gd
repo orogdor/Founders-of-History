@@ -225,7 +225,7 @@ static func advance(state:Dictionary,dt:float,path:Callable,passable:Callable)->
 				# End this movement tick at the first rendezvous, even on fast-forward.
 				elif distance(cart,target)==0:cart.path.clear()
 			var enter:=func(tile):return not cart.get("seized",false) and passable.call(tile)
-			Move.advance_settler(cart,dt,false,func(a,b):return Roads.road_boost(state,a,b,state.time),step,enter)
+			Move.advance_settler(cart,dt,false,func(a,b):return Roads.freight_boost(state,a,b,state.time,int(cart.team)),step,enter)
 			if cart.get("seized",false):
 				state.supplyWagons.erase(cart)
 				continue

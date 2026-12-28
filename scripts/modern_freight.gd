@@ -327,7 +327,7 @@ static func advance(state: Dictionary,cargo: Dictionary,dt: float,can_traverse: 
   return
  if cargo.get("blocked",false) or cargo.path.is_empty():return
  var first: Dictionary=cargo.path[0]
- var first_duration:=1.0 if cargo.mode=="rail" else Movement.duration(Vector2i(int(cargo.c),int(cargo.r)),Vector2i(int(first.c),int(first.r)),3.0,Roads.road_boost(state,cargo,first,float(state.time)))
+ var first_duration:=1.0 if cargo.mode=="rail" else Movement.duration(Vector2i(int(cargo.c),int(cargo.r)),Vector2i(int(first.c),int(first.r)),3.0,Roads.freight_boost(state,cargo,first,float(state.time),int(cargo.team)))
  Movement.rescale_travel(cargo,first_duration)
  cargo.travelClock=float(cargo.get("travelClock",0))+dt
  # A train spends exactly one second per tile. Catch up across terminals
@@ -336,7 +336,7 @@ static func advance(state: Dictionary,cargo: Dictionary,dt: float,can_traverse: 
  for guard in steps:
   if cargo.path.is_empty():break
   var next: Dictionary=cargo.path[0]
-  var step_duration:=1.0 if cargo.mode=="rail" else Movement.duration(Vector2i(int(cargo.c),int(cargo.r)),Vector2i(int(next.c),int(next.r)),3.0,Roads.road_boost(state,cargo,next,float(state.time)))
+  var step_duration:=1.0 if cargo.mode=="rail" else Movement.duration(Vector2i(int(cargo.c),int(cargo.r)),Vector2i(int(next.c),int(next.r)),3.0,Roads.freight_boost(state,cargo,next,float(state.time),int(cargo.team)))
   cargo.travelDuration=step_duration
   if float(cargo.travelClock)+CLOCK_EPSILON<step_duration:break
   if not can_traverse.call(int(cargo.team),next) or (cargo.mode=="rail" and not valid_rail_step(state,cargo,next)):

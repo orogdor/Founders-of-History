@@ -19,8 +19,9 @@ static func review(state:Dictionary)->void:
 	for city:Dictionary in state.cities:
 		var under_attack:bool=city.get("besieged",false) or exposed.has(city.id)
 		var repairing:bool=int(city.get("raidLossesInRow",0))>0 and float(city.get("raidRecoveryUntil",0))>float(state.time)
-		if under_attack or repairing or conflict.has(city.team):
-			city.marketPressure={"defence":conflict.has(city.team),"disruption":.20 if under_attack else .08 if repairing else 0.}
+		var shortage:=preload("res://scripts/mythic_frontier.gd").disrupted(city,int(city.team),float(state.get("time",0.)))
+		if under_attack or repairing or shortage or conflict.has(city.team):
+			city.marketPressure={"defence":conflict.has(city.team),"disruption":.20 if under_attack else .10 if shortage else .08 if repairing else 0.}
 		else:city.erase("marketPressure")
 
 # A city under attack needs provisions and repair materials immediately.

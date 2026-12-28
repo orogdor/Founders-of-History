@@ -63,7 +63,7 @@ static func town(state: Dictionary,id: int) -> Dictionary:
 ## Ordinary land carts: a family's material order or a town's purchase.
 ## Free traders and exchange carts settle differently and are left alone.
 static func eligible_cart(cargo: Dictionary) -> bool:
-	if not cargo.has("c") or not cargo.has("r") or cargo.get("mode","road")=="sea":return false
+	if not cargo.has("c") or not cargo.has("r") or cargo.get("mode","road")!="road":return false
 	if cargo.has("traderId") or cargo.has("exchangeCity") or cargo.get("blocked",false):return false
 	if cargo.get("goods",{}).is_empty() or cargo.get("path",[]).is_empty():return false
 	return cargo.get("merchantV87",false) or cargo.has("privateFamily")
@@ -151,7 +151,8 @@ static func go_home(raid: Dictionary,site: Dictionary,route_fn: Callable) -> voi
 ## is spotted and flees empty-handed.
 static func strike(state: Dictionary,raid: Dictionary,cargo: Dictionary,now: float) -> void:
 	raid.struckAt=now
-	if posmod(hash(str(raid.id)),4)==0:
+	var frontier=preload("res://scripts/mythic_frontier.gd")
+	if posmod(hash(str(raid.id)),4)==0 or frontier.patrol(state,cargo,int(cargo.get("team",0)),now) or frontier.escorted(state,cargo,int(cargo.get("team",0))):
 		raid.theftFailed=true
 		return
 	var goods: Dictionary=cargo.goods

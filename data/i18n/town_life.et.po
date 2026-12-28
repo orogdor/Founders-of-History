@@ -1214,3 +1214,255 @@ msgstr "Maksti %d kulda"
 
 msgid "Town life · happiness bonus %+.1f / 6 before limits"
 msgstr "Linnaelu · õnnelikkuse lisa %+.1f / 6 enne piiranguid"
+
+msgid "%s at %d, %d · shortages may cost more for %d s"
+msgstr "%s ruudul %d, %d · nappide kaupade hind võib olla kõrgem veel %d s"
+
+msgid "%s lost village supplies. Intercept the returning goblin to recover them."
+msgstr "%s kaotas küla varusid. Püüa põgenev goblin kinni, et kaubad tagasi saada."
+
+msgid "%s needs 2 bronze or 2 iron."
+msgstr "%s vajab 2 ühikut pronksi või rauda."
+
+msgid "%s needs space for 6 wood."
+msgstr "%s vajab laoruumi 6 ühiku puidu jaoks."
+
+msgid "A harpy stole food from a wagon. Send an escort along this road."
+msgstr "Harpüia varastas vankrilt toitu. Saada sellele teele kaitsesalk."
+
+msgid "An angry guardian slows nearby logging by 35%."
+msgstr "Vihane kaitsja aeglustab lähedal puuraiumist 35%."
+
+msgid "An angry guardian slows nearby mining by 35%."
+msgstr "Vihane kaitsja aeglustab lähedal kaevandamist 35%."
+
+msgid "Barter"
+msgstr "Vaheta"
+
+msgid "Bring a settler or an army to trade."
+msgstr "Too kauplemiseks kohale asunik või väesalk."
+
+msgid "Call the watch in the town overview. Guard village depots and intercept thieves before they reach home."
+msgstr "Kutsu linna ülevaatest laovahid. Kaitse külade varusid ja peata vargad enne kojujõudmist."
+
+msgid "Call the watch · %d food"
+msgstr "Kutsu laovahid · %d toitu"
+
+msgid "Clan patrol"
+msgstr "Hõimu patrull"
+
+msgid "Food wagons from villages also need an escort."
+msgstr "Ka küladest tulevad toiduvankrid vajavad kaitset."
+
+msgid "Forest pressure · %.1f / %d"
+msgstr "Metsa ülekoormus · %.1f / %d"
+
+msgid "Fresh water · %s (%d stored) · tools %d"
+msgstr "Magevesi · %s (varu %d) · tööriistu %d"
+
+msgid "Friendly clan"
+msgstr "Sõbralik hõim"
+
+msgid "Goblins near the village at %d, %d. Call the watch or send guards."
+msgstr "Goblinid on küla lähedal ruudul %d, %d. Kutsu laovahid või saada kohale väesalk."
+
+msgid "Lake"
+msgstr "Järv"
+
+msgid "Water spring"
+msgstr "Allikas"
+
+msgid "None"
+msgstr "Puudub"
+
+msgid "Protect town and village stores from goblins for 3 minutes. The watch needs 2 minutes to rest afterwards."
+msgstr "Valva linna ja külade ladusid goblinite eest 3 minutit. Seejärel vajavad vahid 2 minutit puhkust."
+
+msgid "Recovering stolen timber earned safe passage through the orc village."
+msgstr "Varastatud puidu tagasitoomine tagas ohutu läbipääsu orkide külast."
+
+msgid "Rest the local forests and hunting grounds before trading."
+msgstr "Lase enne kauplemist kohalikel metsadel ja jahimaadel taastuda."
+
+msgid "Safe passage"
+msgstr "Ohutu läbipääs"
+
+msgid "Safe passage for 8 minutes. Trade again before it ends to secure a patrol."
+msgstr "Ohutu läbipääs 8 minutiks. Patrulli saamiseks kauple enne tähtaja lõppu uuesti."
+
+msgid "Stores guarded · %d s"
+msgstr "Laod on kaitstud · %d s"
+
+msgid "The clan is defending the forest"
+msgstr "Hõim kaitseb metsa"
+
+msgid "The clan must replenish its water and timber first."
+msgstr "Hõimul tuleb enne vee- ja puiduvarusid täiendada."
+
+msgid "The clan refuses to trade during hostilities."
+msgstr "Hõim keeldub võitluse ajal kauplemast."
+
+msgid "The clan will guard nearby roads and stores for 10 minutes."
+msgstr "Hõim valvab 10 minutit ümbruskonna teid ja ladusid."
+
+msgid "The clan will trade again in %d s."
+msgstr "Hõim kaupleb uuesti %d s pärast."
+
+msgid "The clan withdrew safe passage after excessive hunting or logging."
+msgstr "Liigse küttimise või metsaraie tõttu tühistas hõim läbipääsuleppe."
+
+msgid "The watch is guarding town and village stores."
+msgstr "Vahid kaitsevad linna ja külade varusid."
+
+msgid "Trade requires an open town within 10 tiles."
+msgstr "Kuni 10 ruudu kaugusel peab olema kauplemiseks avatud linn."
+
+msgid "Trade twice within 8 minutes for a 10-minute patrol within 3 tiles. Overhunting and logging can break the pact."
+msgstr "Kauple 8 minuti jooksul kaks korda. Hõim valvab siis 10 minutit 3 ruudu raadiuses. Liigne küttimine või metsaraie võib leppe lõpetada."
+
+msgid "Wagons slow by 40% on nearby wet ground. Bring an escort or food."
+msgstr "Lähedal märjal maal liiguvad vankrid 40% aeglasemalt. Too kaitsesalk või toitu."
+
+msgid "Wagons within 2 tiles travel 20% slower by day and 45% slower by night. Bring an escort or food."
+msgstr "Kahe ruudu raadiuses liiguvad vankrid päeval 20% ja öösel 45% aeglasemalt. Too kaitsesalk või toitu."
+
+msgid "Watch resting · %d s"
+msgstr "Laovahid puhkavad · %d s"
+
+msgid "Continue the game to act."
+msgstr "Tegutsemiseks jätka mängu."
+
+msgid "To act, bring a settler or an army next to the nest."
+msgstr "Tegutsemiseks too pesa juurde asunik või väesalk."
+
+msgid "Wolf"
+msgstr "Hunt"
+
+msgid "Orc"
+msgstr "Ork"
+
+msgid "Orc village"
+msgstr "Orkide küla"
+
+msgid "Orc nomad camp"
+msgstr "Rändorkide laager"
+
+msgid "Goblin"
+msgstr "Goblin"
+
+msgid "Goblin village"
+msgstr "Goblinite küla"
+
+msgid "Troll"
+msgstr "Troll"
+
+msgid "Harpy"
+msgstr "Harpüia"
+
+msgid "Dragon"
+msgstr "Lohe"
+
+msgid "Griffin"
+msgstr "Grifoon"
+
+msgid "Forest spirit"
+msgstr "Metsavaim"
+
+msgid "Stone gargoyle"
+msgstr "Kivikaitsja"
+
+msgid "Bog troll"
+msgstr "Sootroll"
+
+msgid "Creature atlas · B"
+msgstr "Olendite atlas · B"
+
+msgid "Atlas of the wild world"
+msgstr "Looduse atlas"
+
+msgid "The village defends its surroundings"
+msgstr "Küla kaitseb oma ümbrust"
+
+msgid "Next discovered site of this kind"
+msgstr "Järgmine avastatud samalaadne paik"
+
+msgid "Trade again to secure a patrol."
+msgstr "Kauple uuesti, et saada patrull."
+
+msgid "Behaviour and defence"
+msgstr "Käitumine ja kaitse"
+
+msgid "Open to barter"
+msgstr "Valmis kauplema"
+
+msgid "%s · %d bronze for %d wood"
+msgstr "%s · anna %d pronksi ja saad %d puitu"
+
+msgid "%s · %d iron for %d wood"
+msgstr "%s · anna %d rauda ja saad %d puitu"
+
+msgid "Wagons are %d%% slower here. Send an escort or check the creature atlas."
+msgstr "Vankrid liiguvad siin %d%% aeglasemalt. Saada kaitsesalk või vaata olendite atlasesse."
+
+msgid "Trade with settled orc clans begins in the Bronze Age."
+msgstr "Paiksete orkihõimudega saab kaubelda alates pronksiajast."
+
+msgid "Orcs at %d, %d offer a trade. Open the creature atlas or withdraw within 30 s."
+msgstr "Orkid pakuvad ruudul %d, %d vahetuskaupa. Ava olendite atlas või taandu 30 sekundi jooksul."
+
+msgid "heading to a dangerous pass"
+msgstr "teel ohtlikku läbipääsu valvama"
+
+msgid "Goblins are approaching the store. Call the watch in the town overview or send guards."
+msgstr "Goblinid lähenevad laole. Kutsu linna ülevaatest laovahid või saada kohale väesalk."
+
+msgid "guarding the caravan road"
+msgstr "valvab kaubateed"
+
+msgid "investigating an ambush"
+msgstr "uurib varitsuspaika"
+
+msgid "Danger is approaching the town: %s. Check the defences or follow the band on the map."
+msgstr "Linna ohustab %s. Kontrolli kaitset või jälgi ohustajat kaardil."
+
+msgid "Keep the herd under cover"
+msgstr "Hoia karja varju all"
+
+msgid "Livestock stay under cover. Pasture output stops."
+msgstr "Loomad on varju all. Karjamaa tootmine peatub."
+
+msgid "The orcs now defend a larger area: felling or hunting has exhausted their surroundings."
+msgstr "Orkid kaitsevad nüüd suuremat ala, sest liigne metsaraie või küttimine on ümbrust kurnanud."
+
+msgid "At night it looks for a reachable store or an orc settlement. A thief that gets home can adapt the techniques it found. Defenders can win back the stolen load."
+msgstr "Öösiti otsivad goblinid ligipääsu laole või orkide asulale. Koju jõudnud varas võib õpitu kasutusele võtta. Varga tabamisel saab kauba tagasi."
+
+msgid "Hunts unprotected livestock. A herder, fences and guards protect the herd."
+msgstr "Hundid ründavad kaitseta karja. Karjus, piirded ja valvurid aitavad loomi kaitsta."
+
+msgid "Flies out to hunt livestock. Archers and manned towers scare it away."
+msgstr "Grifoon lendab kariloomi küttima. Vibukütid ja mehitatud tornid peletavad ta eemale."
+
+msgid "Guards a treasure. Passing by calmly is safe; attacking it or taking the treasure provokes revenge on your town."
+msgstr "Lohe kaitseb varandust. Rahulikult möödumine on ohutu. Ründamise või varanduse võtmise eest maksab ta sinu linnale kätte."
+
+msgid "Roams in the Stone Age and settles down in your Bronze Age. Orcs gather their own stores and trade them with neighbouring tribes. Too much felling or hunting widens the area they guard against the offender."
+msgstr "Kiviajal liiguvad orkid ringi, pronksiajal jäävad paikseks. Nad koguvad ise varusid ja kauplevad naaberhõimudega. Liigse metsaraie või küttimise korral kaitsevad nad süüdlase eest suuremat ala."
+
+msgid "Guards a narrow pass. More dangerous at night; an offering of food calms it for a while. It is weaker by day."
+msgstr "Troll valvab kitsast läbipääsu. Öösel on ta tugevam. Toiduand rahustab teda mõneks ajaks."
+
+msgid "A peaceful forest guardian. Felling near the grove angers it; an offering of wood restores peace and blesses forest work."
+msgstr "Metsa kaitsja on rahumeelne, kuni hiie lähedal hakatakse puid raiuma. Puiduand taastab rahu ja annab metsatööle õnnistuse."
+
+msgid "Lurks on wet ground. An offering of food grants temporary safe passage; it does not follow onto dry land."
+msgstr "Sootroll varitseb märjal maal. Toiduand lubab mõnda aega ohutult läbi pääseda. Kuivale maale ta järele ei tule."
+
+msgid "A winged stone guardian sleeps beside a deposit. Mining wakes it; an offering of stone allows five minutes of peaceful mining. Its heavy stone wings do not lift it into the air."
+msgstr "Kivikaitsja magab maardla kõrval. Kaevandamine äratab ta. Kiviand laseb viis minutit rahus kaevandada. Rasked kivitiivad teda õhku ei kanna."
+
+msgid "Robs food from nearby trade caravans. A military escort or archers scatter the flock."
+msgstr "Harpüiad röövivad mööduvatelt vankritelt toitu. Kaitsesalk või vibukütid ajavad nad laiali."
+
+msgid "A rare peaceful creature. An offering of food heals a nearby army; after an attack it vanishes into the grove."
+msgstr "Haruldane rahumeelne olend. Toiduanni eest ravib ta lähedal olevat väesalka. Rünnaku korral kaob ükssarvik salusse."

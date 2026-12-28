@@ -2247,7 +2247,9 @@ func hero_task_text(hero: Dictionary) -> String:
 				"carried":return tr("returning stolen goods")
 		"assist":return tr("coming to help")
 	if HeroLife.hungry(hero):return tr("looking for food")
-	if hero.get("phase")=="roam" and hero.has("patrol"):return tr("guarding the caravan road") if hero.patrol.has("until") else tr("investigating an ambush")
+	if hero.get("phase")=="roam" and hero.has("patrol"):
+		if hero.patrol.has("until"):return tr("guarding the caravan road")
+		return tr("heading to a dangerous pass") if hero.patrol.has("passTeam") else tr("investigating an ambush")
 	if not hero.get("path",[]).is_empty() and HeroLife.wants_gear(game,hero):return tr("going to buy master-made gear")
 	return ""
 
@@ -9817,6 +9819,7 @@ func support_village(parent:Dictionary)->bool:
 	var candidates:Array=parent.get("districts",{}).values()
 	var priority:=func(v:Dictionary):
 		var village:Dictionary=v.get("village",{})
+		if not village.get("guarded",false) and preload("res://scripts/mythic_frontier.gd").disrupted(v,team,game.time):return -1
 		if village.get("kind","")=="Market town" and not village.get("guarded",false):return 0
 		if not village.is_empty() and maxi(absi(int(v.c-parent.c)),absi(int(v.r-parent.r)))>=3 and not AIRural.has_post(v):return 1
 		return 2
@@ -9824,7 +9827,7 @@ func support_village(parent:Dictionary)->bool:
 	for ctx:Dictionary in candidates:
 		var key:=DistrictContexts.key(Vector2i(ctx.c,ctx.r))
 		if territory_allocation.territory.get(key,{}).get("id")!=parent.id or AIRural.village_kind(parent,ctx).is_empty():continue
-		for kind:String in AIRural.service_choices(ctx,stock,realm.pop,game.ages[team]):
+		for kind:String in AIRural.service_choices(ctx,stock,realm.pop,game.ages[team],game.time):
 			if not city_build_error(ctx,kind).is_empty():continue
 			var cost:Dictionary=Economy.DATA.data.buildings[kind].cost
 			if not Economy.can_afford(stock,cost) or float(stock.wood)-float(cost.get("wood",0))<25.:continue

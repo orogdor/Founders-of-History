@@ -32,6 +32,7 @@ static func route_hazards(state:Dictionary,team:int)->Dictionary:
  for site:Dictionary in state.get("mythicWorld",{}).get("sites",[]):
   if not state.explored[team].has(CityTerritory.key_of(site)):continue
   if not MythicRules.alive(site) or float(site.get("pacifiedUntil",0))>float(state.time):continue
+  if MythicRules.Frontier.standing(site,team,float(state.time))>0:continue
   if site.kind in ["dragon","forest_spirit","stone_golem"] and team!=int(site.get("angerTeam",-1)):continue
   var radius:=float(MythicRules.Catalog.entry(site.kind).radius)
   if int(site.get("angerTeam",-1))>=0:radius=maxf(radius,1.25)

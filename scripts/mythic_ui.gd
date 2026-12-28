@@ -28,6 +28,8 @@ var inspector: PanelContainer
 var portrait: TextureRect
 var name_label: Label
 var state_label: Label
+var terms_label:=Label.new()
+var next_nest:=Button.new()
 var stats: HBoxContainer
 var hp_bar: ProgressBar
 var hint: Label
@@ -78,9 +80,21 @@ func _ready() -> void:
 	var info:=VBoxContainer.new();info.size_flags_horizontal=Control.SIZE_EXPAND_FILL;info.add_theme_constant_override("separation",10);inspector_scroll.add_child(info)
 	var row:=HBoxContainer.new();info.add_child(row)
 	name_label=UiTheme.heading("",20);name_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL;name_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;row.add_child(name_label)
+	next_nest.text="›"
+	next_nest.add_theme_font_size_override("font_size",24)
+	next_nest.custom_minimum_size=Vector2(38,38)
+	next_nest.tooltip_text=tr("Next discovered site of this kind")
+	next_nest.pressed.connect(next_site)
+	row.add_child(next_nest)
 	row.add_child(UiTheme.close_button(func():inspector.hide();selected_id=-1))
 	portrait=TextureRect.new();portrait.custom_minimum_size=Vector2(0,165);portrait.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;portrait.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;info.add_child(portrait)
 	state_label=Label.new();state_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;state_label.add_theme_color_override("font_color",UiTheme.GOLD_BRIGHT);info.add_child(state_label)
+	state_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	terms_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	terms_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	terms_label.add_theme_font_size_override("font_size",14)
+	terms_label.add_theme_color_override("font_color",UiTheme.TEXT_DIM)
+	info.add_child(terms_label)
 	observer.row=HBoxContainer.new()
 	observer.row.hide()
 	info.add_child(observer.row)
@@ -94,7 +108,7 @@ func _ready() -> void:
 	hp_bar=ProgressBar.new();hp_bar.custom_minimum_size.y=11;hp_bar.show_percentage=false;info.add_child(hp_bar)
 	stats=HBoxContainer.new();stats.alignment=BoxContainer.ALIGNMENT_CENTER;stats.add_theme_constant_override("separation",17);info.add_child(stats)
 	action_row=HBoxContainer.new();action_row.alignment=BoxContainer.ALIGNMENT_CENTER;action_row.add_theme_constant_override("separation",8);info.add_child(action_row)
-	var explain:=button("book","","Behaviour and ways to defend",func():show_rules=not show_rules;hint.visible=show_rules;relayout())
+	var explain:=button("book",tr("Behaviour and defence"),tr("Behaviour and defence"),func():show_rules=not show_rules;hint.visible=show_rules;relayout())
 	explain.custom_minimum_size.y=38;info.add_child(explain)
 	hint=Label.new();hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;hint.visible=false;hint.add_theme_color_override("font_color",UiTheme.TEXT_DIM);hint.add_theme_font_size_override("font_size",14);info.add_child(hint)
 	get_viewport().size_changed.connect(relayout);relayout()
@@ -181,6 +195,8 @@ func refresh_cards() -> void:
 		var count:=Label.new();count.text="%d nests discovered"%int(counts[kind]) if counts.has(kind) else "Undiscovered";count.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;count.add_theme_font_size_override("font_size",13);count.modulate=Color("a0b09a");contents.add_child(count)
 
 func show_description(kind: String) -> void:
+	terms_label.hide()
+	next_nest.hide()
 	observer.stop(host)
 	observer.row.hide()
 	portrait.custom_minimum_size.y=165
@@ -195,6 +211,17 @@ func show_site(site: Dictionary) -> void:
 	close_other_panels()
 	selected_id=int(site.id);inspector.show();show_rules=false;hint.hide();detail_stamp="";refresh_site();relayout()
 
+func next_site()->void:
+	var current:=Rules.site_by_id(host.game,selected_id)
+	if current.is_empty():return
+	var sites:Array=host.game.mythicWorld.sites
+	var start:=sites.find(current)
+	for offset in range(1,sites.size()):
+		var other:Dictionary=sites[(start+offset)%sites.size()]
+		if other.kind==current.kind and world.seen(other):
+			show_site(other)
+			return
+
 func close_other_panels() -> void:
 	if not host.game_hud:return
 	var hud: Control=host.game_hud
@@ -207,36 +234,74 @@ func stat(symbol: String,text: String,tooltip: String) -> void:
 	var picture:=TextureRect.new();picture.texture=icon(symbol);picture.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;picture.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;picture.custom_minimum_size=Vector2(24,24);row.add_child(picture)
 	var number:=Label.new();number.text=text;row.add_child(number)
 
+func frontier_tip(kind:String)->String:
+	match kind:
+		"orc":return tr("Trade twice within 8 minutes for a 10-minute patrol within 3 tiles. Overhunting and logging can break the pact.")
+		"goblin":return tr("Call the watch in the town overview. Guard village depots and intercept thieves before they reach home.")
+		"troll":return tr("Wagons within 2 tiles travel 20% slower by day and 45% slower by night. Bring an escort or food.")
+		"bog_beast":return tr("Wagons slow by 40% on nearby wet ground. Bring an escort or food.")
+		"forest_spirit":return tr("An angry guardian slows nearby logging by 35%.")
+		"stone_golem":return tr("An angry guardian slows nearby mining by 35%.")
+		"harpy":return tr("Food wagons from villages also need an escort.")
+	return ""
+
 func refresh_site() -> void:
 	if selected_id<0:return
 	var site:=Rules.site_by_id(host.game,selected_id)
 	if site.is_empty() or not world.seen(site):inspector.hide();return
+	next_nest.visible=host.game.mythicWorld.sites.any(func(other):return other.kind==site.kind and int(other.id)!=selected_id and world.seen(other))
 	observer.refresh(host,world,site)
-	portrait.custom_minimum_size.y=112 if observer.row.visible else 165
+	portrait.custom_minimum_size.y=110 if observer.row.visible or site.kind=="orc" else 140
 	var party:=Rules.nearby_party(host.game,site)
 	var stopped: bool=host.paused or host.simulation_paused or host.menu_open
 	var can_act:=not party.is_empty() and not stopped
 	var can_attack: bool=can_act and host.game.get("armies",[]).has(party)
-	var stamp:=str([site.phase,Rules.health(site),site.age,site.settled,site.loot,can_act,can_attack,stopped,site.get("pacifiedUntil",0)>float(host.game.time),site.get("naturePressure",{}),site.get("campStores",{}),site.get("crafts",[]),site.get("waterStore",0),site.get("workshopTools",0)])
+	var now:=float(host.game.time)
+	var standing:=Rules.Frontier.standing(site,0,now)
+	var deal:Dictionary={}
+	var rule:=frontier_tip(site.kind)
+	var tip:=""
+	if Rules.alive(site):
+		if site.kind=="orc" and site.settled:
+			deal=Rules.Frontier.quote(host.game,site,0,now)
+			tip=deal.get("error",deal.get("text",""))
+			if not deal.has("error"):
+				if party.is_empty():tip+="\n"+tr("Bring a settler or an army to trade.")
+				elif standing==1:tip+="\n"+tr("Trade again to secure a patrol.")
+		elif site.kind in ["troll","bog_beast"] or int(site.get("angerTeam",-1))==0:tip=rule
+		elif site.kind=="goblin" and site.phase=="away":tip=rule
+		var expires:=float(Rules.Frontier.terms(site,0).get("until",0.)) if standing>0 else float(site.get("pacifiedUntil",0.))
+		if expires>now:
+			var title:=tr("Clan patrol") if standing==2 else tr("Safe passage") if standing==1 else tr("Peace")
+			tip=title+" · %d s"%ceili(expires-now)+("\n"+tip if not tip.is_empty() else "")
+	terms_label.text=tip
+	terms_label.visible=not tip.is_empty()
+	var stamp:=str([standing,deal.has("error"),deal.get("text",""),site.get("angerTeam",-1),site.phase,Rules.health(site),site.age,site.settled,site.loot,can_act,can_attack,stopped,site.get("pacifiedUntil",0)>float(host.game.time),site.get("naturePressure",{}),site.get("campStores",{}),site.get("crafts",[]),site.get("waterStore",0),site.get("workshopTools",0)])
 	if stamp==detail_stamp:return
 	detail_stamp=stamp;name_label.text=tr(Catalog.title(site));portrait.texture=portrait_texture(site.kind,int(site.members[0].variant))
 	var peaceful: bool=float(site.get("pacifiedUntil",0))>float(host.game.time)
 	state_label.text="Pacified" if peaceful else "Defeated" if not Rules.alive(site) else "The village defends its surroundings" if site.kind=="orc" and site.settled else "Roaming" if site.phase=="migrate" else "On a raid" if site.phase=="away" else "Agitated" if int(site.angerTeam)>=0 else "Guards a treasure" if site.kind=="dragon" else "Peaceful" if site.kind in ["unicorn","forest_spirit","stone_golem"] else "Guards a nest"
-	hint.text=Catalog.entry(site.kind).hint
+	hint.text=tr(Catalog.entry(site.kind).hint)
+	if not rule.is_empty():hint.text+="\n"+rule
 	if site.kind in ["orc","goblin"] and site.has("waterStore"):
 		var source: Dictionary=site.get("waterSource",{})
-		var water_label: String = {"river":"river","lake":"lake","spring":"allikas"}.get(source.get("kind",""),"puudub")
-		hint.text+="
-Magevesi: %s (%d varus) · tarberiistad: %d."%[water_label,int(site.waterStore),int(site.get("workshopTools",0))]
+		var water_label: String = {"river":tr("River"),"lake":tr("Lake"),"spring":tr("Water spring")}.get(source.get("kind",""),tr("None"))
+		hint.text+="\n"+tr("Fresh water · %s (%d stored) · tools %d")%[water_label,int(site.waterStore),int(site.get("workshopTools",0))]
 		if Rules.Water.dry(site):state_label.text="Fresh water ran out"
-	if site.kind=="orc" and Rules.Tribes.nature_level(site,0)>=Rules.Tribes.nature_limit(site):
-		state_label.text="Guards a larger area because of your actions"
+	if site.kind=="orc" and Rules.alive(site):
+		var pressure:=Rules.Tribes.nature_level(site,0)
+		var limit:=Rules.Tribes.nature_limit(site)
+		if pressure>=limit:state_label.text=tr("The clan is defending the forest")
+		elif pressure>0.:state_label.text=tr("Forest pressure · %.1f / %d")%[pressure,int(limit)]
+		elif standing>0:state_label.text=tr("Friendly clan")
+		elif not deal.is_empty() and not deal.has("error"):state_label.text=tr("Open to barter")
 	if site.kind=="goblin":
 		var crafts:=Rules.Tribes.craft_status(site)
 		if not crafts.is_empty():hint.text+="\nAdapted techniques: "+crafts+"."
-	if stopped:hint.text+="\nContinue the game to act."
-	elif party.is_empty():hint.text+="\nTo act, bring a settler or an army next to the nest."
+	if stopped:hint.text+="\n"+tr("Continue the game to act.")
+	elif party.is_empty():hint.text+="\n"+tr("To act, bring a settler or an army next to the nest.")
 	state_label.text=tr(state_label.text)
+	terms_label.add_theme_color_override("font_color",UiTheme.GOOD if standing>0 else UiTheme.WARN if not deal.is_empty() and deal.has("error") else UiTheme.TEXT)
 	portrait.tooltip_text=hint.text;state_label.tooltip_text=hint.text
 	var maximum:=0.0;var living:=0
 	for member: Dictionary in site.members:maximum+=float(member.maxHp);living+=int(float(member.hp)>0)
@@ -254,15 +319,19 @@ Magevesi: %s (%d varus) · tarberiistad: %d."%[water_label,int(site.waterStore),
 		if host.detail_mode:host.toggle_detail()
 		host.selected=Rules.tile(site);host.open_selected_tile();host.camera_target=Vector3(site.x,0,site.z);host.zoom=40;host.update_camera()))
 	if Rules.alive(site):
+		if not deal.is_empty():
+			var trade:=button("shield",tr("Barter"),rule,act.bind("barter"))
+			trade.disabled=not can_act or deal.has("error")
+			action_row.add_child(trade)
 		if site.kind in ["troll","forest_spirit","bog_beast","stone_golem","unicorn","dragon"]:
 			var cost: String="20 wood" if site.kind=="forest_spirit" else "20 stone" if site.kind=="stone_golem" else "20 gold" if site.kind=="dragon" else "10 food"
 			var give:=button("gift","","Bring an offering · "+cost,act.bind("offer"));give.disabled=not can_act;action_row.add_child(give)
 		var attack:=button("sword","","Attack · may provoke revenge" if can_attack else "To attack, bring an army next to the nest and continue the game",act.bind("attack"));attack.disabled=not can_attack;action_row.add_child(attack)
-	if not site.loot.is_empty():
+	if not site.loot.is_empty() and (not Rules.alive(site) or site.kind=="dragon"):
 		var take:=button("loot","","Take the spoils · taking a living dragon's treasure angers it",act.bind("loot"));take.disabled=not can_act;action_row.add_child(take)
 	relayout()
 
 func act(action: String) -> void:
 	if host.paused or host.menu_open or host.simulation_paused:return
 	var result:=Rules.act(host.game,selected_id,action)
-	host.update_status(str(result.get("error",result.get("text",""))));detail_stamp="";refresh_site()
+	host.update_status(tr(str(result.get("error",result.get("text","")))));detail_stamp="";refresh_site()
