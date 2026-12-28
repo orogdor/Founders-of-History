@@ -11,7 +11,6 @@ const CAMPAIGN_PAINT := "res://assets/painted/campaign/"
 const DETAIL_PAINT := "res://assets/painted/variants/"
 const NATURE_PAINT := "res://assets/painted/nature/"
 const Coast=preload("res://scripts/coastal_habitats.gd")
-const HIDDEN_WORLD_SURFACE = preload("res://scripts/terrain3d_hidden_surface.gdshader")
 
 static func available() -> bool:
 	return OS.get_name() in ["Windows", "Linux"] and DisplayServer.get_name() != "headless" and ClassDB.class_exists("Terrain3D")
@@ -26,9 +25,7 @@ static func world_job(mesh: ArrayMesh, grid_size: Vector2i, atlas_center: Vector
 	}
 
 static func detail_job(detail: Node3D, at: Vector2i, host: Node3D) -> Dictionary:
-	if detail.get_child_count() == 0:
-		return {}
-	var ground := detail.get_child(0) as MeshInstance3D
+	var ground := detail.get_node_or_null("TileGround") as MeshInstance3D
 	if not ready_ground(ground):
 		return {}
 	var meshes := [detail_mesh(ground, Vector2.ZERO)]
@@ -39,12 +36,20 @@ static func detail_job(detail: Node3D, at: Vector2i, host: Node3D) -> Dictionary
 			tiles[offset] = lookup_tint(host, at + offset)
 	var neighbor_root := detail.get_node_or_null("NeighborTiles")
 	if neighbor_root != null:
+		# A former centre keeps its ground inside Nature after reparenting.
+		# Never substitute a tree, building or water plane by child index.
+		if not neighbor_root.pending_ground.is_empty():
+			return {}
 		for neighbor in neighbor_root.get_children():
-			if neighbor.has_meta("coords") and neighbor.get_child_count() > 0:
-				var neighbor_ground := neighbor.get_child(0) as MeshInstance3D
-				if ready_ground(neighbor_ground):
-					var relative: Vector2i = neighbor.get_meta("coords") - at
-					meshes.append(detail_mesh(neighbor_ground, Vector2(relative) * TILE_SIZE))
+			if not neighbor.has_meta("coords") or neighbor.is_queued_for_deletion():
+				continue
+			var neighbor_ground := neighbor.get_node_or_null("TileGround") as MeshInstance3D
+			if neighbor_ground == null:
+				neighbor_ground = neighbor.get_node_or_null("Nature/TileGround") as MeshInstance3D
+			if not ready_ground(neighbor_ground):
+				return {}
+			var relative: Vector2i = neighbor.get_meta("coords") - at
+			meshes.append(detail_mesh(neighbor_ground, Vector2(relative) * TILE_SIZE))
 	return {"meshes":meshes, "bounds":TILE_SIZE * 1.5 + Vector2.ONE, "spacing":1.0,
 		"atlas":Vector2(at) * TILE_SIZE, "campaign":false, "tints":tiles}
 
@@ -233,8 +238,3 @@ static func apply_paint(surface: Resource, job: Dictionary, images: Dictionary, 
 	if not job.campaign:
 		for key:String in GroundLayers.MAPS:surface.set_shader_param(key,GroundLayers.MAPS[key])
 	return surface.get_shader_rid().is_valid()
-
-static func suppressed_ground() -> ShaderMaterial:
-	var material := ShaderMaterial.new()
-	material.shader = HIDDEN_WORLD_SURFACE
-	return material

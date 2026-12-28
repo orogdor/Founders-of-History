@@ -83,8 +83,20 @@ func remember(key: String,icon: Node3D,town: Node3D,buildings: Array,source: Dic
 	place.wet=wet_buildings(place)
 	# At most a few outlying buildings may be left out; otherwise the plan stays smaller.
 	for attempt in 5:
-		if place.wet.size()<=ceili(buildings.size()*.07):break
+		if place.wet.size()<=floori(buildings.size()*.07):break
 		place.reach=lerpf(1.0,float(place.reach),.84);place.wet=wet_buildings(place)
+	# Keep the town centre on land at both overview magnifications.
+	for item:Dictionary in Layout.layout(buildings,age).list:
+		if item.building.type not in ["hall","townhall"]:continue
+		var spot:=Vector2(item.x,item.z)
+		if dry(place.center+spot):
+			if not dry(place.center+place.shift+spot*float(place.reach)):
+				place.shift=Vector2.ZERO;place.reach=1.0;place.wet={}
+			for fraction in [.25,.5,.75,1.0]:
+				if not dry(place.center+place.shift+spot*float(place.reach)*(1.0+float(place.far)*fraction)):
+					place.far=0.0
+					break
+		break
 	places[key]=place;buckets.clear()
 	pose(place,host.zoom)
 	uniforms_dirty=true
@@ -109,7 +121,7 @@ func settle_on_land(place: Dictionary,earlier: Dictionary={}) -> void:
 		spots=some
 	var wet_now:=0
 	for spot in spots:wet_now+=int(not dry(place.center+spot))
-	var allowed:=wet_now+ceili(spots.size()*.11)
+	var allowed:=wet_now+floori(spots.size()*.11)
 	var reach:=float(place.reach)
 	# A growing town keeps its place on the map while that place still suits it.
 	if not earlier.is_empty() and earlier.tile==place.tile:
@@ -182,7 +194,7 @@ func apply_view(amount: float) -> void:
 	view=amount
 	for i in mini(3,host.terrain.mesh.get_surface_count()):
 		var surface:=host.terrain.get_surface_override_material(i) as ShaderMaterial
-		if surface!=null:surface.set_shader_parameter("atlas_view",amount)
+		if surface!=null:preload("res://scripts/atlas_ground.gd").update_layer(surface,"atlas_view",amount)
 	if host.terrain.get_child_count()>0:
 		var water:=host.terrain.get_child(0).material_override as ShaderMaterial
 		if water!=null:water.set_shader_parameter("atlas_view",amount)
@@ -248,10 +260,10 @@ func apply_uniforms() -> void:
 		var place:Dictionary=places[key]
 		var at:Vector2=place.center+place.posed_shift
 		spots[i]=Vector4(at.x,at.y,float(place.scale),1.0)
-	ground.set_shader_parameter("town_places",spots)
-	ground.set_shader_parameter("town_lights",maxf(0.0,darkness))
+	preload("res://scripts/atlas_ground.gd").update_layer(ground,"town_places",spots)
+	preload("res://scripts/atlas_ground.gd").update_layer(ground,"town_lights",maxf(0.0,darkness))
 	light_windows()
-	if plans!=null:ground.set_shader_parameter("town_plans",plans)
+	if plans!=null:preload("res://scripts/atlas_ground.gd").update_layer(ground,"town_plans",plans)
 
 ## After dark a town lights its own streets and the edge of the wood around it.
 func light_windows() -> void:

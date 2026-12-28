@@ -28,6 +28,12 @@ func set_enabled(value: bool) -> void:
 		detail.clear()
 	set_process(enabled or worker != null)
 
+func release_detail() -> void:
+	if not pending.is_empty() and not pending.job.campaign:
+		pending.clear()
+	restore(detail)
+	detail.clear()
+
 func _process(_delta: float) -> void:
 	if is_instance_valid(host.camera) and is_instance_valid(host.fpv_walker) and host.fpv_walker.active:
 		focus.global_position = host.camera.global_position
@@ -35,8 +41,8 @@ func _process(_delta: float) -> void:
 		focus.global_position = host.camera_target
 	if not world.is_empty() and not is_instance_valid(world.parent):
 		world.clear()
-	if not detail.is_empty() and not is_instance_valid(detail.parent):
-		detail.clear()
+	if not detail.is_empty() and (not is_instance_valid(detail.parent) or detail.parent != host.detail_root or not host.detail_mode):
+		release_detail()
 	if worker != null:
 		if worker.is_alive():
 			return
@@ -52,7 +58,10 @@ func _process(_delta: float) -> void:
 		return
 	if host.detail_mode and is_instance_valid(host.detail_root):
 		if detail.is_empty() and host.detail_root != failed_parent:
-			var coords: Vector2i = host.selected if host.detail_inspection else host.player
+			var ring := host.detail_root.get_node_or_null("NeighborTiles") as Node3D
+			if ring == null or not ring.pending_ground.is_empty():
+				return
+			var coords: Vector2i = ring.center_tile
 			start_job(host.detail_root, Surface.detail_job(host.detail_root, coords, host))
 	elif world.is_empty() and Surface.ready_ground(host.terrain, true) and host.terrain != failed_parent:
 		var grid_bounds := Vector2i(host.Grid.COLS, host.Grid.ROWS)
@@ -78,16 +87,19 @@ func finish_pending(images: Dictionary) -> void:
 		return
 	if parent != (host.terrain if job.campaign else host.detail_root):
 		return
-	var original: Material
+	var original: ShaderMaterial
 	if job.campaign:
-		original = parent.get_surface_override_material(0)
+		original = parent.get_surface_override_material(0) as ShaderMaterial
+		if original == null:
+			failed_parent = parent
+			return
 	var surface := Surface.display(parent, host.camera, focus, job, images)
 	if surface == null:
 		failed_parent = parent
 		push_warning("Terrain3D unavailable, keeping the original ground.")
 		return
 	if job.campaign:
-		parent.set_surface_override_material(0, Surface.suppressed_ground())
+		preload("res://scripts/atlas_ground.gd").bind_clipmap(original,surface.material)
 		world = {"parent":parent, "surface":surface, "material":original, "campaign":true}
 	else:
 		var grounds: Array[WeakRef] = []
@@ -99,13 +111,14 @@ func finish_pending(images: Dictionary) -> void:
 		detail = {"parent":parent, "surface":surface, "grounds":grounds, "campaign":false}
 
 func restore(view: Dictionary) -> void:
-	if view.is_empty() or not is_instance_valid(view.parent):
+	if view.is_empty():
 		return
 	if is_instance_valid(view.surface):
 		view.surface.hide()
 		view.surface.queue_free()
 	if view.campaign:
-		view.parent.set_surface_override_material(0, view.material)
+		view.material.remove_meta("atlas_clipmap")
+		view.material.set_shader_parameter("clipmap_active",false)
 		return
 	for ref: WeakRef in view.grounds:
 		var ground := ref.get_ref() as MeshInstance3D

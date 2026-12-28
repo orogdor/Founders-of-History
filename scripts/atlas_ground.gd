@@ -38,3 +38,19 @@ static func weights(host: Node) -> Array[Image]:
 			if total<=0.0:sum[MEADOW]=1.0;total=1.0
 			for k in 2:pictures[k].set_pixel(c,r,Color(sum[k*4]/total,sum[k*4+1]/total,sum[k*4+2]/total,sum[k*4+3]/total))
 	return pictures
+
+# Keep changes made during a map session on both renderers, including the
+# original material so disabling Terrain3D never restores an old town map.
+static func update_layer(ground: ShaderMaterial, key: String, value: Variant) -> void:
+	ground.set_shader_parameter(key,value)
+	if ground.has_meta("atlas_clipmap"):
+		var material: Resource = ground.get_meta("atlas_clipmap")
+		material.set_shader_param(key,value)
+
+static func bind_clipmap(ground: ShaderMaterial, material: Resource) -> void:
+	for key in ["land_swatches","land_relief","land_wear_a","land_wear_b","biome_map","atlas_view","tile_grid","realms","town_places","town_plans","town_lights"]:
+		var value: Variant = ground.get_shader_parameter(key)
+		if value != null:
+			material.set_shader_param(key,value)
+	ground.set_meta("atlas_clipmap",material)
+	ground.set_shader_parameter("clipmap_active",true)

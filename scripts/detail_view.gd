@@ -209,6 +209,7 @@ func build(cells: Array, c: int, r: int, terrain_color: Color, biome: String, se
 		visual_heights=cache_host.detail_visual_for(c,r) if cache_host!=null and cache_host.has_method("detail_visual_for") else VisualRiver.color_heights(cells,world_heights,c,r,seed,river_graph)
 	else:visual_heights=PackedVector4Array()
 	instance.mesh=cache_host.detail_mesh_for(c,r,heights,visual_heights) if cache_host!=null and cache_host.has_method("detail_mesh_for") else Terrain.build_mesh(heights,Vector2.ZERO,visual_heights)
+	instance.name="TileGround"
 	GroundMaterial.attach(instance,terrain_color,1.0 if core_forest else 0.0,Vector2i(c,r))
 	if cache_host!=null and cache_host.has_method("terrain_color") and cache_host.has_method("is_forest_core"):
 		GroundMaterial.blend_neighbours(instance,cache_host,cells,Vector2i(c,r),terrain_color,1.0 if core_forest else 0.0)

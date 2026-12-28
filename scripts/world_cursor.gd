@@ -71,7 +71,7 @@ func mark_ground() -> void:
 	var strength:=.55 if ordering() else .16
 	if is_equal_approx(strength,grid_strength) and ground.has_meta("grid_lines"):return
 	grid_strength=strength;ground.set_meta("grid_lines",true)
-	ground.set_shader_parameter("tile_grid",strength)
+	preload("res://scripts/atlas_ground.gd").update_layer(ground,"tile_grid",strength)
 
 ## Outlines lie over the trees and follow the ground.
 func outline(view: Control,at: Vector2i,color: Color,width: float,fill: float) -> void:

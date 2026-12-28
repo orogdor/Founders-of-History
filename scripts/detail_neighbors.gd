@@ -88,7 +88,8 @@ func setup(host: Node,center: Vector2i,previous: Node3D=null) -> void:
 		old.queue_free()
 		var former: Vector2i=old.center_tile
 		var distance:=former-center
-		if distance!=Vector2i.ZERO and absi(distance.x)<=1 and absi(distance.y)<=1 and explored(host,former) and can_keep_town(host,former,previous) and int(previous.get_meta("crossings",0))==crossings(host,former):
+		var adjacent:=distance!=Vector2i.ZERO and absi(distance.x)<=1 and absi(distance.y)<=1 and explored(host,former)
+		if adjacent and can_keep_town(host,former,previous) and int(previous.get_meta("crossings",0))==crossings(host,former):
 			var tile:=Node3D.new();tile.set_meta("coords",former);tile.set_meta("crossings",crossings(host,former))
 			tile.set_meta("visual_heights",previous.visual_heights)
 			tile.set_meta("river_segments",previous.river_segments)
@@ -97,6 +98,9 @@ func setup(host: Node,center: Vector2i,previous: Node3D=null) -> void:
 			previous.position=Vector3.ZERO;previous.name="Nature"
 			previous.person.hide()
 			previous.set_tile_focus(false)
+		elif adjacent:
+			# A changed town or river crossing cannot reuse the old centre.
+			add_ground(former)
 	if not active_item.is_empty() and (not is_instance_valid(active_item.tile) or active_item.tile.get_parent()!=self):
 		active_item={}
 
@@ -109,6 +113,7 @@ func add_ground(at: Vector2i) -> void:
 	var ground:=MeshInstance3D.new();ground.mesh=host.detail_mesh_for(c,r,heights,color_heights)
 	var ground_color: Color=host.terrain_color(index)
 	var ground_forest:=1.0 if host.is_forest_core(index) else 0.0
+	ground.name="TileGround"
 	GroundMaterial.attach(ground,ground_color,ground_forest,Vector2i(c,r))
 	GroundMaterial.blend_neighbours(ground,host,host.grid,Vector2i(c,r),ground_color,ground_forest);tile.add_child(ground)
 	DetailOcean.add_surface(tile,host.detail_ocean_for(c,r,heights,color_heights))

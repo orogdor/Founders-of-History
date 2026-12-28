@@ -1032,7 +1032,7 @@ func update_territory_visual() -> void:
 	var ground:=terrain.get_surface_override_material(0) as ShaderMaterial
 	if ground==null:return
 	var picture:=WorldTerritory.image(territory_allocation.get("national",{}),game.explored[0],reveal_all,grid)
-	ground.set_shader_parameter("realms",ImageTexture.create_from_image(picture))
+	AtlasGround.update_layer(ground,"realms",ImageTexture.create_from_image(picture))
 
 # People, wagons and ships stay readable beside the enlarged towns.
 func scale_map_figures() -> void:
@@ -4990,6 +4990,9 @@ func toggle_detail(crossing_to_neighbor:=false) -> void:
 		cancel_build_placement()
 		selected_building_index=-1
 		update_selected_building()
+		# Adjacent views keep this root and move its meshes to different parents.
+		# Restore the originals before any reparent, including a failed crossing.
+		terrain3d_controller.release_detail()
 		if not crossing_to_neighbor:detail_root.queue_free();leave_scene()
 		detail_root = null
 		detail_district={}
