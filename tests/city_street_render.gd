@@ -96,7 +96,24 @@ func test_trail_reuse()->void:
 	mesh=trails.get_child(-1)
 	trails._process(2.)
 	check(mesh.is_queued_for_deletion(),"New period replaces the road material even at the same rank")
+	# A busy tile can replace a pending draw, or leave the neighbourhood
+	# entirely, before the worker hands its meshes back to the main thread.
+	var layout:=trails.last_layout.duplicate()
+	layout[nav.index(0,0)]=4
+	var view_id:=view.get_instance_id()
+	var target_id:=trails.get_instance_id()
+	trails.drawing=42
+	trails.unchanged(41)
+	var stale:=trails.compose(nav,1,layout)
+	var paving:Node=stale.paved
+	check(is_instance_valid(paving),"Stale request has a new paving surface")
+	Trails.deliver(target_id,stale,41,view_id,nav,nav.revision,1,0,layout)
+	check(trails.drawing==42 and not is_instance_valid(paving) and not is_instance_valid(stale.stage),"Superseded paving must be freed without cancelling the new request")
+	var detached:=trails.compose(nav,1,layout)
+	paving=detached.paved
 	host.free()
+	Trails.deliver(target_id,detached,42,view_id,nav,nav.revision,1,0,layout)
+	check(not is_instance_valid(paving) and not is_instance_valid(detached.stage),"An unloaded tile must release every unpublished road mesh")
 
 	var crowded:=Nav.new(0,0,65,65,func(_x,_z):return true)
 	for i in range(Trails.MAX_SPOTS,-1,-1):crowded.heat[str(i)]=10.

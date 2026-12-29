@@ -4729,6 +4729,7 @@ func _exit_tree() -> void:
 	DetailView.HousePlanModel.clear_cache()
 	DetailView.finish_asset_requests()
 	DetailGroundMaterial.finish_requests()
+	preload("res://scripts/folk.gd").finish_requests()
 	preload("res://scripts/gate_leaves.gd").release_templates()
 
 
@@ -5809,22 +5810,32 @@ func configure_ocean_climate(material: ShaderMaterial) -> void:
 
 ## Deep water along the quays and jetties of a tile, also when it is seen from next door.
 func harbor_pools(c: int,r: int) -> Array:
-	for parent:Dictionary in game.get("cities",[]):
-		if int(parent.c)==c and int(parent.r)==r:return HarborBuilder.Rules.pools(parent.economy.buildings)
-		var ctx:Variant=parent.get("districts",{}).get(DistrictContexts.key(Vector2i(c,r)))
-		if ctx is Dictionary:return HarborBuilder.Rules.pools(ctx.economy.buildings)
-	return []
+	return HarborBuilder.Rules.pools_for_tile(game.get("cities",[]),Vector2i(c,r))
+
+# A new quay can affect water already visible on the adjacent tile. Update
+# shared materials in place, without rebuilding the terrain or streaming ring.
+func refresh_harbor_pools(tile:Vector2i,source:ShaderMaterial,local:Array)->void:
+	var stamp:=hash(local)
+	if source.get_meta("local_dredging",-1)==stamp:return
+	source.set_meta("local_dredging",stamp)
+	for dz in range(-1,2):
+		for dx in range(-1,2):
+			var at:=tile+Vector2i(dx,dz)
+			var key:=detail_surface_key(at.x,at.y,game,int(crossing_stamps.get(at,0)))
+			var material:ShaderMaterial=source if at==tile else detail_ocean_cache.get(key)
+			if material!=null:DetailOcean.dredge(material,harbor_pools(at.x,at.y))
 
 func detail_ocean_for(c: int,r: int,heights: Array,visual: PackedVector4Array) -> ShaderMaterial:
 	var key := detail_surface_key(c, r, game, int(crossing_stamps.get(Vector2i(c,r),0)))
 	if detail_ocean_cache.has(key):
 		var cached: ShaderMaterial=detail_ocean_cache[key]
 		detail_ocean_cache.erase(key);detail_ocean_cache[key]=cached
+		if cached!=null:DetailOcean.dredge(cached,harbor_pools(c,r))
 		return cached
 	var outlets:=WorldRivers.marine_outlets(grid,world_height_samples,c,r,world_river_graph)
 	var material:=DetailOcean.make_material(heights,visual,Grid.center(c,r),outlets)
 	configure_ocean_climate(material)
-	DetailOcean.dredge(material,harbor_pools(c,r))
+	if material!=null:DetailOcean.dredge(material,harbor_pools(c,r))
 	detail_ocean_cache[key]=material
 	while detail_ocean_cache.size()>60:detail_ocean_cache.erase(detail_ocean_cache.keys()[0])
 	return material
@@ -6215,6 +6226,7 @@ func apply_loaded_game() -> void:
 				if not fort.get("plannedDefense",false) or fort.type not in FortProfile.TOWERS+FortProfile.GATES:continue
 				if neighbors.is_empty():neighbors=DistrictContexts.physical_buildings(city,district)
 				WallDraw.align_planned_structure(fort,neighbors)
+	Raids.restore_labels(game)
 	district_agents.clear();detail_district={}
 	seed_input.text=str(game.get("seedInputText",""))
 	for i in tempo_select.item_count:
@@ -8896,6 +8908,10 @@ func open_field_battle_view(battle: Dictionary) -> void:
 	for unit in battle.squads:
 		if int(unit.team)==0 and float(unit.hp)>0:first=unit;break
 	camera_target=Vector3(float(first.x),0,float(first.z)) if first!=null else Vector3.ZERO;zoom=90
+	# Start in the centre of the unobstructed field beside the order panel.
+	var screen:=get_viewport().get_visible_rect().size
+	var covered:=minf(screen.x*.48,battle_view.panel.position.x+battle_view.panel.size.x)
+	camera_target-=Vector3.UP.cross(DETAIL_BEARING).normalized()*zoom*.5*covered/maxf(1.,screen.y)
 	update_camera();update_army_markers();update_city_markers();update_landmark_markers();update_raid_markers();update_merchant_markers();update_ship_markers();update_other_settler_markers();update_world_roads();update_territory_visual()
 
 func clear_battle_view() -> void:

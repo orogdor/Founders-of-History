@@ -83,7 +83,7 @@ vec3 paint_world(vec3 surface_pos, vec3 surface_normal, vec3 base_color, float r
  vec4 coast_info=coastal_climate(lp);
  float proximity=raw_height<22.0 ? smoothstep(.004,.19,coast_info.r) : 0.0;
  float width=coastal_width(lp);
- float beach=(1.0-smoothstep(2.7*width,8.2*width,raw_height))*proximity;
+ float beach=(1.0-smoothstep(2.1*width,6.45*width,raw_height))*proximity;
  if(beach>0.001){
   vec4 coast=coastal_paint(lp,coast_uv,coast_dx,coast_dy,smoothstep(.7,3.5,raw_height),broad*.66+mid*.34);
   col=mix(col,coast.rgb,beach);

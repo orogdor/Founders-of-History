@@ -3,6 +3,7 @@ extends RefCounted
 const Aside=preload("res://scripts/aside.gd")
 const DATA:=preload("res://data/city_needs.json")
 const ECONOMY:=preload("res://data/economy.json")
+const Rations=preload("res://scripts/food_rations.gd")
 const Access=preload("res://scripts/market_access.gd")
 const Taxes=preload("res://scripts/trade_policy.gd")
 const Clothing=preload("res://scripts/clothing_economy.gd")
@@ -42,6 +43,58 @@ static func food_total(stock: Dictionary) -> float:
 	for key in ECONOMY.data.food_nutrition:total+=maxf(0,float(stock.get(key,0)))*float(ECONOMY.data.food_nutrition[key])
 	return total
 
+static func family_meals(city:Dictionary)->float:
+	var amount:=0.
+	for wallet:Dictionary in city.get("familyAccounts",{}).values():
+		amount+=food_total(wallet.get("goods",{}))
+	return amount
+
+# Each occupied home draws on its owner's goods, then on its own deliveries.
+# A shop's stock cannot feed the whole town. If one family owns several homes,
+# the last partial minute of provisions follows consume_households' order.
+static func food_demand(city:Dictionary,homes:Array)->Array:
+	var accounts:Dictionary=city.get("familyAccounts",{})
+	var rates:={}
+	for home:Dictionary in homes:
+		var owner:=str(home.building.get("ownerFamily",""))
+		if accounts.has(owner):
+			rates[owner]=float(rates.get(owner,0.))+float(home.occupants)*Rations.PER_RESIDENT_MINUTE
+	var whole:={}
+	var partial:={}
+	for owner:String in rates:
+		var meals:=food_total(accounts[owner].get("goods",{}))
+		whole[owner]=floorf(meals/rates[owner])
+		partial[owner]=meals-whole[owner]*rates[owner]
+	var demand:=[]
+	var immediate:=0.
+	for home:Dictionary in homes:
+		var rate:=float(home.occupants)*Rations.PER_RESIDENT_MINUTE
+		var owner:=str(home.building.get("ownerFamily",""))
+		var meals:=maxf(0.,float(home.building.get("foodHeld",0.)))
+		if rates.has(owner):
+			var last:=minf(rate,partial[owner])
+			partial[owner]-=last
+			meals+=whole[owner]*rate+last
+		if meals>0.:demand.append([meals/rate,rate])
+		else:immediate+=rate
+	demand.sort_custom(func(a,b):return a[0]<b[0])
+	if immediate>0.:demand.push_front([0.,immediate])
+	return demand
+
+# As each pantry runs out, its household starts drawing from public stores.
+# The first unmet meal ends the estimate, even if another home has a surplus.
+static func minutes_to_shortage(public_meals:float,household:Dictionary)->float:
+	var rate:=0.
+	var previous:=0.
+	for row:Array in household.foodDemand:
+		var time:=float(row[0])
+		var used:=(time-previous)*rate
+		if used>public_meals:return previous+public_meals/rate
+		public_meals-=used
+		previous=time
+		rate+=float(row[1])
+	return previous+public_meals/rate if rate>0. else 0.
+
 # One snapshot per city simulation tick, not once per producing building.
 # Pantry quantities are already meal equivalents, unlike raw grain/flour.
 static func household_snapshot(city:Dictionary)->Dictionary:
@@ -52,7 +105,8 @@ static func household_snapshot(city:Dictionary)->Dictionary:
 	var occupied:=0.
 	var recreation:=0.
 	var market:=false
-	var remaining:=maxf(0.,float(city.economy.realms[city.team].get("pop",0))-4.)
+	var pop:=maxf(1.,float(city.economy.realms[city.team].get("pop",0)))
+	var remaining:=maxf(0.,pop-4.)
 	var buildings:Array=city.economy.buildings.duplicate()
 	for district:Dictionary in city.get("districts",{}).values():buildings.append_array(district.get("economy",{}).get("buildings",[]))
 	for b:Dictionary in buildings:
@@ -68,6 +122,7 @@ static func household_snapshot(city:Dictionary)->Dictionary:
 		if b.get("disabled",false) or float(b.get("assigned",0))<.25:continue
 		if b.type in ["market","trading_post","merchant_house"]:market=true
 		if b.type in preload("res://scripts/property_fittings.gd").REST:recreation=maxf(recreation,float(b.get("fixtureComfort",0))/preload("res://scripts/property_fittings.gd").COMFORT_LEVELS)
+	result.foodDemand=food_demand(city,Rations.household_occupancy(buildings,pop))
 	result.market=market
 	result.furnishings=home_comfort/(preload("res://scripts/property_fittings.gd").COMFORT_LEVELS*maxf(1.,occupied))
 	result.recreation=recreation
@@ -88,11 +143,9 @@ static func calculate(city: Dictionary,age: int) -> Dictionary:
 	var water_fetch: bool=city.get("waterFetchV267",false)
 	var far: bool=city.get("waterFetchFarV280",false)
 	var household:Dictionary=city.get("wellbeingHouseholds",{})
-	if household.is_empty():household=household_snapshot(city)
+	if not household.has("foodDemand"):household=household_snapshot(city)
 	var pop:=maxf(1.,float(realm.get("pop",3)))
-	# A private business with a full granary cannot feed every other
-	# household until those goods are brought to market.
-	var food_minutes:=(food_total(stock)+float(household.food))/(pop*preload("res://scripts/food_rations.gd").PER_RESIDENT_MINUTE)
+	var food_minutes:=minutes_to_shortage(food_total(stock),household)
 	var water_minutes:=(maxf(0,float(stock.get("water",0)))+float(household.water))/(pop*float(realm.get("waterPerPerson",.45)))
 	var food_security:=clampf(food_minutes/2.,0,1)
 	var water_security:=maxf(clampf(water_minutes/2.,0,1),(.65 if far else .85) if water_fetch else 0.)

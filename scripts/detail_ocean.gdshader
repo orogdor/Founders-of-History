@@ -45,6 +45,9 @@ void fragment() {
 	vec3 ink=sea_ink_with_outflow(atlas_position,depth,pigment.rgb,fresh*.94,tilt,foam,shore);
 	// A dug basin takes the colour of deep water with a soft, uneven rim and no surf.
 	float basin=pool_count>0 ? dredged((atlas_position-atlas_origin)*vec2(4.5,3.9)+(pigment.rg-.5)*9.) : 0.;
+	// Do not make a nearly dry fragment opaque merely because a channel
+	// passes behind it. Keep the undisturbed shoreline feather on both tiles.
+	basin*=smoothstep(0.,.32,depth);
 	if(basin>.002) {
 		vec2 calm_tilt;float calm_foam;float calm_shore;
 		vec3 deep=sea_ink_with_outflow(atlas_position,max(depth,1.12),pigment.rgb,fresh*.94,calm_tilt,calm_foam,calm_shore);

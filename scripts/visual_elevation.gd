@@ -50,13 +50,21 @@ static func lowland_folds(x:float,z:float,h:float,seed:int) -> float:
 	var hollow := 1.0-smoothstep(.15,.43,shoulders)
 	return weight*gate*(7.2*crest-1.6*hollow)
 
+# Raise the foreshore and deepen the first few metres below sea level.
+# This compact, monotone profile fixes the shoreline itself and rejoins
+# the unmodified slopes with a matching tangent. Shared by both maps.
+static func coast_profile(height:float)->float:
+	var rise:=height-.70
+	var taper:=maxf(0.,1.-absf(rise)/7.)
+	return height+.90*rise*taper*taper
+
 static func base(heights: PackedFloat32Array,x: float,z: float,seed: int) -> float:
 	var h:=smooth_atlas(heights,x,z)
 	var coast_weight:=1.0-smooth((absf(h-0.72)-2.5)/4.5)
 	if coast_weight>0.0:
 		h=lerpf(h,rounded_coast(heights,x,z,h),coast_weight)
 	var shore_relief:=0.0
-	if h>0.72 and h<20.0:
+	if h> -6.3 and h<20.0:
 		var grid_pos:=(Vector2(x,z)-Vector2(Grid.ORIGIN_X,Grid.ORIGIN_Z))/Grid.TILE-Vector2(0.5,0.5)
 		var corner:=Vector2i(grid_pos.floor())
 		var uv:=grid_pos-Vector2(corner)
@@ -66,7 +74,10 @@ static func base(heights: PackedFloat32Array,x: float,z: float,seed: int) -> flo
 				if sample_at(heights,corner.x+i,corner.y+j)<0.0:
 					water_weight+=(uv.x if i==1 else 1.0-uv.x)*(uv.y if j==1 else 1.0-uv.y)
 		if water_weight>0.0:
-			shore_relief=preload("res://scripts/coastal_habitats.gd").relief(Vector2(x,z),h,seed)*smoothstep(0.0,0.22,water_weight)
+			var shore_mix:=smoothstep(0.0,0.22,water_weight)
+			shore_relief=preload("res://scripts/coastal_habitats.gd").relief(Vector2(x,z),h,seed)*shore_mix
+			var bank:=h+shore_relief
+			shore_relief+=(coast_profile(bank)-bank)*shore_mix
 	var sub:=maxf(0.0,0.72-h)
 	var ocean_floor:=2.5*smooth(sub/7.0)+sub*0.10 if sub>0 else 0.0
 	var lowland:=smooth((h-2.5)/5.0)*(1.0-smooth((h-22.0)/14.0))

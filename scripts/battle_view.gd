@@ -40,6 +40,7 @@ var animations: Dictionary={}
 var animation_state: Dictionary={}
 ## Langenud sõdurid: surmaliigutus, lamavad hetke ja vajuvad siis maasse (ainult välimus).
 var fallen: Dictionary={}
+var canopy:=preload("res://scripts/battle_canopy.gd").new()
 var soldier_steps: Dictionary={}
 var last_hp: Dictionary={}
 var hit_until: Dictionary={}
@@ -139,6 +140,7 @@ func build_nature_tile(dc: int,dr: int) -> void:
  if city!=null:world=world.duplicate(true)
  var index:=r*Grid.COLS+c;var nature=Detail.new();nature.position=Vector3(dc*225,0,dr*195);nature.heights=tiles[key];nature.visual_heights=visual_tiles[key];nature.resources=world.resources;nature.world_data=world
  nature.river_segments=tile_rivers.get(key,[])
+ nature.battle_tree_material=canopy.material_for
  nature.tree_biome=host.visual_biome(index);nature.tree_temperature=float(host.heat[index]);nature.tree_moisture=float(host.moisture[index]);nature.tree_cell=Vector2i(c,r);nature.tree_river=bool(host.grid[index].get("river",false))
  nature.tree_seed=int(host.game.seed);nature.tree_mountain=bool(host.grid[index].get("mountain",false))
  add_child(nature);nature.add_nature(nature.tree_biome)
@@ -909,6 +911,7 @@ func _process(delta: float) -> void:
  if not outer_tiles_pending.is_empty():load_outer_tile()
  face_dt=0.0 if host.simulation_paused or host.paused or host.menu_open else delta
  animation_clock-=delta;sync_models();sync_siege_models();sync_ballistas();sync_projectiles();follow_soldiers(0.0 if host.simulation_paused or host.paused or host.menu_open else delta)
+ if host.get("camera") is Camera3D:canopy.update(host.camera,models,delta)
  update_fallen(0.0 if host.simulation_paused or host.paused or host.menu_open else delta)
  if effects!=null:
   var cam: Camera3D=host.camera if "camera" in host else get_viewport().get_camera_3d()

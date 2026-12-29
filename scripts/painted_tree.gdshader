@@ -24,6 +24,8 @@ uniform float sheds = 0.0;
 uniform float moss = 0.5;
 // The strategic map draws fewer, larger trees from afar; 1 everywhere else.
 uniform float map_growth = 1.0;
+uniform bool battle_cutaway = false;
+uniform sampler2D battle_sight : hint_default_black, filter_linear, repeat_disable;
 varying vec3 grown;
 varying float compass;
 varying float own;
@@ -58,6 +60,15 @@ void vertex() {
 }
 
 void fragment() {
+	// Keep the trees behind the fighters and their normal shadows. Only a
+	// battle's material overrides enable this foreground cutaway.
+	if (battle_cutaway && !IN_SHADOW_PASS) {
+		// Stagger the edge by twig, keeping it stable as the camera moves.
+		vec2 fringe = fract(vec2(own, COLOR.g) * vec2(6.7, 4.3) + vec2(COLOR.g, own)) - 0.5;
+		vec2 offset = fringe * (1.0 + COLOR.a * 2.4) / vec2(textureSize(battle_sight, 0));
+		float behind = textureLod(battle_sight, SCREEN_UV + offset, 0.0).r + VERTEX.z;
+		if (behind > 0.0) { discard; }
+	}
 	float metres = length(VERTEX);
 	if (COLOR.a > 0.5) {
 		vec4 leaf = texture(leaves, UV);

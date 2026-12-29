@@ -630,6 +630,26 @@ static func pools(buildings:Array)->Array:
 			strokes.append([centre(b)+out*6.,centre(b)+out*16.])
 	return strokes
 
+# Basin strokes extend beyond piers. Export them in the receiving tile's
+# local metres, including the shader's 17 m falloff and 4.5 m ripple per axis.
+static func pools_for_tile(cities:Array,tile:Vector2i)->Array:
+	const Districts=preload("res://scripts/district_context.gd")
+	const SPAN=Vector2(225.,195.)
+	var bounds:=Rect2(-SPAN*.5,SPAN).grow(22.)
+	var strokes:=[]
+	for dz in range(-1,2):
+		for dx in range(-1,2):
+			var delta:=Vector2i(dx,dz)
+			var ctx:Variant=Districts.at_city(cities,tile+delta)
+			if ctx==null:continue
+			var shift:=Vector2(delta)*SPAN
+			for stroke:Array in pools(ctx.economy.buildings):
+				var a:Vector2=stroke[0]+shift
+				var b:Vector2=stroke[1]+shift
+				if bounds.intersects(Rect2(a,b-a).abs(),true):
+					strokes.append([a,b])
+	return strokes
+
 ## Everything a pilot has to steer around.
 static func obstacles(ctx:Dictionary)->Array:
 	return ctx.economy.buildings.filter(func(b):return b.get("type","") in LINES and alive(b) and b.has("edge"))

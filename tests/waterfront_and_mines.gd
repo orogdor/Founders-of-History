@@ -140,7 +140,7 @@ func old_jetties()->void:
 	moved_shore=-2.
 	check(not Repair.tend(self,ctx) and dock.x==10.,"A jetty at the water stays where it is")
 	moved_shore=-45.
-	dock.erase("shoreChecked")
+	dock.shoreChecked=100000+int(game.get("terrainRevision",0)) # Saved before the steeper coast.
 	house.z=moved_shore+9.
 	check(Repair.tend(self,ctx),"A stranded jetty moves to the present shore")
 	check(absf(float(dock.z)-moved_shore)<6. and dock.harborOffice and dock.fittings.hoist and not dock.has("approach"),"It keeps its office and is surveyed again")

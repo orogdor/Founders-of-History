@@ -96,6 +96,8 @@ var landscape_glades:Array=[]
 var forest_fill: RefCounted
 var forest_task: int=-1
 var initial_canopy:=true
+var restored_canopy:=false
+var primary_trees_shown:=false
 var fill_trees: Array=[]
 var fill_stamp: String=""
 var visible_tree_ids: Array = []
@@ -243,6 +245,7 @@ func reparent_for_tile(parent: Node) -> void:
 
 func set_tile_focus(focused: bool) -> void:
 	if focused and is_instance_valid(village_life):village_life.actor_limit=12
+	if focused and not initial_canopy:ForestFill.remember(self,main_scene())
 
 ## How far the camera is from the edge of this tile, along the ground. A tile does not lose
 ## its people or its undergrowth at the border, only when it is out of sight.
@@ -884,12 +887,24 @@ func _process(delta: float) -> void:
 	var camera:=get_viewport().get_camera_3d()
 	if camera==null:return
 	tree_lod_timer+=delta
-	# Publish the first full canopy in one upload. Regular camera-driven LOD
-	# changes still use the slower cadence.
-	if initial_canopy and forest_fill==null and round_due.is_empty():
+	# Publish the full canopy in one upload. A seamless border crossing has
+	# no loading overlay: show the living timber even if an altered district
+	# needs a new decorative layout. Neighbour tiles stay on the worker path.
+	if initial_canopy and forest_fill==null and (restored_canopy or round_due.is_empty()):
 		initial_canopy=false
 		tree_lod_timer=0.0
 		update_tree_lods(camera)
+		if not restored_canopy:ForestFill.remember(self,main_scene())
+	elif initial_canopy and not primary_trees_shown and not tree_indices.is_empty():
+		var host:=main_scene()
+		if host!=null and host.detail_root==self and host.get("detail_loading_initial")==false:
+			primary_trees_shown=true
+			var plots:Array=tree_sync_buildings if round_due.is_empty() else round_due[2]
+			var now:=tree_sync_time if round_due.is_empty() else float(round_due[1])
+			grow_tree_lists(now,plots)
+			var obstacles:=companion_ground(plots)
+			for resource:Dictionary in resources:sync_tree(resource,now,obstacles)
+			update_tree_lods(camera)
 	elif not initial_canopy and tree_lod_timer>=0.25:
 		tree_lod_timer=0.0
 		update_tree_lods(camera)
@@ -1048,16 +1063,18 @@ func add_instances(scene: PackedScene, transforms: Array[Transform3D]) -> MultiM
 
 
 var made_hall:={}
-func make_hall(age: int,design: Dictionary,x: float,z: float) -> void:
-	if made_hall.is_empty():return
-	made_hall.model=create_designed_building("hall",age,design,1,PaintedMaterials.variant_at(tree_cell,Vector2(x,z),"hall"))
+func make_hall(request:Dictionary,age: int,design: Dictionary,x: float,z: float) -> void:
+	if not is_same(request,made_hall):return
+	var model:=create_designed_building("hall",age,design,1,PaintedMaterials.variant_at(tree_cell,Vector2(x,z),"hall"))
+	if is_same(request,made_hall):request.model=model
+	elif model!=null:model.free()
 
 ## True when the hall has been built beside the picture, or need not be waited for.
 func hall_is_made(age: int,design: Dictionary,x: float,z: float) -> bool:
 	if not spreading() or hurry:return true
 	if made_hall.is_empty():
 		made_hall={"asked":Time.get_ticks_msec(),"dropped":main_scene().aside.dropped}
-		main_scene().aside.submit_look(make_hall.bind(age,design,x,z),[self])
+		main_scene().aside.submit_look(make_hall.bind(made_hall,age,design,x,z),[self])
 		return false
 	return made_hall.has("model") or main_scene().aside.dropped!=int(made_hall.dropped) or Time.get_ticks_msec()-int(made_hall.asked)>4000
 
@@ -1220,12 +1237,22 @@ var hurry:=false
 static func made_beside(b: Dictionary) -> bool:
 	return b.type not in ["hall","bridge","dock"] and not b.type in Waterfront.TYPES+GreatWorks.TYPES and not preload("res://scripts/fortification_profile.gd").uses_model(b)
 
+# A tile may be retired halfway through arrival. Models still waiting for a
+# parent (also those superseded by a kept house) are owned by this batch.
+var pending_houses:={}
+func release_house_batch()->void:
+	var batch:=pending_houses
+	pending_houses={}
+	for model in batch.values():
+		if is_instance_valid(model):model.free()
+	batch.clear()
+
 func make_house(made: Dictionary,index: int,b: Dictionary,plan: Dictionary,age: int) -> void:
-	if made.has(index):return
+	if not is_same(made,pending_houses) or made.has(index):return
 	var shell:String=b.get("shellType",b.type)
 	var model:=create_designed_building(shell,age,plan,int(b.get("woodFortTierV1757",1)),PaintedMaterials.variant_at(tree_cell,Vector2(b.x,b.z),shell),b.get("inlandCoast",false))
 	# The town was finished in haste, or the house no longer stands: nobody waits for it.
-	if made.has(index):
+	if not is_same(made,pending_houses) or made.has(index):
 		if model!=null:model.free()
 	else:made[index]=model
 
@@ -1375,6 +1402,7 @@ func sync_buildings(city: Dictionary,age:=0,slowly:=false) -> void:
 	var wall_row:=row_stamp(fort_neighbors,Fortifications.TYPES,age)
 	var dropped:=0
 	if beside:
+		pending_houses=made
 		var host:=main_scene();dropped=host.aside.dropped
 		for building_index in city.economy.buildings.size():
 			var b: Dictionary=city.economy.buildings[building_index]
@@ -1522,10 +1550,16 @@ func sync_buildings(city: Dictionary,age:=0,slowly:=false) -> void:
 		if ready and b.type in WorkshopDrives.KINDS:
 			workshop_drives.register(model,b.type,building_index)
 
+	if beside:release_house_batch()
 	if slowly:await go_on
 	kept_houses=known;house_traces=traces
 	var sea:=get_node_or_null("SeaSurface") as MeshInstance3D
-	if sea!=null:DetailOcean.dredge(sea.material_override,Waterfront.pools(city.economy.buildings))
+	if sea!=null:
+		var local_pools:=Waterfront.pools(city.economy.buildings)
+		var parent:=get_parent()
+		if parent!=null and parent.has_method("refresh_harbor_pools"):
+			parent.refresh_harbor_pools(tree_cell,sea.material_override,local_pools)
+		else:DetailOcean.dredge(sea.material_override,local_pools)
 	if not walls_stand:
 		ramparts.rebuild(city.economy.buildings,fort_models,age,display_height)
 		patrol_revision=-1
@@ -1883,6 +1917,15 @@ func open_glades(list: Array) -> void:
 
 func start_forest_fill() -> void:
 	if tree_mountain or tree_biome in ["sea","snow","snow_mountain","mesa"]:return
+	# The first nature pass skips cleared shore trees. Reserve their hidden
+	# slots before the worker adds filler trees, just as sync_resource does.
+	# Otherwise the same coast gets different indices depending on timing.
+	for item:Dictionary in resources:
+		if item.kind=="tree" and not tree_indices.has(item.id):register_tree(item)
+	# A validated layout can be drawn on the first frame. The usual resource
+	# round still checks current clearances, removals and growth afterwards.
+	restored_canopy=ForestFill.restore(self,main_scene())
+	if restored_canopy:return
 	forest_fill=ForestFill.new()
 	forest_fill.setup(tree_cell,tree_seed,tree_biome in ["forest","jungle","taiga"],resources,heights.duplicate(),river_segments.duplicate(true),visual_heights)
 	if not forest_fill.done:
@@ -1911,7 +1954,10 @@ func process_forest_fill() -> void:
 	forest_fill=null;fill_stamp="";tree_pending=true
 
 func _notification(what: int) -> void:
-	if what==NOTIFICATION_PREDELETE:Aside.going(self)
+	if what==NOTIFICATION_PREDELETE:
+		Aside.going(self)
+		release_house_batch()
+		if is_instance_valid(made_hall.get("model")):made_hall.model.free()
 
 func _exit_tree() -> void:
 	if reparenting_tile:return
@@ -1949,12 +1995,15 @@ func register_tree(resource: Dictionary) -> void:
 static func village_tree_mesh(species: String,variant: int,level: String) -> Mesh:
 	return PaintedTrees.mesh_for(species,variant,level)
 
+var battle_tree_material:Callable
+
 func ensure_tree_group(key: String) -> void:
 	if tree_instances.has(key):return
 	var parts:=key.split(":")
 	var mesh:=village_tree_mesh(parts[0],int(parts[1]),parts[2])
 	var multi:=MultiMesh.new();multi.transform_format=MultiMesh.TRANSFORM_3D;multi.mesh=mesh
 	var node:=MultiMeshInstance3D.new();node.multimesh=multi;add_child(node);tree_instances[key]=node
+	if battle_tree_material.is_valid():node.material_override=battle_tree_material.call(mesh.surface_get_material(0))
 
 func update_tree_lods(camera: Camera3D) -> void:
 	var view_height:=get_viewport().get_visible_rect().size.y*get_window().content_scale_factor
@@ -2471,11 +2520,11 @@ func smooth_point(key:String,sim:Vector2,time:float)->Vector2:
 func play_deliveries(points: Array[Vector2]) -> void:
 	for at in points:Feedback.work_sound(self,Vector3(at.x,display_height(at.x,at.y),at.y),"delivery")
 
-func place_visible_person(model: Node3D, at: Vector2, key: String, nav, time: float) -> Vector2:
+func place_visible_person(model: Node3D, at: Vector2, key: String, nav, time: float, stopped:=false) -> Vector2:
 	# Keep the reservation stable while moving to it. Only the displayed
 	# offset is eased, so a clear doorway never slows ordinary forward steps.
 	var offset: Vector2=model.get_meta("standing_offset",Vector2.ZERO)
-	var desired:=people_spacing.claim(at,key,at+offset,nav)
+	var desired:=people_spacing.claim(at,key,at+offset,nav,null,stopped)
 	var dt:=time-float(model.get_meta("standing_at",time+1.))
 	var shown:=people_spacing.smooth_claim(at,desired,model.get_meta("standing_shown",Vector2.ZERO),dt,nav)
 	if nav!=null and dt>=0. and dt<=.5 and model.has_meta("standing_position"):
@@ -2503,11 +2552,12 @@ func retire_worker(key:Variant)->void:
 func update_workers(city: Dictionary,time: float,age:=0,nav=null) -> void:
 	port_view.update(self,city,time,age)
 	people_spacing.cells.clear()
+	people_spacing.bind_doors(city.economy.get("buildings",[]),nav)
 	for i in builder_people.size():
 		var person := builder_people[i]
-		if person.visible: place_visible_person(person,Vector2(person.position.x,person.position.z),"builder:"+str(i),nav,time)
+		if person.visible: place_visible_person(person,Vector2(person.position.x,person.position.z),"builder:"+str(i),nav,time,not builder_motions[i].state_moving)
 	if trainer_person!=null and trainer_person.visible:
-		place_visible_person(trainer_person,Vector2(trainer_person.position.x,trainer_person.position.z),"trainer",nav,time)
+		place_visible_person(trainer_person,Vector2(trainer_person.position.x,trainer_person.position.z),"trainer",nav,time,not trainer_motion.state_moving)
 	var workers: Dictionary=city.world.get("workers",{})
 	var buildings: Array=city.economy.get("buildings",[])
 	WorkshopMotion.clear_stale(self,workshop_stages,workers,buildings)
@@ -2555,7 +2605,11 @@ func update_workers(city: Dictionary,time: float,age:=0,nav=null) -> void:
 		model.rotation.y=float(worker.get("heading",0))
 		model.show()
 		var shown:=smooth_point(str(key),Vector2(worker.x,worker.z),time)
-		shown=place_visible_person(model,shown,str(key),nav,time)
+		# Fisheries simulate a sea voyage without moving their local
+		# worker off the landing. Keep the entrance free during that trip.
+		var offshore:bool=worker.kind=="fisher" and worker.has("trip")
+		var stopped:bool=offshore or (not worker.get("moving",false) and (worker.kind=="fisher" or not worker.get("working",false)))
+		shown=place_visible_person(model,shown,str(key),nav,time,stopped)
 		var action: String="carry" if float(worker.get("carried",0))>0 else (str(worker.get("action","")) if worker.get("working",false) else "")
 		Humans.set_era(model,age)
 		if model.has_meta("job_load"):model.get_meta("job_load").visible=action=="carry" and worker.kind!="fisher"
@@ -2565,7 +2619,10 @@ func update_workers(city: Dictionary,time: float,age:=0,nav=null) -> void:
 		if worker.kind=="farm":AnimalMotion.plough(worker,model,time)
 		var motion: HumanMotion=worker_motions[key]
 		var distance:=motion.distance_at(shown)
-		var walking:=walking_to_stop(motion,time,distance,worker)
+		var walking:=walking_to_stop(motion,time,distance,{} if offshore else worker)
+		# Choose the proper grip on the first frame after putting down fish.
+		if worker.kind=="fisher" and model.has_meta("job_tool"):
+			model.get_meta("job_tool").visible=action!="carry" and Humans.tool_visible(model,age)
 		motion.apply(model,time,walking,action,float(worker.get("workRate",1)),distance,step_support)
 		var at_bench:=WorkshopMotion.update(self,workshop_stages,model,str(key),worker,buildings,time,nav,display_height,walking)
 		if model.has_meta("job_tool"):
@@ -2595,7 +2652,7 @@ func update_workers(city: Dictionary,time: float,age:=0,nav=null) -> void:
 		Humans.set_era(model,age)
 		model.rotation.y=float(cargo.get("heading",0));model.visible=true
 		var walked:=smooth_point(key,Vector2(cargo.x,cargo.z),time)
-		walked=place_visible_person(model,walked,key,nav,time)
+		walked=place_visible_person(model,walked,key,nav,time,not cargo.get("moving",false))
 		var motion:HumanMotion=worker_motions[key]
 		var distance:=motion.distance_at(walked)
 		motion.apply(model,time,walking_to_stop(motion,time,distance,cargo),"carry",1.0,distance,step_support)

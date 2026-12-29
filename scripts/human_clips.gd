@@ -17,7 +17,7 @@ const IDLE:=["idle","idle","idle_hips","idle_arms","idle","idle_back","idle_hip"
 const IDLE_WOMAN:=["idle","idle_front","idle","idle_hip","idle_front","idle_arms"]
 ## Tööriist käes: seisab ja kõnnib tööriista järgi.
 const TOOL_IDLE:={"axe":"idle_tool","pick":"idle_tool","hoe":"idle_tool","spade":"idle_tool","fork":"idle_tool","scythe":"idle_tool","staff":"lean_staff","spear":"stand_spear"}
-const TOOL_WALK:={"axe":"walk_tool","pick":"walk_tool","hoe":"walk_tool","spade":"walk_tool","fork":"walk_tool","scythe":"walk_tool","net":"walk_tool","staff":"walk_staff","spear":"walk_patrol","basket":"walk_water","jug":"walk_water"}
+const TOOL_WALK:={"axe":"walk_tool","pick":"walk_tool","hoe":"walk_tool","spade":"walk_tool","fork":"walk_tool","scythe":"walk_tool","net":"walk_patrol","staff":"walk_staff","spear":"walk_patrol","basket":"walk_water","jug":"walk_water"}
 const BLEND:=0.3
 
 ## Töörütmid: tegevus -> lõikude jada [klipp, kordused]. Inimene käib jada läbi oma seemnest
@@ -85,8 +85,9 @@ const TOOL_ROUTINES:={
 	"spade":{"dig":[["activity_dig",4],["wipe_brow",1],["activity_dig",3],["idle_tool",0.4]],"farm":[["activity_dig",4],["idle_tool",0.4]],"plant":[["activity_dig",3],["idle_tool",0.4]]},
 	"scythe":{"farm":[["scythe",7],["wipe_brow",1],["scythe",6]]},
 	"fork":{"farm":[["pitchfork",4],["idle_tool",0.4]],"herd":[["pitchfork",3],["idle_tool",0.6]]},
-	"net":{"fishing":[["dip_net",2],["look_far",0.5],["dip_net",2],["hold_up",1]]},
-	"spear":{"fishing":[["spear_fish",2],["hold_up",1],["spear_fish",2]],"hunt":[["crouch",1],["throw",1],["stand_spear",0.5],["throw",1]],"guard":[["stand_spear",2],["look_far",0.7]],
+	# Keep the shaft upright. Empty-handed fidgets swing it through the torso.
+	"net":{"":[["stand_spear",2]],"fishing":[["dip_net",2],["look_far",0.5],["dip_net",2],["hold_up",1]]},
+	"spear":{"":[["stand_spear",2]],"fishing":[["spear_fish",2],["hold_up",1],["spear_fish",2]],"hunt":[["crouch",1],["throw",1],["stand_spear",0.5],["throw",1]],"guard":[["stand_spear",2],["look_far",0.7]],
 		"train":[["w_spear_ready",2],["w_spear_attack_1",2],["w_spear_attack_2",2],["w_spear_guard_1",1],["w_spear_attack_3",2]]},
 	"staff":{"herd":[["activity_herd",2],["lean_staff",1],["activity_herd",1]],"study":[["lean_staff",1],["activity_herd",0.5]],"talk":[["lean_staff",1],["activity_herd",0.5]]},
 	"basket":{"gather":[["pick_basket",3],["pick_basket_low",2],["pick_basket",2]],"farm":[["pick_basket",3],["pick_basket_low",2]],"trade":[["pick_basket",1],["activity_shopping",1]]},

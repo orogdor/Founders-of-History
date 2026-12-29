@@ -668,8 +668,7 @@ func refresh() -> void:
  purchase.disabled=units<=0.001 or city.team!=0
  rate_choice.disabled=city.team!=0
  rate_choice.select(rate_choice.get_item_index(roundi(100.*float(city.get("goodsTax",{}).get(selected_good,.1)))))
- var private_food:=0.
- for wallet:Dictionary in city.get("familyAccounts",{}).values():private_food+=Needs.food_total(wallet.get("goods",{}))
+ var private_food:=Needs.family_meals(city)
  land_note.text="%s · ruler %.1f · families %.1f\nTotal food (meals) · ruler %.1f · in family stores %.1f\nRent collected %.1f gold · property and protection tax total %.1f gold"%[good_choice.get_item_text(good_choice.selected),stock.get(selected_good,0),quantity,Needs.food_total(stock),private_food,city.get("propertyRent",0.),city.get("propertyTax",0.)]
  land_note.text+="\n"+price_note
  var protection:Dictionary=city.get("wallProtection",{})
@@ -774,7 +773,7 @@ func refresh() -> void:
  var unfinished:=0
  for b in buildings:
   if not b.get("ready",false) and float(b.get("hp",0))>0:unfinished+=1
- var lines:=PackedStringArray(["In build queue: %d / 12" % unfinished,"Town extent: %d × %d%s" % [extent,extent," · growth at %s residents" % str(next) if next!=null else " · largest"],"Needs: food %d / %d · luxuries %d / %d" % [needs.foods.size(),int(needs.need.food),needs.luxuries.size(),int(needs.need.luxury)],"Happiness %d / 100 · population growth factor %.2f" % [roundi(needs.happiness),needs.happiness_growth],"Food stock including homes %.1f min · water stock %.1f min" % [needs.food_minutes,needs.water_minutes],"Food variety %d%% · comforts %d%% · housing %d%%" % [roundi(needs.diet*100),roundi(needs.comfort*100),roundi(needs.housing*100)]])
+ var lines:=PackedStringArray(["In build queue: %d / 12" % unfinished,"Town extent: %d × %d%s" % [extent,extent," · growth at %s residents" % str(next) if next!=null else " · largest"],"Needs: food %d / %d · luxuries %d / %d" % [needs.foods.size(),int(needs.need.food),needs.luxuries.size(),int(needs.need.luxury)],"Happiness %d / 100 · population growth factor %.2f" % [roundi(needs.happiness),needs.happiness_growth],tr("First food shortage in %.1f min at current stocks · water stock %.1f min") % [needs.food_minutes,needs.water_minutes],"Food variety %d%% · comforts %d%% · housing %d%%" % [roundi(needs.diet*100),roundi(needs.comfort*100),roundi(needs.housing*100)]])
  lines.append(tr("Town life · happiness bonus %+.1f / 6 before limits") % float(needs.town_life))
  var clothes:Dictionary=needs.clothing
  lines.append(tr("Supplied with clothing %d%% · quality %s · effect on happiness %+.1f") % [roundi(float(clothes.coverage)*100),str(roundi(float(clothes.quality)))+"/100" if int(clothes.count)>0 else "—",0. if absf(float(clothes.happiness))<.05 else float(clothes.happiness)])

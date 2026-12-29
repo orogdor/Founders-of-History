@@ -985,10 +985,7 @@ func building_art(type: String, city: Dictionary) -> String:
 	var tech := "tech/"+str(Research.DATA.data.build_tech.get(type,"settlement"))
 	return tech if ResourceLoader.exists(UI+tech+".webp") else "tech/settlement"
 
-func populate_buildings(filter: String) -> void:
-	var city: Dictionary=host.current_build_context()
-	build_catalogue_stamp = catalogue_stamp(city)
-	var available:=available_buildings(city)
+func make_build_filters(filter:String,available:Array)->void:
 	build_filters=Control.new()
 	build_filters.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	build_filters.size=Vector2(size.x,scroller.position.y)
@@ -1000,31 +997,45 @@ func populate_buildings(filter: String) -> void:
 	search.text_changed.connect(search_changed)
 	search.add_theme_font_size_override("font_size",14)
 	var narrow:=size.x<600
-	var width:=size.x-70.0 if narrow else 176.0
-	var left:=20.0 if narrow else size.x-width-54.0
-	var spyglass:=ActionArt.picture("medallions/search",Vector2(29,29))
-	spyglass.position=Vector2(left,54 if narrow else 72)
+	var spyglass:=TextureButton.new()
+	spyglass.name="BuildSearch"
+	spyglass.ignore_texture_size=true
+	spyglass.texture_normal=ActionArt.coin(ActionArt.texture("medallions/search"))
+	spyglass.stretch_mode=TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+	spyglass.size=Vector2(29,29)
+	spyglass.tooltip_text=search.placeholder_text
+	spyglass.accessibility_name=search.placeholder_text
+	spyglass.pressed.connect(search.grab_focus)
 	build_filters.add_child(spyglass)
-	search.position=Vector2(left+33,53 if narrow else 70)
-	search.size=Vector2(maxf(70,width),32)
 	build_filters.add_child(search)
 	category_bar=HBoxContainer.new()
 	category_bar.add_theme_constant_override("separation",1)
 	category_bar.position=Vector2(15,88 if narrow else 52)
-	category_bar.size=Vector2(size.x-30 if narrow else left-24.0,scroller.position.y-category_bar.position.y-4.0)
 	build_filters.add_child(category_bar)
 	rebuild_categories(available)
-	# The search field gives way before the round categories would run into it.
-	if not narrow:
-		var taken:=category_bar.position.x+category_bar.get_combined_minimum_size().x+10.0
-		var free:=size.x-54.0-taken-33.0
-		if free<width:
-			width=maxf(free,96.0);left=size.x-width-54.0
-			spyglass.position.x=left;search.position.x=left+33.0;search.size.x=width
-			if width<150.0:search.placeholder_text=tr("Search…")
-			for button in category_bar.get_children():button.custom_minimum_size.x=minf(58.0,floorf((left-category_bar.position.x-8.0)/category_bar.get_child_count())-1.0)
-	else:
-		for button in category_bar.get_children():button.custom_minimum_size.x=minf(58.0,floorf(category_bar.size.x/category_bar.get_child_count())-1.0)
+	# Text sets a minimum width of its own. Reserve the entire search button
+	# before fitting the category labels, including translated captions.
+	var gap:=10.
+	var max_bar:=size.x-30. if narrow else size.x-54.-96.-gap-category_bar.position.x
+	if category_bar.get_combined_minimum_size().x>max_bar:
+		for button:Button in category_bar.get_children():
+			button.text=""
+			button.vertical_icon_alignment=VERTICAL_ALIGNMENT_CENTER
+			button.custom_minimum_size.x=minf(58.,floorf(max_bar/category_bar.get_child_count())-1.)
+	var needed:=category_bar.get_combined_minimum_size().x
+	var left:=20. if narrow else maxf(size.x-54.-176.,category_bar.position.x+needed+gap)
+	var width:=size.x-70. if narrow else size.x-54.-left
+	if width<150.:search.placeholder_text=tr("Search…")
+	category_bar.size=Vector2(max_bar if narrow else left-gap-category_bar.position.x,scroller.position.y-category_bar.position.y-4.)
+	spyglass.position=Vector2(left,54 if narrow else 72)
+	search.position=Vector2(left+33,53 if narrow else 70)
+	search.size=Vector2(width,32)
+
+func populate_buildings(filter: String) -> void:
+	var city: Dictionary=host.current_build_context()
+	build_catalogue_stamp = catalogue_stamp(city)
+	var available:=available_buildings(city)
+	make_build_filters(filter,available)
 	var height:=clampf(scroller.size.y-16.0,105,215)
 	var gap:=row.get_theme_constant("separation")
 	var columns:=maxi(1,roundi((scroller.size.x+gap)/(clampf(height*.735,110,162)+gap)))

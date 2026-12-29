@@ -10,6 +10,72 @@ const HALF_X:=112.5
 const HALF_Z:=97.5
 const BIN_SIZE:=16.0
 
+# A trip two tiles out to sea retires the original shore from the 3x3 scene.
+# Keep a few finished natural woods on the host. This holds only value data,
+# never live game dictionaries, meshes or nodes from the previous scene.
+const RECENT_LIMIT:=4
+const RECENT:=&"_recent_detail_woods"
+
+static func landscape_key(view:Node,host:Node)->Array:
+	if view.tree_indices.is_empty() or not view.get_meta("camps",[]).is_empty():return []
+	var context:=str(view.get_meta("detail_context",""))
+	if context.begins_with("city:"):
+		# Surveying a tile inside your borders gives it a virtual hall. The
+		# model is still woodland, until a physical structure is built there.
+		var district:Variant=preload("res://scripts/district_context.gd").at_city(host.game.get("cities",[]),view.tree_cell)
+		if district==null or not district.has("districtOf"):return []
+		for building:Dictionary in district.economy.buildings:
+			if not building.get("virtual",false):return []
+	elif context!="landscape":return []
+	for building:Dictionary in view.tree_sync_buildings:
+		if not building.get("virtual",false):return []
+	var trees:=[]
+	for resource:Dictionary in view.resources:
+		if resource.kind!="tree":continue
+		# Sapling transforms depend on the simulation clock.
+		if resource.has("plantedAt") or resource.has("matureAt"):return []
+		var cleared:=bool(resource.get("cleared",false))
+		trees.append([resource.id,resource.x,resource.z,resource.get("removed",false),
+			cleared,not cleared and float(resource.get("amount",0))>0.])
+	return [view.tree_seed,view.tree_biome,view.tree_temperature,view.tree_moisture,view.tree_river,
+		host.game.get("terrainRevision",0),host.game.get("roadRevision",0),
+		hash([view.heights,view.visual_heights,view.river_segments,view.landscape_glades,
+			view.get_meta("wetland_footprints",[]),view.tree_companions,view.tree_indices,trees])]
+
+static func remember(view:Node,host:Node)->void:
+	if host==null or host.detail_root!=view or view.tree_transforms.is_empty():return
+	var key:=landscape_key(view,host)
+	if key.is_empty():return
+	var recent:Dictionary=host.get_meta(RECENT,{})
+	recent.erase(view.tree_cell)
+	if recent.size()>=RECENT_LIMIT:recent.erase(recent.keys()[0])
+	var fill:=[]
+	for entry:Dictionary in view.fill_trees:
+		var saved:=entry.duplicate()
+		saved.owner=entry.owner.id
+		fill.append(saved)
+	recent[view.tree_cell]={"key":key,"fill":fill,"counts":view.tree_counts.duplicate(),
+		"transforms":view.tree_transforms.duplicate(true),"rooted":view.rooted_tree_stamp}
+	host.set_meta(RECENT,recent)
+
+static func restore(view:Node,host:Node)->bool:
+	if host==null or not host.has_meta(RECENT):return false
+	var recent:Dictionary=host.get_meta(RECENT)
+	if not recent.has(view.tree_cell):return false
+	var saved:Dictionary=recent[view.tree_cell]
+	if saved.key!=landscape_key(view,host):return false
+	var owners:={}
+	for resource:Dictionary in view.resources:
+		if resource.kind=="tree":owners[resource.id]=resource
+	for entry:Dictionary in saved.fill:
+		var live:=entry.duplicate()
+		live.owner=owners[entry.owner]
+		view.fill_trees.append(live)
+	view.tree_counts=saved.counts.duplicate()
+	view.tree_transforms=saved.transforms.duplicate(true)
+	view.rooted_tree_stamp=saved.rooted
+	return true
+
 var bins: Dictionary={}
 var rows: Array=[]
 var heights: Array=[]
@@ -36,7 +102,10 @@ func setup(cell: Vector2i,world_seed: int,forest: bool,resources: Array,terrain_
 	separation_sq=pow(3.6 if forest else 4.6,2);spread=ceili(radius/BIN_SIZE)
 	origin=Vector2(cell.x*225.0,cell.y*195.0)
 	for resource in resources:
-		if resource.get("kind","")!="tree" or (resource.get("cleared",false) and float(resource.get("amount",0))>0):continue
+		# Cleared shore slots start with a placeholder amount, zeroed on the
+		# first economy tick. Neither is a forest anchor. Real stumps still
+		# reserve their surroundings until the felled tree grows back.
+		if resource.get("kind","")!="tree" or resource.get("cleared",false):continue
 		note(float(resource.x),float(resource.z),resource)
 		if forest:
 			var value:=sin(float(resource.id)*127.1+cell.x*19.7+cell.y*83.1)*43758.5453

@@ -168,12 +168,21 @@ func _process(delta: float) -> void:
 	host.aside.submit_look(func()->void:
 		var layout:=visible_ranks(nav,now)
 		if same_site and layout==last_layout:
-			Aside.later(unchanged)
+			Aside.later(unchanged.bind(ticket))
 			return
-		Aside.later(arrive.bind(compose(nav,age,layout),ticket,view.get_instance_id(),nav,revision,age,frontage,layout)),uses)
+		Aside.later(deliver.bind(get_instance_id(),compose(nav,age,layout),ticket,view.get_instance_id(),nav,revision,age,frontage,layout)),uses)
 
-func unchanged()->void:
-	drawing=0
+func unchanged(ticket:int)->void:
+	if drawing==ticket:drawing=0
+
+# If the tile left the neighbourhood before the handoff, a callback bound to
+# its trails would be skipped. The static receiver still owns the whole batch.
+static func deliver(target_id:int,made:Dictionary,ticket:int,view_id:int,nav:LocalNavigation,revision:int,age:int,frontage:int,layout:PackedByteArray)->void:
+	var target:=instance_from_id(target_id)
+	if target==null:
+		made.stage.free()
+		return
+	target.arrive(made,ticket,view_id,nav,revision,age,frontage,layout)
 
 func arrive(made:Dictionary,ticket:int,view_id:int,nav:LocalNavigation,revision:int,age:int,frontage:int,layout:PackedByteArray)->void:
 	if drawing!=ticket or get_parent()==null or get_parent().get_instance_id()!=view_id:made.stage.free();return
@@ -238,7 +247,6 @@ func install(made:Dictionary)->void:
 			paved_surface.queue_free()
 			remove_child(paved_surface)
 		paved_surface=made.paved
-		if paved_surface!=null:add_child(paved_surface)
 		var roads:Node=host.detail_root.get_node_or_null("DetailRoads") if is_instance_valid(host.detail_root) else null
 		if roads!=null:roads.set_paving_exclusion(center,paved_coverage)
 	var cover:Node=get_parent().ground_cover
@@ -378,6 +386,9 @@ func update_paving(made: Dictionary,spots: Array,segments: Array,age: int,varian
 	var coverage:=Paving.coverage(spots,segments,age<2) if not layout.is_empty() else {}
 	made.paved_layout=layout;made.paved_age=age;made.coverage=coverage
 	made.paved=Paving.build(coverage,age,variant,offset,height_at) if not coverage.is_empty() else null
+	# All new geometry travels together. A superseded request frees only the
+	# stage, while install() moves each of its children into the active scene.
+	if made.paved!=null:made.stage.add_child(made.paved)
 
 
 func has_bend(nav: RefCounted, spots: Dictionary, start: Dictionary, finish: Dictionary, direction: Vector2i, rank: int) -> bool:

@@ -313,10 +313,18 @@ static func read_ahead() -> void:
 		reading=ahead.pop_front()
 		if ResourceLoader.has_cached(reading) or ResourceLoader.load_threaded_request(reading)!=OK:reading=""
 		return
-	var state:=ResourceLoader.load_threaded_get_status(reading)
-	if state==ResourceLoader.THREAD_LOAD_IN_PROGRESS:return
-	if state==ResourceLoader.THREAD_LOAD_LOADED:kept[reading]=ResourceLoader.load_threaded_get(reading)
+	if ResourceLoader.load_threaded_get_status(reading)!=ResourceLoader.THREAD_LOAD_IN_PROGRESS:finish_requests()
+
+## On exit there is no next frame to collect the one in-flight request.
+## Do not start the remaining queue while shutting down.
+static func finish_requests() -> void:
+	if reading=="":return
+	var path:=reading
 	reading=""
+	if ResourceLoader.load_threaded_get_status(path)==ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:return
+	var resource:=ResourceLoader.load_threaded_get(path)
+	if resource!=null:kept[path]=resource
+
 static var libraries: Dictionary={}
 static func moves(kind: String) -> AnimationLibrary:
 	if not libraries.has(kind):libraries[kind]=load(DIR+"moves_%s.res"%kind) if ResourceLoader.exists(DIR+"moves_%s.res"%kind) else null

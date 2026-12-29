@@ -136,7 +136,7 @@ static func bloom_mesh(r:RandomNumberGenerator)->ArrayMesh:
 ## Turf reaches down onto the upper beach in tongues. The land shader draws the same field.
 static func beach_turf(world:Vector2,sea:float)->float:
 	var field:=sin(world.x*.083+1.9*sin(world.y*.051))*sin(world.y*.097+1.7*sin(world.x*.043))
-	return smoothstep(-.10,.26,field*.55+(.27-sea)*5.)
+	return smoothstep(-.10,.26,field*.55+(.32-sea)*5.)
 
 static func paint(reach:float,hand_over:=0.)->ShaderMaterial:
 	if not paints.has(reach):

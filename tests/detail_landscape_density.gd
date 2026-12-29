@@ -9,6 +9,8 @@ const ForestFill = preload("res://scripts/detail_forest_fill.gd")
 
 class TileHost extends Node:
 	var game: Dictionary
+	var detail_root: Node
+	var detail_loading_initial:=true
 
 
 func _initialize() -> void:
@@ -64,6 +66,8 @@ func run() -> void:
 	cover.free()
 	check_local_lights()
 	await check_canopy()
+	# The standalone fixture does not have Main's normal shutdown hook.
+	preload("res://scripts/detail_ground_material.gd").finish_requests()
 	print("DETAIL_LANDSCAPE_DENSITY_OK")
 	quit()
 
@@ -117,8 +121,15 @@ func check_canopy() -> void:
 	root.add_child(camera)
 	camera.position=Vector3(0,100,100)
 	camera.current=true
+	var host:=TileHost.new()
+	root.add_child(host)
+	var survey:=[{"type":"hall","virtual":true,"x":0.0,"z":0.0,"hp":1200.}]
+	var district:={"c":10,"r":10,"districtOf":2,"economy":{"buildings":survey}}
+	host.game={"cities":[{"id":2,"c":12,"r":10,"districts":{"10:10":district}}]}
 	var view := View.new()
-	root.add_child(view)
+	host.detail_root=view
+	host.add_child(view)
+	view.set_meta("detail_context","city:2.0")
 	view.heights.resize(81)
 	view.heights.fill(12.0)
 	view.tree_cell=Vector2i(10,10)
@@ -127,7 +138,9 @@ func check_canopy() -> void:
 	for i in 12:
 		view.resources.append({"id":i,"kind":"tree","x":float(i%4)*19-39,"z":float(i/4)*24-23,"amount":32.})
 	for resource: Dictionary in view.resources:view.register_tree(resource)
-	view.sync_tree_instances(100.0)
+	# Generated shores reserve submerged tree IDs but initially draw only dry trees.
+	view.resources.append({"id":12,"kind":"tree","x":-90.,"z":80.,"amount":32.,"removed":true,"cleared":true})
+	view.sync_tree_instances(100.0,survey)
 	var reference := ForestFill.new()
 	reference.setup(view.tree_cell,view.tree_seed,true,view.resources,view.heights,[])
 	while not reference.done:reference.step(256)
@@ -144,5 +157,67 @@ func check_canopy() -> void:
 	for i in 5:await process_frame
 	assert(visible_tree_count(view)==first_count,"Additional trees must not jump in after the first canopy")
 	print("DETAIL_CANOPY_BATCH ",first_count," trees, ",Time.get_ticks_msec()-started," ms including observation")
+	# Jump out over two sea cells and return with newly loaded resource
+	# dictionaries. The first draw must match, even with a refresh pending.
+	var returning:=View.new()
+	returning.heights=view.heights.duplicate()
+	returning.tree_cell=view.tree_cell
+	returning.tree_seed=view.tree_seed
+	returning.tree_biome=view.tree_biome
+	returning.resources=view.resources.duplicate(true)
+	# The first active economy tick removes the remaining placeholder timber
+	# from already cleared shore slots. The actual living forest is unchanged.
+	returning.resources.back().amount=0.
+	var after_tick:=ForestFill.new()
+	after_tick.setup(view.tree_cell,view.tree_seed,true,returning.resources,view.heights,[])
+	while not after_tick.done:after_tick.step(256)
+	assert(after_tick.rows==reference.rows,"Cleared shore slots must never start owning filler trees after an economy tick")
+	returning.set_meta("detail_context","city:2.0")
+	host.detail_root=returning
+	host.add_child(returning)
 	view.free()
+	for item:Dictionary in returning.resources:returning.register_tree(item)
+	host.game.roadRevision=1
+	assert(not ForestFill.restore(returning,host),"A new road invalidates cached foliage")
+	host.game.roadRevision=0
+	survey.append({"type":"house","x":0.,"z":0.,"hp":300.})
+	assert(not ForestFill.restore(returning,host),"A physical building replaces empty district woodland")
+	survey.pop_back()
+	returning.resources[0].removed=true
+	assert(not ForestFill.restore(returning,host),"Never bring a felled tree back on a tile revisit")
+	returning.resources[0].removed=false
+	returning.start_forest_fill()
+	assert(returning.restored_canopy and returning.forest_task==-1,"Reuse an unchanged wood without another worker")
+	returning.refresh_resources(returning.resources,101.,[],true)
+	returning._process(.01)
+	assert(returning.initial_trees_ready() and visible_tree_count(returning)==first_count,"Return with the entire canopy on the first frame")
+	var trunk:=Vector2(returning.resources[0].x,returning.resources[0].z)
+	assert(returning.trunk_blocks(trunk+Vector2.RIGHT*2.,trunk),"The restored forest still blocks movement through a trunk")
+	var branch:Dictionary=returning.fill_trees[0]
+	assert(is_same(branch.owner,returning.resources[int(branch.owner.id)]),"Canopy follows the current resource, never the retired scene")
+	branch.owner.removed=true
+	returning.sync_removed_resources(returning.resources,102.)
+	returning.update_tree_lods(camera)
+	assert(visible_tree_count(returning)<first_count,"Felling still clears trunks and companion trees after return")
+	# In a built district the old layout is unsafe to reuse. A crossing
+	# without a loading screen still shows real trees during the first round.
+	var changed:=View.new()
+	changed.heights=returning.heights
+	changed.resources=returning.resources
+	changed.tree_cell=returning.tree_cell
+	changed.tree_biome=returning.tree_biome
+	changed.tree_seed=returning.tree_seed
+	changed.set_meta("detail_context","city:2.0")
+	host.detail_root=changed
+	host.detail_loading_initial=false
+	host.add_child(changed)
+	survey.append({"type":"house","x":0.,"z":0.,"hp":300.})
+	changed.start_forest_fill()
+	changed.keep_resources(changed.resources,103.,survey,0)
+	changed.refresh_resources(changed.resources,103.,survey,true)
+	changed._process(.01)
+	assert(not changed.restored_canopy and not changed.initial_trees_ready(),"Live clearance must still finish after a crossing")
+	assert(visible_tree_count(changed)>0,"The changed landscape cannot lose every tree while the filler is rebuilt")
+	assert(changed.tree_transforms[changed.tree_groups[branch.owner.id]][changed.tree_indices[branch.owner.id]].basis.get_scale().is_zero_approx(),"Freshly cut trees stay gone")
+	host.free()
 	camera.free()

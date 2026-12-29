@@ -49,12 +49,16 @@ func run() -> void:
 	world.add_child(view);view.set_process(false)   # ilma kasutajaliideseta: kaadrid juhib proov
 	view.sync_models()
 	check(view.models.size()==6,"mudeleid peab olema 6, oli %d" % view.models.size())
-	check(str(view.animation_state.get("0:0",""))=="shield_wall","kilbimüüris seisja peab kükitama kilbi taha, oli %s" % view.animation_state.get("0:0",""))
+	var wall:=str(view.animation_state.get("0:0",""))
+	check(wall=="shield_wall" or wall.ends_with("_hold_wall@hold"),"kilbimüüris seisja peab kükitama kilbi taha, oli %s" % wall)
 	var shots: Array=[]
 	await shot(shots,"rivis")
-	# tabamus
-	view.battle.elapsed=0.5;view.battle.squads[0].men[1].hp=6.0;view.animation_clock=0.0;view.sync_models()
-	check(str(view.animation_state.get("0:1",""))=="hit","haavatu peab võpatama (hit), oli %s" % view.animation_state.get("0:1",""))
+	# Relvaga mudel mängib tõrjeklippi ühel tabamusel kolmest. Sõduri 0:1
+	# jaoks käivitab 0,51 s tabamus selle haru, 0,50 s jätab kilbi ette.
+	view.battle.elapsed=0.51;view.battle.squads[0].men[1].hp=6.0;view.animation_clock=0.0;view.sync_models()
+	var hit:=str(view.animation_state.get("0:1",""))
+	check(is_equal_approx(float(view.hit_until.get("0:1",0.)),.89),"haavatu tabamus peab kestma 0,38 s")
+	check(hit=="hit" or ("_guard_" in hit and hit.ends_with("@h0.89")),"haavatu peab võpatama, oli %s" % hit)
 	# oma animatsioonita sõdur (HumanMotion): tabamus ja odasein
 	view.battle.elapsed=0.7;view.battle.squads[1].men[2].hp=5.0;view.animation_clock=0.0;view.sync_models()
 	var hurt_model: Node3D=view.models["1:2"]

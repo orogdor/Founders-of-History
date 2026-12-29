@@ -599,6 +599,7 @@ func _process(delta: float) -> void:
 		tracks = Residents.local_tracks(host.game,site,time-delta-0.25,time)
 	var neighbors = get_parent().get("people_spacing")
 	spacing.cells.clear()
+	spacing.bind_doors(tile_site.get("economy",{}).get("buildings",[]),nav)
 	var social:=social_facing()
 	var nav_id:int=nav.get_instance_id() if nav!=null else 0
 	for actor_index in actors.size():
@@ -723,7 +724,7 @@ func _process(delta: float) -> void:
 		if root.visible:
 			var offset:Vector2=actor.get("standingOffset",Vector2.ZERO)
 			var lane:=passing_offset(p,velocity,int(actor.slot),nav) if moving and actors.size()>1 else Vector2.ZERO
-			var desired:=spacing.claim(p+lane,str(actor.resident),p+offset,nav,neighbors)
+			var desired:=spacing.claim(p+lane,str(actor.resident),p+offset,nav,neighbors,not moving and not on_place and not visiting)
 			if on_place or visiting:desired=goal
 			actor.standingOffset=desired-p
 			var last_offset:Vector2=actor.get("shownOffset",desired-p)

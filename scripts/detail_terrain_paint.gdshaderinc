@@ -223,13 +223,14 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
  vec4 coast_info=coastal_climate(atlas);
  float proximity=raw_height<6.0 ? smoothstep(.004,.19,coast_info.r) : 0.0;
  float width=coastal_width(atlas);
- float sand=(1.0-smoothstep(.95*width+shore_variation,2.70*width+shore_variation,raw_height))*proximity;
+ float sand=(1.0-smoothstep(.62*width+shore_variation,1.88*width+shore_variation,raw_height))*proximity;
  // Turf and dune grass reach down onto the upper beach in tongues and islands
  // (near_meadow.gd beach_turf plants its blades by the same field).
  float turf_field=sin(point.x*.083+1.9*sin(point.y*.051))*sin(point.y*.097+1.7*sin(point.x*.043));
- float beach_turf=smoothstep(-.10,.26,turf_field*.55+(.27-coast_info.r)*5.0+(brush-.5)*.42+(fine-.5)*.30+(n(point*.47+vec2(3.,8.))-.5)*.75)*smoothstep(.55,.80,raw_height);
+ float beach_turf=smoothstep(-.10,.26,turf_field*.55+(.32-coast_info.r)*5.0+(brush-.5)*.42+(fine-.5)*.30+(n(point*.47+vec2(3.,8.))-.5)*.75)*smoothstep(.55,.80,raw_height);
  // The banks of a mouth carry the beach upstream, and no lawn lies under water.
- sand=max(sand,1.-smoothstep(.86,1.50,raw_height+shore_variation*.30+(brush-.5)*.34));
+ vec2 wet_edge=mix(vec2(.86,1.50),vec2(.55,1.04),proximity);
+ sand=max(sand,1.-smoothstep(wet_edge.x,wet_edge.y,raw_height+shore_variation*.30+(brush-.5)*.34));
  sand*=1.-.94*beach_turf;
  float relief=mix(0.5,ground.a,near_amount)+chip_relief;
  float tide=smoothstep(.02,.84,raw_height+(brush-.5)*.18);

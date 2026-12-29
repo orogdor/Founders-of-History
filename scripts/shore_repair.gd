@@ -5,7 +5,7 @@ extends RefCounted
 const Aside=preload("res://scripts/aside.gd")
 const Coast=preload("res://scripts/coastal_placement.gd")
 const Builder=preload("res://scripts/harbor_builder.gd")
-const SHORE:=1 # raise this when the shape of the coast changes
+const SHORE:=2 # raise this when the shape of the coast changes
 
 static func stranded(dock:Dictionary,surface:Callable,ocean:Callable)->bool:
 	if dock.get("riverBankV276",false) or not dock.has("shoreAngle"):return false

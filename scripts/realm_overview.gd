@@ -28,7 +28,7 @@ static func header_goods(category:String,stock:Dictionary)->Array:
 	return ["bread"] if ranked.is_empty() else ranked
 
 static func scope(game:Dictionary,local_id:int,cargo:Dictionary={})->Dictionary:
-	var summary:={"cities":[],"stock":{},"local":false,"settler":false,"population":0.,"pantry":0.,"access":0,"target":0,"totals":{"food":0.,"materials":0.,"luxury":0.,"science":0.}}
+	var summary:={"cities":[],"stock":{},"local":false,"settler":false,"population":0.,"pantry":0.,"family_meals":0.,"food_minutes":INF,"access":0,"target":0,"totals":{"food":0.,"materials":0.,"luxury":0.,"science":0.}}
 	var age:=int(game.ages[0])
 	var known:Array=game.research[0].known
 	var groups:={"materials":MATERIALS,"luxury":goods("luxury")}
@@ -41,6 +41,10 @@ static func scope(game:Dictionary,local_id:int,cargo:Dictionary={})->Dictionary:
 		var household:Dictionary=city.get("wellbeingHouseholds",{})
 		if household.is_empty():household=Needs.household_snapshot(city)
 		summary.pantry+=float(household.get("food",0.))
+		summary.family_meals+=Needs.family_meals(city)
+		if summary.local:
+			if not household.has("foodDemand"):household=Needs.household_snapshot(city)
+			summary.food_minutes=Needs.minutes_to_shortage(Needs.food_total(realm.resources),household)
 		summary.population+=science.population
 		summary.access+=Access.available(realm,"luxury",age).size()
 		summary.target+=int(Access.DATA.data.needs[age].luxury)

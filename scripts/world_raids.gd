@@ -2,6 +2,7 @@ class_name WorldRaids
 extends RefCounted
 const Aside=preload("res://scripts/aside.gd")
 const Discoveries=preload("res://scripts/world_discoveries.gd")
+const Rural=preload("res://scripts/ai_rural.gd")
 const Watch=preload("res://scripts/civic_watch.gd")
 const Kinds=preload("res://scripts/raid_kinds.gd")
 const INTERVAL:=420.0
@@ -256,7 +257,37 @@ static func raid_site(town:Dictionary,raid:Dictionary)->Dictionary:
 	return town if c==int(town.c) and r==int(town.r) else town.get("districts",{}).get(match_key,town)
 
 static func raid_label(town:Dictionary,site:Dictionary)->String:
-	return str(town.name) if not site.has("districtOf") else "%s nearby village (%d, %d)" % [str(town.name),int(site.c),int(site.r)]
+	if not site.has("districtOf"):return str(town.name)
+	return str(town.name)+location_suffix(town,site)
+
+# The simulation and the map button use zero-based cells, the HUD starts at 1.
+static func location_suffix(town:Dictionary,site:Dictionary)->String:
+	var kind:=""
+	if site.has("economy") and site.economy.has("buildings"):
+		kind=Rural.village_kind(town,site)
+	if kind.is_empty():kind="District"
+	return TranslationServer.translate(" · %s (%d, %d)") % [TranslationServer.translate(kind),int(site.c)+1,int(site.r)+1]
+
+# Old saves contain already formatted messages in both the notice board and
+# the event log. Only rewrite the exact former label, never the map target.
+static func restore_labels(state:Dictionary)->void:
+	var old:RegEx
+	for entries:Array in [state.get("townNoticeBoardV1",{}).get("items",[]),state.get("events",[])]:
+		for entry:Variant in entries:
+			if not entry is Dictionary:continue
+			var message:=str(entry.get("text",""))
+			if not " nearby village (" in message:continue
+			if old==null:old=RegEx.create_from_string(" nearby village [(]([0-9]+), ([0-9]+)[)]")
+			var found:=old.search(message)
+			if found==null:continue
+			var c:=int(found.get_string(1))
+			var r:=int(found.get_string(2))
+			var key:="%d:%d"%[c,r]
+			for town:Dictionary in state.get("cities",[]):
+				if not message.left(found.get_start()).ends_with(str(town.name)):continue
+				var site:Dictionary=town.get("districts",{}).get(key,{"c":c,"r":r})
+				entry.text=message.replace(found.get_string(),location_suffix(town,site))
+				break
 
 static func position(state: Dictionary,raid: Dictionary) -> Dictionary:
 	var town: Dictionary={}

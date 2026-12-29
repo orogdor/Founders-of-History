@@ -1013,7 +1013,10 @@ func refresh_stores()->void:
 		if key=="food":
 			var food_rate:Variant=Overview.trend(snapshot,"food")
 			if food_rate!=null:rows.append([tr("Meals in city stores"),Overview.amount(snapshot.totals.food),null,"food"])
-			rows.append([tr("Meals in homes"),Overview.amount(snapshot.pantry)])
+			rows.append([tr("Meals delivered to homes"),Overview.amount(snapshot.pantry)])
+			rows.append([tr("Meals owned by families"),Overview.amount(snapshot.family_meals)])
+			if snapshot.local:
+				rows.append([tr("Until shortage without restocking"),tr("%.1f min")%snapshot.food_minutes])
 			rows.append([tr("Water"),Overview.amount(snapshot.stock.get("water",0.)),art("ui-art-v263_res_water"),"water"])
 		if key=="luxury":
 			rows.append([tr("Luxury foods available to families"),"%d / %d"%[snapshot.access,snapshot.target]])
