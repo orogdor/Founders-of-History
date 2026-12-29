@@ -517,6 +517,166 @@ const QUESTS := [
 		"stages": ["Weigh up the three obstacles", "Solve the main problem", "Share the remaining work among the residents", "Check that the fair is ready"],
 		"outcome": "How the fair goes depends on how many obstacles were solved before it starts.",
 	},
+	{
+		"id": "lost_factor",
+		"name": "The missing factor",
+		"issuer": "Caravan master",
+		"mode": "rescue",
+		"target": "Merchant",
+		"reward": 13,
+		"xp": 31,
+		"age": 1,
+		"site": "forest",
+		"count": 1,
+		"needs": [
+			"trading_post"
+		],
+		"asset": "merchant",
+		"summary": "A pack mule returned alone to the trading post. Follow its tracks through the woods.",
+		"stages": [
+			"Find the mule tracks",
+			"Bring the factor home"
+		],
+		"outcome": "The factor is back. A road scout has joined the hero."
+	},
+	{
+		"id": "ruin_blade",
+		"name": "The blade beneath the lintel",
+		"issuer": "Swordsmith",
+		"mode": "recover",
+		"target": "Patterned blade",
+		"reward": 15,
+		"xp": 36,
+		"age": 2,
+		"site": "ruins",
+		"count": 1,
+		"needs": [
+			"smith"
+		],
+		"asset": "chests",
+		"summary": "The smith remembers a broken sword in the old ruins. Leave the settlers’ relic untouched.",
+		"stages": [
+			"Reach the recorded ruins",
+			"Retrieve the broken blade",
+			"Have the smith reforge it"
+		],
+		"outcome": "The smith reforged the patterned blade for the hero."
+	},
+	{
+		"id": "cave_watch",
+		"name": "Echoes under the ridge",
+		"issuer": "Village elder",
+		"mode": "investigate",
+		"target": "Cave mouth",
+		"reward": 16,
+		"xp": 36,
+		"age": 2,
+		"site": "cave",
+		"count": 2,
+		"needs": [
+			"barracks"
+		],
+		"asset": "landmark",
+		"summary": "An elder asks for a safe way past a dragon cave. Observe the approaches without touching its hoard.",
+		"stages": [
+			"Locate the cave",
+			"Mark two approaches",
+			"Tell the watch"
+		],
+		"outcome": "The watch has marked the dangerous approach to the cave."
+	},
+	{
+		"id": "held_riders",
+		"name": "The road captives",
+		"issuer": "Watch captain",
+		"mode": "rescue",
+		"target": "Captured courier",
+		"reward": 16,
+		"xp": 36,
+		"age": 2,
+		"site": "forest",
+		"count": 2,
+		"needs": [
+			"barracks"
+		],
+		"asset": "resident",
+		"summary": "Two couriers vanished after a robbery. Recover them before the next convoy leaves.",
+		"stages": [
+			"Search the woodland tracks",
+			"Free both couriers",
+			"Bring them to the watch"
+		],
+		"outcome": "The two couriers returned to the watch."
+	},
+	{
+		"id": "road_escort",
+		"name": "The fair convoy",
+		"issuer": "Guild carrier",
+		"mode": "escort",
+		"target": "Travelling trader",
+		"reward": 13,
+		"xp": 31,
+		"age": 1,
+		"site": "settlement",
+		"count": 1,
+		"needs": [
+			"market"
+		],
+		"asset": "cart",
+		"summary": "A carrier needs company from a neighbouring town to the market.",
+		"stages": [
+			"Reach the neighbouring town",
+			"Meet the carrier",
+			"Escort the carrier to market"
+		],
+		"outcome": "The carrier reached the market safely."
+	},
+	{
+		"id": "false_scales",
+		"name": "False weights at the inn",
+		"issuer": "Innkeeper",
+		"mode": "investigate",
+		"target": "Forged weight",
+		"reward": 18,
+		"xp": 41,
+		"age": 3,
+		"site": "settlement",
+		"count": 2,
+		"needs": [
+			"inn"
+		],
+		"asset": "keys",
+		"summary": "Traders suspect a crooked broker. Compare the weights at the inn and the guild stall.",
+		"stages": [
+			"Listen at the inn",
+			"Check the two weights",
+			"Identify the forged set"
+		],
+		"outcome": "The keeper exposed the false weights and warned other travellers."
+	},
+	{
+		"id": "lists",
+		"name": "The guild tournament",
+		"issuer": "Guild marshal",
+		"mode": "fair",
+		"target": "Trial",
+		"reward": 19,
+		"xp": 41,
+		"age": 3,
+		"site": "settlement",
+		"count": 3,
+		"needs": [
+			"guildhall"
+		],
+		"asset": "fair",
+		"summary": "The guild invites a wandering champion to the lists.",
+		"stages": [
+			"Register with the marshal",
+			"Pass three trials",
+			"Collect the pennant"
+		],
+		"outcome": "The hero won a pennant in the guild tournament."
+	},
 ]
 
 

@@ -91,6 +91,7 @@ static func stats(hero: Dictionary) -> Dictionary:
 	var coat:=int(BODY.get(body,0))
 	var cap:=int(HEAD.get(head,0))
 	var attack_gear:=2*int(gear.weapon)+(1 if coat<=2 else 0)
+	if hero.has("patternBlade"):attack_gear+=1
 	var head_def:=cap+int(gear.head)-1 if cap>0 else 0
 	var body_def:=coat+int(gear.body)-1 if coat>0 else 0
 	if hero.get("carapaceArmourV1",{}) is Dictionary and int(hero.get("carapaceArmourV1",{}).get("shells",0))==10 and bool(hero.carapaceArmourV1.get("equipped",true)):

@@ -221,6 +221,7 @@ static func options(w:Variant,state:Dictionary,hub:Dictionary,markets:Array)->Ar
 		offer.score=(float(offer.margin)-(1.+distance*.06))/(2.+distance)
 		# Prefer realizing sales over filling the store with expensive stock.
 		if offer.sell:offer.score*=1.4
+		if offer.score>0. and offer.market.city.get("townPolicy","")=="fair":offer.score*=1.25
 	offers.sort_custom(func(a,b):return a.score>b.score)
 	return offers
 

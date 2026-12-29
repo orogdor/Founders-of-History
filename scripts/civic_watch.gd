@@ -57,6 +57,7 @@ static func local_posts(town:Dictionary,site:Dictionary)->Array:
 static func patrol_strength(town:Dictionary,site:Dictionary)->int:
 	var count:=0
 	for post:Dictionary in local_posts(town,site):count+=int(post.count)
+	if count>0 and town.get("townPolicy","")=="watch":count+=3
 	return count
 
 # Same capital selection as national research: first surviving city of the faction.

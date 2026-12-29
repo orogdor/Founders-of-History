@@ -236,7 +236,7 @@ func _process(delta: float) -> void:
 	elif kind=="journal":
 		if journal_board:
 			var entries:=TownNotices.items(host.game)
-			stamp="board:"+str(floori(host.game.time/60.))+":"+str(entries[0].id if not entries.is_empty() else 0)+":"+str(TownNotices.unread(host.game))
+			stamp="board:"+str(floori(host.game.time/30.))+":"+str(entries[0].id if not entries.is_empty() else 0)+":"+str(TownNotices.unread(host.game))
 		else:
 			var logs:=0
 			for c in host.game.cities:
@@ -665,6 +665,32 @@ func populate_hero_actions(entry:Dictionary,actions:HFlowContainer,column:VBoxCo
 	actions.add_child(notice_button(tr("Hire for %d gold") % int(hero.quote),respond_to_hero.bind(entry,"contract")))
 	actions.add_child(notice_button(tr("Decline"),respond_to_hero.bind(entry,"declined")))
 
+const Days=preload("res://scripts/town_days.gd")
+
+func decide_local(entry:Dictionary,choice:String)->void:
+	var city:=TownNotices.city_for(host.game,int(entry.city))
+	if not Days.choose(host.game,city,entry,choice):
+		host.update_status(tr("The request expired or the town lacks supplies."),false)
+	rebuild()
+
+func council_buttons(entry:Dictionary,body:Label,actions:HFlowContainer)->void:
+	var city:=TownNotices.city_for(host.game,int(entry.city))
+	var choice:=str(entry.get("decision",""))
+	if int(city.get("team",-1))!=0 or not Days.active(city,entry,host.game.time):
+		body.text+="  ·  "+(tr(Days.CHOICES[choice][0]) if Days.CHOICES.has(choice) else tr("Closed"))
+		return
+	body.text+="  ·  "+tr("%d min left")%ceili((float(entry.until)-host.game.time)/60.)
+	var stock:Dictionary=Days.realm(city).resources
+	for key:String in Days.PROJECTS[entry.topic].slice(1):
+		var policy:Array=Days.CHOICES[key]
+		var caption:=tr("%s · %d %s")%[tr(policy[0]),policy[2],tr(str(policy[1]).capitalize())]
+		var button:=notice_button(caption,decide_local.bind(entry,key))
+		button.tooltip_text=tr(policy[3])
+		button.disabled=float(stock.get(policy[1],0))<float(policy[2])
+		actions.add_child(button)
+		body.text+="\n"+tr(policy[0])+" · "+tr(policy[3])
+	actions.add_child(notice_button(tr("Let it pass"),decide_local.bind(entry,"pass")))
+
 func populate_notice_items(feed:VBoxContainer)->void:
 	var entries:=TownNotices.items(host.game)
 	if entries.is_empty():
@@ -692,7 +718,8 @@ func populate_notice_items(feed:VBoxContainer)->void:
 		var actions:=HFlowContainer.new()
 		actions.add_theme_constant_override("h_separation",5)
 		column.add_child(actions)
-		if entry.kind=="treaty":
+		if entry.kind=="council":council_buttons(entry,body,actions)
+		elif entry.kind=="treaty":
 			if TownNotices.live_offer(host.game,entry):
 				var minutes:=ceili((float(entry.until)-host.game.time)/60.)
 				actions.add_child(notice_button(tr("Review offer · %d min")%minutes,notice_action.bind(entry,"treaty")))

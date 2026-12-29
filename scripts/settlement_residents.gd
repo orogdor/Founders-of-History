@@ -263,6 +263,9 @@ static func routine(person: Dictionary, life: Dictionary, now: float) -> Diction
 	var base := baseline_routine(person, life, now)
 	if life.has("cultureGuestsV1") or life.has("cultureReturnV1"):
 		base=Attendance.plan(person,life,now,base,home_for(person,life))
+	if life.has("localDay") and not life.has("cultureGuestsV1") and not life.has("cultureReturnV1"):
+		var errand:=preload("res://scripts/daily_town.gd").errand(person,life,now,base)
+		if not errand.is_empty():return errand
 	var plan:=Leisure.plan(person,life,now,base)
 	if life.has("places") and not life.has("cultureGuestsV1") and not life.has("cultureReturnV1"):
 		plan=preload("res://scripts/daily_town.gd").plan(person,life,now,plan,home_for(person,life))
@@ -483,9 +486,9 @@ static func move_resident(state: Dictionary, site: Dictionary, person: Dictionar
 		if plan.activity == "panic":
 			until = minf(until, float(person.until))
 		else:
-			if life.has("commons") or int(life.get("places",{}).get("age",0))>=3:
+			if life.has("commons") or life.has("localDay") or int(life.get("places",{}).get("age",0))>=3:
 				var actual:=fposmod(480.+start,1440.)
-				for edge in [420.,480.,720.,780.,900.,1020.,1080.,1140.,1200.,1440.]:
+				for edge in [420.,480.,540.,660.,720.,780.,900.,1020.,1080.,1140.,1200.,1440.]:
 					if actual+.00001<edge:
 						until=minf(until,start+edge-actual)
 						break

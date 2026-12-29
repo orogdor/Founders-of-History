@@ -261,14 +261,17 @@ static func education(city: Dictionary, building_kinds: Variant = null, known: A
 	for entry:Dictionary in sources:multiplier*=float(entry.factor)
 	return {"count":sources.size(),"multiplier":multiplier,"sources":sources}
 
+static func local_study(city:Dictionary)->float:
+	return 1.1 if city.get("townPolicy","") in ["craft","scout"] else 1.
+
 static func city_science(city: Dictionary, known: Array = []) -> Dictionary:
 	var population := science_population(city)
 	var base := population * POINTS_PER_RESIDENT
 	var schools:=education(city,null,known)
-	var local:float=base*schools.multiplier
+	var local:float=base*schools.multiplier*local_study(city)
 	var discovery_multiplier := knowledge_multiplier(known)
 	return {"population":population,"base":base,"institutions":schools.count,"sources":schools.sources,
-		"educationMultiplier":schools.multiplier,"discoveryMultiplier":discovery_multiplier,
+		"educationMultiplier":schools.multiplier*local_study(city),"discoveryMultiplier":discovery_multiplier,
 		"buildings":local-base,"discoveries":local*(discovery_multiplier-1.),"total":local*discovery_multiplier}
 
 static func science_rate(state: Dictionary, team: int, facts: Variant = null) -> float:
@@ -283,7 +286,7 @@ static func science_rate(state: Dictionary, team: int, facts: Variant = null) ->
 	for city:Dictionary in state.get("cities",[]):
 		if city.team!=team or city.get("districtOf")!=null:continue
 		if facts!=null:facts.cities.append(city)
-		total+=science_population(city)*float(education(city,kinds,known).multiplier)
+		total+=science_population(city)*float(education(city,kinds,known).multiplier)*local_study(city)
 	return total * POINTS_PER_RESIDENT * knowledge_multiplier(known)
 
 const EUREKAS := ["hunting", "fishing", "forestry", "bronze", "settlement", "woodworking", "shipbuilding", "agriculture", "milling", "iron", "smelting", "navigation", "civics", "horsemanship", "printing", "steelmaking", "steam_engine", "electricity", "combustion"]

@@ -244,7 +244,7 @@ func reparent_for_tile(parent: Node) -> void:
 	reparenting_tile=false
 
 func set_tile_focus(focused: bool) -> void:
-	if focused and is_instance_valid(village_life):village_life.actor_limit=12
+	if focused and is_instance_valid(village_life):village_life.actor_limit=preload("res://scripts/village_life.gd").CENTRE_LIMIT
 	if focused and not initial_canopy:ForestFill.remember(self,main_scene())
 
 ## How far the camera is from the edge of this tile, along the ground. A tile does not lose
@@ -916,7 +916,7 @@ func _process(delta: float) -> void:
 	if is_instance_valid(village_life):
 		var host:=main_scene()
 		var full: bool=village_life.actor_limit>2
-		village_life.actor_limit=12 if host!=null and host.detail_root==self or camera_gap(camera)<(92.0 if full else 70.0) else 2
+		village_life.actor_limit=preload("res://scripts/village_life.gd").CENTRE_LIMIT if host!=null and host.detail_root==self or camera_gap(camera)<(92.0 if full else 70.0) else 2
 
 func update_nature_lod(root: Node3D,camera: Camera3D) -> void:
 	if not is_instance_valid(root) or not root.is_inside_tree():return
@@ -2550,7 +2550,7 @@ func retire_worker(key:Variant)->void:
 	smooth_points.erase(str(key))
 
 func update_workers(city: Dictionary,time: float,age:=0,nav=null) -> void:
-	port_view.update(self,city,time,age)
+	port_view.update(self,city,time,age,nav)
 	people_spacing.cells.clear()
 	people_spacing.bind_doors(city.economy.get("buildings",[]),nav)
 	for i in builder_people.size():

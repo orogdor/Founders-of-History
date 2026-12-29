@@ -11,7 +11,7 @@ static func animate(parent: Node3D,time: float,moving: bool,q: Dictionary,clock:
 	var active:=clock-float(q.get("actionAt",-99.0))<2.2
 	var work:=""
 	if active and not moving:
-		work=String({"pickup":"quest_pickup","attack":"attack","repair":"build","negotiate":"negotiate","scout":"scout_around","drive":"drive_off","escort":"drive_off","rescue":"rescue"}.get(action,""))
+		work=String({"pickup":"quest_pickup","attack":"attack","repair":"build","negotiate":"negotiate","scout":"scout_around","drive":"drive_off","escort":"drive_off","rescue":"rescue","fair":"watch_scan","investigate":"scout_around"}.get(action,""))
 	var body:=parent.get_node_or_null("HeroActor") as Node3D
 	# Both hands are needed (or an open hand is polite): the weapon is put away for a moment.
 	if body!=null and body.has_meta("held_weapon") and not parent.has_meta("reading"):
@@ -29,6 +29,15 @@ static func animate(parent: Node3D,time: float,moving: bool,q: Dictionary,clock:
 		People.animate(parent,time,moving)
 
 static func piece(key: String,seed:int)->Node3D:
+	if key=="ruin_blade":
+		var blade:=Node3D.new()
+		var kit:=preload("res://scripts/harbor_kit.gd").new(2,seed)
+		kit.m.pole(Vector3(-.2,.06,0),Vector3(0,.06,0),.032,.032,"timber")
+		kit.m.pole(Vector3(0,.06,-.12),Vector3(0,.06,.12),.018,.018,"iron",Color("d9a153"))
+		kit.m.box(Vector3(.27,.06,0),Vector3(.54,.034,.08),"iron",Color("bcc8cd"))
+		kit.m.pole(Vector3(.67,.069,.11),Vector3(.9,.06,.16),.046,.003,"iron",Color("c4d2d7"))
+		kit.install(blade,"BrokenBlade")
+		return blade
 	if key=="crab":return Crab.make(seed)
 	if key=="crab_shell":return Crab.shell(seed)
 	if key=="wolf":
@@ -110,6 +119,44 @@ static func offset(item: Dictionary)->Vector3:
 static func arrange(node:Node3D,p:Vector3,height:Callable)->void:
 	p.y=float(height.call(p.x,p.z));node.position=p
 
+# Scouts stay with the expedition. Couriers and other rescued travellers
+# only accompany it while the incident owns an actual carried person.
+static func companions(scene:Node3D,live:Dictionary,hero:Dictionary,q:Dictionary,actor:Node3D,age:int,ground:Callable,elapsed:float)->void:
+	var group:=[]
+	if hero.has("roadScout"):group.append(["Scout"+str(int(hero.id)),"hunter"])
+	if q.get("key","") in ["lost_factor","held_riders","road_escort"]:
+		for item:Dictionary in q.get("objects",[]):
+			if item.status=="carried":group.append(["Escort"+str(int(q.id))+"_"+str(int(item.ordinal)),"trading_post"])
+	for i in group.size():
+		var id:String=group[i][0]+"_"+str(age)
+		var guest:=scene.get_node_or_null(id) as Node3D
+		if guest==null:
+			guest=Humans.create("man",age,group[i][1],id.hash())
+			guest.name=id
+			guest.scale=Vector3.ONE*1.66*Humans.size_factor(guest)
+			Humans.own_clips(guest)
+			guest.set_meta("travel_motion",People.Motion.new())
+			scene.add_child(guest)
+		live[id]=true
+		var place:=actor.position+Basis(Vector3.UP,actor.rotation.y)*Vector3(1.02 if i%2 else -1.02,0.,-.83-floorf(i*.5)*1.12)
+		arrange(guest,place,ground)
+		var walking:bool=not hero.get("path",[]).is_empty()
+		guest.rotation.y=actor.rotation.y if walking else atan2(actor.position.x-place.x,actor.position.z-place.z)
+		guest.get_meta("travel_motion").apply(guest,elapsed+.64*i,walking,"talk" if not walking else "")
+
+static func position_for(state:Dictionary,q:Dictionary,tile:Vector2i)->Vector3:
+	if q.get("key","") not in ["lists","false_scales","road_escort","held_riders","lost_factor","ruin_blade","cave_watch"]:return Vector3.ZERO
+	var city:=Quests.town(state,int(q.city))
+	if city.is_empty() or Vector2i(city.c,city.r)!=tile:return Vector3.ZERO
+	var issuer:String=Quests.Catalog.get_quest(q.key).needs[0]
+	for b:Dictionary in city.economy.buildings:
+		if b.get("type","")!=issuer or not b.get("ready",false) or float(b.get("hp",0))<=0.:continue
+		var d:=preload("res://scripts/local_navigation.gd").door(b)
+		var front:=Vector2(d.x-b.x,d.z-b.z).normalized()
+		var p:=Vector2(d.x,d.z)+front*2.2-front.orthogonal()*1.7
+		return Vector3(p.x,0.,p.y)
+	return Vector3.ZERO
+
 static func track_detail(root: Node3D,state: Dictionary,tile: Vector2i,clock: float,elapsed: float,ground: Callable)->void:
 	var scene:=root.get_node_or_null("HeroCommissionActors") as Node3D
 	if scene==null:
@@ -130,9 +177,9 @@ static func track_detail(root: Node3D,state: Dictionary,tile: Vector2i,clock: fl
 		if actor==null:
 			actor=Node3D.new();actor.name=key;scene.add_child(actor)
 			People.add_hero(actor,Campaign.look(state,hero),Campaign.age_for(state,hero),int(hero.id))
-			actor.scale=Vector3.ONE/0.415
-			var label:=Label3D.new();label.name="HeroName";label.text=str(hero.name);label.position.y=.92;label.font_size=35
-			label.pixel_size=.007;label.billboard=BaseMaterial3D.BILLBOARD_ENABLED;actor.add_child(label)
+			actor.scale=Vector3.ONE*1.66/.415
+			var label:=Label3D.new();label.name="HeroName";label.text=str(hero.name);label.position.y=.541;label.font_size=35
+			label.pixel_size=.0042;label.billboard=BaseMaterial3D.BILLBOARD_ENABLED;actor.add_child(label)
 		if reading:
 			var relic:=actor.get_node_or_null("CarriedRelic")
 			if relic!=null:relic.queue_free()
@@ -152,19 +199,21 @@ static func track_detail(root: Node3D,state: Dictionary,tile: Vector2i,clock: fl
 			for person in actor.get_meta("world_people",[]):person.motion.apply(person.node,elapsed,false,"read_board")
 			readers+=1
 			actor.set_meta("reading",true)
+			companions(scene,live,hero,q,actor,Campaign.age_for(state,hero),ground,elapsed)
 			continue
 		if actor.has_meta("reading"):
 			var weapon:=actor.find_child("MasterWeapon",true,false) as Node3D
 			if weapon!=null:weapon.show()
-			actor.scale=Vector3.ONE/.415
+			actor.scale=Vector3.ONE*1.66/.415
 			var nameplate:=actor.get_node("HeroName") as Label3D
-			nameplate.pixel_size=.007
+			nameplate.pixel_size=.0042
 			nameplate.modulate=Color.WHITE
-			nameplate.position.y=.92
+			nameplate.position.y=.541
 			actor.remove_meta("reading")
 		var face:=float(q.get("actionHeading",0.0))
 		actor.rotation.y=face
-		arrange(actor,Vector3.ZERO,ground)
+		arrange(actor,position_for(state,q,tile),ground)
+		companions(scene,live,hero,q,actor,Campaign.age_for(state,hero),ground,elapsed)
 		var bag:=actor.get_node_or_null("CarriedRelic") as Node3D
 		if int(q.progress)>0 and bag==null and q.key in ["crab_shell","family_heirloom","potter_cargo"]:
 			bag=piece("pottery" if q.key=="potter_cargo" else q.key,int(q.id))
@@ -201,7 +250,7 @@ static func track_detail(root: Node3D,state: Dictionary,tile: Vector2i,clock: fl
 			var since:=clock-float(item.get("defeatedAt",-100.0))
 			var falling:=kind=="crab_shell" and status=="ground" and since<1.8
 			if falling:kind="crab"
-			if not (kind in ["wolf","rat"] and status=="alive" or kind=="crab" and (status=="alive" or falling) or kind in ["crab_shell","family_heirloom","pottery"] and status=="ground"):continue
+			if not (kind in ["wolf","rat"] and status=="alive" or kind=="crab" and (status=="alive" or falling) or kind in ["crab_shell","family_heirloom","pottery","ruin_blade"] and status=="ground"):continue
 			var id:="Item"+str(item.id).replace("/","_")+"_"+kind;live[id]=true
 			var prop:=scene.get_node_or_null(id) as Node3D
 			if prop==null:

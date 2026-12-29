@@ -73,6 +73,12 @@ func exercise(d:Dictionary,do_reload:bool,aid:bool)->void:
   check(hero.has("carapaceArmourV1"),"tailor finished one actual armour reward")
   check(was_helped and int(hero.loyalty.get("10",{}).get("rank",0))==1,"aid improved local loyalty")
   check(is_equal_approx(float(Q.stock(city).bread),26.0),"sent four bread once")
+ if d.id=="lost_factor":check(int(hero.get("roadScout",{}).get("quest",-1))==id,"the missing factor earns the actual travelling scout")
+ if d.id=="lists":check(int(hero.get("guildPennants",0))==1,"one pennant per completed tournament")
+ if d.id=="ruin_blade":
+  var without:=hero.duplicate(true)
+  without.erase("patternBlade")
+  check(int(Q.XP.stats(hero).attack)==int(Q.XP.stats(without).attack)+1,"the recovered weapon affects combat once")
  if d.id=="family_heirloom":
   check(int(q.delivered)==1 and q.objects.size()==1 and q.objects[0].owner==q.objects[0].originalOwner,"actual item and owner conserved")
  if d.id=="potter_cargo":
@@ -80,10 +86,10 @@ func exercise(d:Dictionary,do_reload:bool,aid:bool)->void:
  print("QUEST ",d.id," status=",q.status," time=",state.time," paid=",paid," xp=",xp," amount=",q.get("delivered",-1))
 func run()->void:
  var args:=OS.get_cmdline_user_args()
- if not ProjectSettings.load_resource_pack(args[0],false):quit(5);return
+ if not args.is_empty() and not ProjectSettings.load_resource_pack(args[0],false):quit(5);return
  C=load("res://scripts/hero_quest_catalog.gd");Q=load("res://scripts/hero_quests.gd");H=load("res://scripts/roaming_heroes.gd")
  I=load("res://scripts/hero_quest_incident.gd");V=load("res://scripts/hero_quest_view.gd")
- var data: Array=C.all();check(data.size()==30,"catalog size")
+ var data: Array=C.all();check(data.size()==37,"catalog size")
  for d:Dictionary in data:exercise(d,d.id=="crab_shell",d.id=="crab_shell")
  var stage:=fixture()
  var map:Array=[]

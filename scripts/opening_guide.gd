@@ -151,7 +151,20 @@ func _process(delta: float) -> void:
 	if first_city == null or int(first_city.id) != int(city.id):
 		hide()
 		return
+	var request:Dictionary=city.get("councilRequest",{})
+	if not request.is_empty() and host.game.time-float(city.get("foundedAt",0))<2700.:
+		var days=preload("res://scripts/town_days.gd")
+		for notice:Dictionary in days.Board.items(host.game):
+			if notice.read or not days.active(city,notice,host.game.time):continue
+			menu_phase="council"
+			set_panel(tr("Town council"),tr(days.PROJECTS[request.key][0]),days.objective(city,host.game.time))
+			set_buttons(tr("Review choices"),hud.dock_menu.open_notice_board,tr("Later"),defer_council.bind(notice))
+			return
 	show_settlement(city)
+
+func defer_council(notice:Dictionary)->void:
+	notice.read=true
+	hide()
 
 func focus_project() -> void:
 	if menu_phase=="uduoru":

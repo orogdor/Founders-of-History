@@ -13,6 +13,8 @@ const LONERS:=["bear","tiger","polar_bear","wolf","moose"]
 const LAST_ZOOM:=34.0
 const SMOKE_ZOOM:=60.0
 var host: Node
+const Activity=preload("res://scripts/atlas_activity.gd")
+var activity:=Activity.new()
 var stamp:=""
 var clock:=0.0
 var layers: Dictionary={}
@@ -32,11 +34,15 @@ static func random(c: int,r: int,seed: int,salt: int) -> float:
 
 func _process(delta: float) -> void:
 	if host==null or host.game.is_empty() or host.world_mesh_samples==null:return
-	visible=not host.detail_mode
+	visible=not host.detail_mode and host.battle_view==null
 	if not visible:return
 	clock+=delta
-	if clock>.5:
-		clock=0.0;survey()
+	if clock>.5 or activity.last_vision!=int(host.game.get("visionRevision",0)):
+		clock=0.0
+		var old:=activity.plumes.duplicate()
+		activity.sample(self)
+		survey()
+		if old!=activity.plumes:puff()
 	look()
 	var now:float=host.elapsed
 	animate(now)
@@ -106,13 +112,17 @@ func puff() -> void:
 		multi.mesh=kit.commit();smoke.multimesh=multi;smoke.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		smoke.custom_aabb=AABB(Vector3(-400,-5,-400),Vector3(800,60,800))
 		var paint:=ShaderMaterial.new();paint.shader=preload("res://scripts/work_smoke.gdshader");smoke.material_override=paint;add_child(smoke)
-	smoke.multimesh.instance_count=fires.size();smoke.visible=not fires.is_empty()
-	for i in fires.size():smoke.multimesh.set_instance_transform(i,Transform3D(Basis.IDENTITY,spot(fires[i],.05)))
+	var points:=fires+activity.plumes
+	if smoke.multimesh.instance_count!=points.size():smoke.multimesh.instance_count=points.size()
+	smoke.visible=not points.is_empty()
+	for i in points.size():smoke.multimesh.set_instance_transform(i,Transform3D(Basis.IDENTITY,spot(points[i],.05)))
 
 static func mesh(name: String) -> Mesh:
 	if meshes.has(name):return meshes[name]
 	var made:Mesh
-	if name=="whale" or name=="gull" or name=="fish" or name=="spout":
+	if name in Activity.TYPES:
+		made=Activity.mesh(name)
+	elif name=="whale" or name=="gull" or name=="fish" or name=="spout":
 		var kit:=Art.Kit.new()
 		if name=="whale":
 			kit.blob(Vector3(0,.0,0),Vector3(2.6,.72,.80),Color("6f8b9c"),Art.CLOTH,0,5,9,1,.04)
@@ -193,9 +203,10 @@ func animate(now: float) -> void:
 			var blow:=smoothstep(.22,.26,t)*(1.0-smoothstep(.30,.36,t))
 			if blow>.02:spouts.append(Transform3D(Basis.from_scale(Vector3(1,blow,1)*.17*grow),place+Vector3(cos(heading),0,sin(heading))*.13*grow+Vector3.UP*.07*grow))
 		lists.gull=gulls;lists.fish=fish;lists.whale=backs;lists.spout=spouts
+	activity.draw(self,lists,now,grow)
 	migrate(now,lists,grow)
 	if smoke!=null:
-		smoke.visible=not fires.is_empty() and host.zoom<SMOKE_ZOOM
+		smoke.visible=smoke.multimesh.instance_count>0 and host.zoom<SMOKE_ZOOM
 		smoke.material_override.set_shader_parameter("clock",now);smoke.material_override.set_shader_parameter("daylight",clampf(1.0-absf(host.daylight_hour()-13.0)/9.0,.0,1.0));smoke.material_override.set_shader_parameter("size",grow)
 	for name:String in layers:
 		if not lists.has(name) or lists[name].is_empty():layers[name].hide()

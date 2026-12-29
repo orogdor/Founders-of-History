@@ -78,6 +78,9 @@ func render() -> void:
 			xp.tooltip_text="%d / %d XP" % [int(d.xp),int(d.nextXp)]
 			box.add_child(xp)
 		label(box,tr("Experience %d · Attack %d · Protection %d · Health %d") % [d.xp,d.attack,d.defense,d.maxHp])
+		if h.has("roadScout"):label(box,tr("Companion · road scout · hears requests two tiles farther away and speeds up fieldwork"))
+		if h.has("patternBlade"):label(box,tr("Reforged blade · +1 attack"))
+		if h.has("guildPennants"):label(box,tr("Tournament pennants · %d")%int(h.guildPennants))
 		var grades: Dictionary=d.gear
 		label(box,tr("Gear grades: weapon %d, helmet %d, body %d, shield %d") % [grades.get("weapon",0),grades.get("head",0),grades.get("body",0),grades.get("shield",0)])
 		if not str(d.nextUpgrade).is_empty():

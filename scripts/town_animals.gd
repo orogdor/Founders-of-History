@@ -21,6 +21,7 @@ const DOG_ALERT:=3.5
 var view: Node3D                 # detail_view (display_height)
 var homes: Dictionary={}         # maja võti -> {hens: Array, dog: Dictionary}
 var stamp:Array=[]
+var unsettled:=false
 
 static func noise(a: int,b: int) -> float:
 	var h: int=((a*73856093)^(b*19349663))&0x7fffffff
@@ -59,6 +60,7 @@ func update(city: Dictionary,time: float,delta: float,nav,era: int,hour: float,p
 		if entry.has("x"):next_stamp.append(Vector2(entry.x,entry.z))
 	if next_stamp!=stamp:rebuild(houses,nav,era);stamp=next_stamp
 	var night: bool=hour>=21.0 or hour<6.0
+	unsettled=bool(city.get("residentLife",{}).get("raining",false)) or bool(city.get("townDays",{}).get("alarm",false))
 	for key in homes:
 		var home: Dictionary=homes[key]
 		var near: bool=Vector2(eye.x,eye.z).distance_to(home.house)<SHOW_DISTANCE
@@ -124,6 +126,9 @@ func step_hen(hen: Dictionary,home: Dictionary,time: float,delta: float,nav,peop
 		var goal:=at+away*1.5
 		if goal.distance_to(anchor)>3.5:goal=anchor+(goal-anchor).limit_length(3.5)
 		hen.target=goal;speed=1.5
+	elif unsettled:
+		hen.target=anchor
+		speed=.98
 	elif time>=float(hen.next):
 		hen.next=time+2.0+noise(int(time),int(hen.phase*100))*3.0
 		var p:=anchor+Vector2.from_angle(noise(int(time*3.0),int(hen.phase*31))*TAU)*noise(int(time*5.0),7)*1.6

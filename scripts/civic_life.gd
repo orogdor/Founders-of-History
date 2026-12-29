@@ -7,6 +7,11 @@ const Districts=preload("res://scripts/district_context.gd")
 const Shifts=preload("res://scripts/resident_shifts.gd")
 const Families=preload("res://scripts/resident_families.gd")
 const LABELS:={
+	"draw_water":"Drawing water","rinse_linen":"Washing linen","mend_net":"Mending a net","sort_grain":"Sorting grain",
+	"count_goods":"Checking cargo","quay_trade":"Bargaining","watch_brief":"Reporting to the watch","trail_news":"Sharing news of the road",
+	"share_bread":"Sharing bread","family_chat":"Talking with neighbours","patch_clothes":"Mending clothes",
+	"knapping":"Shaping flint","bronze_trade":"Exchanging bronze","inspect_arms":"Inspecting arms","guild_talk":"Trading guild news",
+	"read_news":"Reading a broadsheet","shift_change":"Changing shifts","city_commute":"Meeting commuters",
 	"shelter":"Sheltering from rain","loading":"Loading freight","parade":"Marching on parade","drink":"Drinking at the inn",
 	"shopping":"Choosing goods at the market","show_goods":"Showing goods at the market","fire_chat":"Talking by the fire",
 	"square_chat":"Talking in the square","relax":"Resting on a bench",

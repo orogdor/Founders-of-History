@@ -96,6 +96,7 @@ func connect_landing(view:Node3D,link:Dictionary,points:Array[Vector2],buildings
 		break
 
 var porters:Dictionary={}
+var street:Node3D
 
 func office(view:Node3D,origin:Vector3,yaw:float)->Node3D:
 	var post:=Node3D.new()
@@ -189,7 +190,16 @@ func quayside(view:Node3D,city:Dictionary,buildings:Array,time:float,age:int,use
 					fire.scale.y=.94+.09*sin(time*6.6)+.06*sin(time*11.31)
 					fire.rotation.y=time*1.21
 
-func update(view:Node3D,city:Dictionary,time:float,age:int)->void:
+func update(view:Node3D,city:Dictionary,time:float,age:int,nav=null)->void:
+	if view.has_method("main_scene") and view.is_inside_tree():
+		var host:Node=view.main_scene()
+		if host!=null and host.detail_root==view:
+			if not is_instance_valid(street):
+				street=preload("res://scripts/street_scene.gd").new()
+				street.name="TownLife"
+				street.host=host
+				view.add_child(street)
+			street.refresh(city,age,nav)
 	var used:={}
 	var buildings:Array=city.economy.get("buildings",[])
 	update_frontage(view,city,buildings,age)

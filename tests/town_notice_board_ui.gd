@@ -43,5 +43,25 @@ func run()->void:
 	var event:Dictionary=Notices.items(scene.game)[0]
 	dock.notice_action(event,"map")
 	check(scene.selected==Vector2i(event.c,event.r),"Map action actually focuses event coordinates")
-	print("TOWN_NOTICE_UI 8 checks, ",failures," failures")
+	var days=preload("res://scripts/town_days.gd")
+	var stock:Dictionary=days.realm(town).resources
+	town.erase("councilRequest")
+	town.erase("councilWork")
+	stock.wood=12.
+	stock.bread=0.
+	scene.game.time+=1.
+	days.offer(scene.game,town,"commons")
+	var request:Dictionary=Notices.items(scene.game)[0]
+	dock.open_notice_board()
+	var clicked:=false
+	var disabled:=false
+	for button:Button in dock.row.find_children("*","Button",true,false):
+		if button.text.begins_with("Shared meal"):disabled=button.disabled
+		if button.text.begins_with("Apprentices") and not button.disabled:
+			clicked=true
+			button.pressed.emit()
+	check(clicked and disabled,"Only affordable projects can be chosen")
+	check(stock.wood==6. and town.get("townPolicy","")=="craft","A click sponsors the chosen project once")
+	check(not days.choose(scene.game,town,request,"craft") and stock.wood==6.,"Replayed click rejected")
+	print("TOWN_NOTICE_UI 11 checks, ",failures," failures")
 	quit(0 if failures==0 else 1)

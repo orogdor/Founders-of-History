@@ -55,6 +55,7 @@ static func town_age(state: Dictionary,city: Dictionary)->int:
 static func building(city: Dictionary,id: String) -> bool:
 	for b: Dictionary in city.get("economy",{}).get("buildings",[]):
 		if str(b.get("type",b.get("kind","")))!=id or b.get("virtual",false):continue
+		if not b.get("ready",true) or float(b.get("hp",1.))<=0. or b.get("disabled",false) or b.get("shopClosed",false):continue
 		if b.get("underConstruction",false) or b.get("under_construction",false) or b.get("planned",false):continue
 		if b.has("progress") and float(b.progress)<1.0:continue
 		return true
@@ -62,6 +63,8 @@ static func building(city: Dictionary,id: String) -> bool:
 
 static func applicable(state: Dictionary,city: Dictionary,d: Dictionary)->bool:
 	if town_age(state,city)<int(d.get("age",1)) or city.get("districtOf")!=null:return false
+	if d.id=="held_riders" and float(state.get("time",0))-float(city.get("lastAmbush",{}).get("time",-4000.))>900.:return false
+	if d.id=="lists" and city.get("townPolicy","") not in ["festival","fair"]:return false
 	for need: String in d.get("needs",[]):
 		if not building(city,need):return false
 	var item: String=CARGO.get(str(d.id),"")
@@ -88,13 +91,22 @@ static func water_near(grid: Array,width: int,c:int,r:int)->bool:
 static func choose_sites(state: Dictionary,city: Dictionary,d: Dictionary,grid: Array,width: int,pathfinder: Callable,valid_step: Callable)->Array:
 	var team:=int(city.team)
 	var kind:=str(d.get("site","land"))
+	if kind in ["ruins","cave"]:
+		# Use the recorded landmark without taking a relic or awakening a dragon.
+		var places:Array=state.get("landmarks",[]) if kind=="ruins" else state.get("mythicWorld",{}).get("sites",[])
+		for site:Dictionary in places:
+			if site.get("kind","")!=("ruins" if kind=="ruins" else "dragon") or site.get("cleared",false):continue
+			if distance(city,site)>SITE_RADIUS or at(city,site):continue
+			var target:={"c":int(site.c),"r":int(site.r),"count":int(d.count)}
+			if valid_step.call(target) and route(city,target,team,pathfinder) is Array and route(target,city,team,pathfinder) is Array:return [target]
+		return []
 	if kind=="settlement" and d.get("mode") not in ["escort","negotiate"]:
 		return [{"c":int(city.c),"r":int(city.r),"count":int(d.count)}]
 	if kind=="settlement":
 		var nearby: Array=state.get("cities",[]).filter(func(other):return int(other.id)!=int(city.id) and distance(city,other)<=SITE_RADIUS)
 		nearby.sort_custom(func(a,b):return distance(city,a)<distance(city,b))
 		for other: Dictionary in nearby:
-			if route(city,other,team,pathfinder) is Array:return [{"c":int(other.c),"r":int(other.r),"count":int(d.count)}]
+			if route(city,other,team,pathfinder) is Array and route(other,city,team,pathfinder) is Array:return [{"c":int(other.c),"r":int(other.r),"count":int(d.count)}]
 		return []
 	var candidates: Array=[]
 	for dz in range(-SITE_RADIUS,SITE_RADIUS+1):
@@ -199,7 +211,21 @@ static func observe(state: Dictionary,grid: Array,width: int,pathfinder: Callabl
 		if town_age(state,city)<1 or city.get("districtOf")!=null:continue
 		if int(counts.get(int(city.id),0))>=MAX_ACTIVE:continue
 		examined+=1
-		for d: Dictionary in definitions:
+		# Give timely requests a chance before a festival ends. Keep the
+		# original order for the remaining commissions and a unique ID per town.
+		var pool:=definitions.duplicate()
+		var wishes:Array=["held_riders","lists"]
+		if city.get("townPolicy","")=="fair":wishes.append("road_escort")
+		if city.get("townDays",{}).get("kind","")=="trade":wishes.append("lost_factor")
+		if building(city,"inn"):wishes.append("false_scales")
+		if building(city,"smith"):wishes.append("ruin_blade")
+		for i in range(wishes.size()-1,-1,-1):
+			for item:Dictionary in definitions:
+				if item.id==wishes[i]:
+					pool.erase(item)
+					pool.push_front(item)
+					break
+		for d: Dictionary in pool:
 			if sys.used.has(str(int(city.id))+":"+str(d.id)) or not applicable(state,city,d):continue
 			var sites:=choose_sites(state,city,d,grid,width,pathfinder,valid_step)
 			if not sites.is_empty() and not spawn(state,city,d,sites,now,pathfinder).is_empty():
@@ -213,6 +239,7 @@ static func offer(state: Dictionary,hero: Dictionary,pathfinder: Callable)->Dict
 		var city:=town(state,int(q.city))
 		if city.is_empty() or int(city.team)!=int(q.team):continue
 		var reach:=SITE_RADIUS+2 if city.get("localDeeds",{}).has("trail_signs") else SITE_RADIUS
+		if hero.has("roadScout"):reach+=2
 		if distance(hero,city)>reach:continue
 		if int(hero.get("age",0))<int(q.age):continue
 		var home:=town(state,int(hero.get("home",-1)))
@@ -303,7 +330,7 @@ static func work(state: Dictionary,q: Dictionary,hero: Dictionary,city: Dictiona
 	var update: Dictionary=Incidents.work(q,hero,d,now)
 	q.stageText=str(update.get("detail",q.stageText))
 	q.progress=clampi(int(q.get("delivered",0))+int(update.get("carry",q.progress)),0,int(q.count))
-	q.due=now+(3.2 if q.key=="crab_shell" else 5.2)
+	q.due=now+(3.2 if q.key=="crab_shell" else 4.4 if hero.has("roadScout") else 5.2)
 	q.actionAt=now
 	if q.key not in FLAGSHIP and update.get("advanced",false):
 		var prompts: Array=d.get("stages",[])
@@ -344,6 +371,12 @@ static func finish(state: Dictionary,q: Dictionary,hero: Dictionary,city: Dictio
 	q.status="done";q.needsHelp=false;q.ended=now
 	q.progress=int(q.delivered) if q.mode in ["recover","hunt"] and int(q.delivered)>0 else int(q.count)
 	q.stageText="Commission completed.";q.outcome=str(d.get("outcome","Job done."))
+	if q.get("aidCredited",false):city.heroTalesCount=int(city.get("heroTalesCount",0))+1
+	if q.key=="lost_factor" and not hero.has("roadScout"):
+		hero.roadScout={"town":int(city.id),"quest":int(q.id)}
+	if q.key=="ruin_blade":
+		hero.patternBlade={"town":int(city.id),"quest":int(q.id)}
+	if q.key=="lists":hero.guildPennants=int(hero.get("guildPennants",0))+1
 	if LEGACIES.has(q.key):
 		if not city.has("localDeeds"):city.localDeeds={}
 		city.localDeeds[q.key]=int(q.id)

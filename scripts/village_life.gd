@@ -68,7 +68,9 @@ var actors: Array=[]
 var spacing := preload("res://scripts/person_spacing.gd").new()
 const NO_ROUTE:=Vector3i(0,0,-2)
 var cursor:=0
-var actor_limit:=12
+const LOCAL_ACTS:={"draw_water":"shopping","rinse_linen":"weave","mend_net":"sew","sort_grain":"work","count_goods":"shopping","quay_trade":"trade","watch_brief":"watch_scan","trail_news":"talk","share_bread":"shopping","family_chat":"talk","patch_clothes":"sew","knapping":"dress_stone","bronze_trade":"trade","inspect_arms":"watch_scan","guild_talk":"talk","read_news":"study","shift_change":"talk","city_commute":"talk"}
+const CENTRE_LIMIT:=16
+var actor_limit:=CENTRE_LIMIT
 var resident_dialog:AcceptDialog
 var selected_resident:=-1
 var dialog_refresh:=-1.
@@ -95,7 +97,7 @@ func setup(owner: Node,id: String,tile: Vector2i,tile_heights: Array,owner_team:
 				Residents.prepare(site,float(host.game.get("time",0)),int(host.game.ages[team]) if team>=0 and team<host.game.get("ages",[]).size() else 0)
 				break
 	if site.is_empty():return
-	actor_limit=2 if nearby else 12
+	actor_limit=2 if nearby else CENTRE_LIMIT
 	refresh_people()
 
 ## Two visible districts share one city roster. The simulation changes tile
@@ -189,13 +191,18 @@ func refresh_people() -> void:
 	var today:=float(host.game.time)
 	if people.size()>actor_limit and actor_limit>=8 and site.residentLife.has("commons"):
 		for k in people.size():
-			if present.size()>=actor_limit-2:break
+			if present.size()>=actor_limit-4:break
 			var p:Dictionary=people[k]
 			var child:=Residents.Families.child(p,today)
 			var limit:=2 if child else 8
 			var seat:=Residents.Leisure.priority(p,site.residentLife.commons,today,child)
 			if seat>=limit or k in present:continue
 			if Terrain.contains_local(Vector2(p.x,p.z)-tile_offset):present.append(k)
+	if actor_limit>2 and site.residentLife.has("localDay"):
+		for k in people.size():
+			if present.size()>=actor_limit-1:break
+			if k in present or not LOCAL_ACTS.has(people[k].get("activity","")):continue
+			if Terrain.contains_local(Vector2(people[k].x,people[k].z)-tile_offset):present.append(k)
 	for k in people.size():
 		if present.size()>=actor_limit:break
 		if k in present:continue
@@ -783,6 +790,7 @@ func _process(delta: float) -> void:
 			elif act=="work":action="talk"
 			elif plan.get("groundSeated",false):action="sit"
 		if visiting:action={"square_chat":"talk","loading":"shopping","drink":"talk","eat":"talk","parade":"watch_scan"}.get(act,act)
+		if visiting and LOCAL_ACTS.has(act):action=LOCAL_ACTS[act]
 		if visiting and CivicArt.STUDY_PROPS.has(act):action="shopping" if act=="rail_parcel" else "study"
 		if moving:action="play" if plan.get("chasing",false) and act=="play" else ""
 		elif path.is_empty():action=""

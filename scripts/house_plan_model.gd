@@ -2044,6 +2044,9 @@ static func from_design(design: Dictionary,variation:=0,compact:=false) -> Node3
     for mesh in item.find_children("*","MeshInstance3D",true,false):
      mesh.visibility_range_end=75.
      mesh.visibility_range_end_margin=5.
+ # A background rebuild may have yielded while the foreground needed the
+ # same house. Keep one template and give this caller the unshared model.
+ if model_cache.has(key):return source
  model_cache[key]=source;cache_order.append(key)
  while cache_order.size()>24:
   var oldest:String=cache_order.pop_front();model_cache[oldest].free();model_cache.erase(oldest)

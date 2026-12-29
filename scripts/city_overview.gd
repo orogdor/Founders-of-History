@@ -775,6 +775,15 @@ func refresh() -> void:
   if not b.get("ready",false) and float(b.get("hp",0))>0:unfinished+=1
  var lines:=PackedStringArray(["In build queue: %d / 12" % unfinished,"Town extent: %d × %d%s" % [extent,extent," · growth at %s residents" % str(next) if next!=null else " · largest"],"Needs: food %d / %d · luxuries %d / %d" % [needs.foods.size(),int(needs.need.food),needs.luxuries.size(),int(needs.need.luxury)],"Happiness %d / 100 · population growth factor %.2f" % [roundi(needs.happiness),needs.happiness_growth],tr("First food shortage in %.1f min at current stocks · water stock %.1f min") % [needs.food_minutes,needs.water_minutes],"Food variety %d%% · comforts %d%% · housing %d%%" % [roundi(needs.diet*100),roundi(needs.comfort*100),roundi(needs.housing*100)]])
  lines.append(tr("Town life · happiness bonus %+.1f / 6 before limits") % float(needs.town_life))
+ var pulse:Dictionary=city.get("townDays",{})
+ if not pulse.is_empty():
+  var days=preload("res://scripts/town_days.gd")
+  lines.insert(0,tr("%s · %s · public trust %d/4")%[tr(days.TITLES[pulse.kind]),tr(days.ERA[int(pulse.age)][0]),int(city.get("councilTrust",0))])
+  if city.has("councilWork"):
+   var option:Array=days.CHOICES[city.councilWork.action]
+   lines.insert(1,tr("%s · %d s left")%[tr(option[0]),maxi(0,ceili(float(city.councilWork.until)-host.game.time))]+" · "+tr(option[3]))
+  for note:Dictionary in city.get("councilPast",[]).slice(0,2):
+   lines.append(tr(days.CHOICES[note.action][0])+" · "+(tr("Goal reached") if note.success else tr("Goal missed")))
  var clothes:Dictionary=needs.clothing
  lines.append(tr("Supplied with clothing %d%% · quality %s · effect on happiness %+.1f") % [roundi(float(clothes.coverage)*100),str(roundi(float(clothes.quality)))+"/100" if int(clothes.count)>0 else "—",0. if absf(float(clothes.happiness))<.05 else float(clothes.happiness)])
  var income: Dictionary=city.get("caravanIncome",{})

@@ -84,7 +84,7 @@ static func review(state:Dictionary,city:Dictionary)->void:
 	var notice:=Society.review(city,now,happiness,reliability)
 	if not notice.is_empty():Supply.record(city,now,notice)
 	var unrest:=Society.stage(city)
-	city.appeal=happiness-18.*float(city.get("resistance",0.))+minf(12.,jobs*2.)*reliability-city.warWeariness-(25. if not safe else 0.)-10.*(1.-reliability)-6.*unrest+float(city.get("villageAppeal",0.))
+	city.appeal=happiness+(10. if city.get("townPolicy","")=="shelter" else 0.)-18.*float(city.get("resistance",0.))+minf(12.,jobs*2.)*reliability-city.warWeariness-(25. if not safe else 0.)-10.*(1.-reliability)-6.*unrest+float(city.get("villageAppeal",0.))
 	if int(city.team)>0:
 		if unrest>0 and now>=float(city.get("reliefUntil",0.)):
 			var relief:=Society.AID*Society.recipients(city).size()

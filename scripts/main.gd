@@ -2098,6 +2098,8 @@ func update_merchant_markers() -> void:
 		elif mode in ["rail","air"]:PeriodFreight.update_freight(icon,mode,cargo,float(CELL_SIZE))
 		elif mode!="sea":WorldMarkerModels.animate(icon,elapsed,not cargo.path.is_empty())
 		icon.position=position
+		icon.set_meta("travelling",moving)
+		icon.set_meta("refugees",bool(cargo.get("refugee",false)))
 		if is_same(cargo,followed_merchant):
 			following=true
 			show_merchant_focus(position)
@@ -4337,6 +4339,7 @@ func process_game(delta: float) -> void:
 			if int(home.team)==0 and home.has("villageOrderV1"):
 				preload("res://scripts/village_charter.gd").tick(self,home)
 	TownNotices.observe(game)
+	preload("res://scripts/town_days.gd").tick(game,self)
 	resident_simulation.tick(game,delta,peace,city_runtimes)
 	if migration_active():follow_migration_band()
 	else:end_migration()
