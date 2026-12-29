@@ -20,7 +20,7 @@ const DOG_ALERT:=3.5
 
 var view: Node3D                 # detail_view (display_height)
 var homes: Dictionary={}         # maja võti -> {hens: Array, dog: Dictionary}
-var stamp:=""
+var stamp:Array=[]
 
 static func noise(a: int,b: int) -> float:
 	var h: int=((a*73856093)^(b*19349663))&0x7fffffff
@@ -52,8 +52,11 @@ func update(city: Dictionary,time: float,delta: float,nav,era: int,hour: float,p
 	var houses: Array=[]
 	for b: Dictionary in city.get("economy",{}).get("buildings",[]):
 		if str(b.get("type","")) in HOUSES and b.get("ready",false) and float(b.get("hp",1))>0 and absf(float(b.x))<112.5 and absf(float(b.z))<97.5:houses.append(b)
-	var next_stamp:="%d:%d" % [era,houses.size()]   # uuesti ainult siis, kui majad muutuvad (mitte iga navigatsiooni muutusega)
-	for b in houses:next_stamp+=":%d,%d" % [roundi(float(b.x)),roundi(float(b.z))]
+	var next_stamp:Array=[era]
+	for b in houses:
+		next_stamp.append(Vector3(b.x,b.z,b.get("buildingRotationV228",0.)))
+		var entry:Dictionary=b.get("landEntry",b.get("accessEntry",{}))
+		if entry.has("x"):next_stamp.append(Vector2(entry.x,entry.z))
 	if next_stamp!=stamp:rebuild(houses,nav,era);stamp=next_stamp
 	var night: bool=hour>=21.0 or hour<6.0
 	for key in homes:
@@ -67,16 +70,21 @@ func update(city: Dictionary,time: float,delta: float,nav,era: int,hour: float,p
 			if near:step_dog(home.dog,time,delta,nav,people,night)
 
 func rebuild(houses: Array,nav,era: int) -> void:
-	for key in homes:
-		for hen in homes[key].hens:(hen.node as Node3D).queue_free()
-		if not homes[key].dog.is_empty():(homes[key].dog.node as Node3D).queue_free()
-	homes.clear()
+	# A coat seed can collide. Preserve the actual occupants of all other
+	# yards (and their current pose) when a house is built or demolished.
+	var previous:=homes
+	homes={}
 	for b: Dictionary in houses:
 		var house:=Vector2(float(b.x),float(b.z))
 		var seed:=roundi(float(b.x)*31.0+float(b.z)*17.0)
 		var door_d: Dictionary=Navigation.door(b)
 		var door:=Vector2(float(door_d.x),float(door_d.z))
-		var home:={"house":house,"door":door,"hens":[],"dog":{}}
+		if homes.has(house):continue
+		if previous.has(house) and previous[house].door==door and previous[house].era==era:
+			homes[house]=previous[house]
+			previous.erase(house)
+			continue
+		var home:={"era":era,"house":house,"door":door,"hens":[],"dog":{}}
 		var anchor: Variant=yard(nav,house,door) if era>=1 else null
 		if anchor!=null:
 			for i in posmod(seed,4)+(1 if era>=2 else 0):
@@ -90,7 +98,10 @@ func rebuild(houses: Array,nav,era: int) -> void:
 			var spot:=door+(door-house).normalized()*0.9
 			if not nav.is_open(spot.x,spot.y):spot=door
 			home.dog={"node":dog,"bed":spot,"at":spot,"target":spot,"next":40.0+noise(seed,7)*40.0,"heading":atan2((door-house).x,(door-house).y),"mode":"rest"}
-		homes[str(seed)]=home
+		homes[house]=home
+	for home in previous.values():
+		for hen in home.hens:(hen.node as Node3D).queue_free()
+		if not home.dog.is_empty():(home.dog.node as Node3D).queue_free()
 
 func ground(p: Vector2) -> float:
 	return maxf(0.0,float(view.display_height(p.x,p.y)))
@@ -122,10 +133,11 @@ func step_hen(hen: Dictionary,home: Dictionary,time: float,delta: float,nav,peop
 	if at.distance_to(target)>0.03:
 		if speed==0.0:speed=0.35 if time>=float(hen.flee_until) else 1.5
 		var next:=at.move_toward(target,speed*delta)
-		if nav.is_open(next.x,next.y):at=next
+		if nav.is_open(next.x,next.y):
+			hen.heading=lerp_angle(float(hen.heading),atan2(target.x-at.x,target.y-at.y),1.-exp(-delta*10.))
+			moving=next!=at
+			at=next
 		else:hen.target=at
-		moving=true
-		hen.heading=lerp_angle(float(hen.heading),atan2(target.x-at.x,target.y-at.y),minf(1.0,delta*10.0))
 	hen.at=at
 	var node: Node3D=hen.node
 	node.position=Vector3(at.x,ground(at),at.y);node.rotation.y=float(hen.heading)
@@ -146,16 +158,21 @@ func step_dog(dog: Dictionary,time: float,delta: float,nav,people: Array,night: 
 	if dog.mode=="roam" and at.distance_to(target)<0.1:
 		if target==bed:dog.mode="rest"
 		else:dog.target=bed;target=bed
-	if at.distance_to(target)>0.1 and not alert:
+	var node:Dog=dog.node
+	var player:AnimationPlayer=node.animal.get_meta("animal_player") if node.animal.has_meta("animal_player") else null
+	# Request a standing pose first. The dog must not slide along the
+	# ground during the 1.5 s rise clip.
+	var waking:=player!=null and (player.assigned_animation in ["lie","lie_down"] or (player.assigned_animation=="rise" and player.is_playing()))
+	if at.distance_to(target)>0.1 and not alert and not waking:
 		var next:=at.move_toward(target,1.3*delta)
-		if nav.is_open(next.x,next.y):at=next
+		if nav.is_open(next.x,next.y):
+			dog.heading=lerp_angle(float(dog.heading),atan2(target.x-at.x,target.y-at.y),1.-exp(-delta*8.))
+			moving=next!=at
+			at=next
 		else:dog.target=bed
-		moving=true
-		dog.heading=lerp_angle(float(dog.heading),atan2(target.x-at.x,target.y-at.y),minf(1.0,delta*8.0))
 	elif alert:
-		dog.heading=lerp_angle(float(dog.heading),atan2((person as Vector2).x-at.x,(person as Vector2).y-at.y),minf(1.0,delta*5.0))
+		dog.heading=lerp_angle(float(dog.heading),atan2((person as Vector2).x-at.x,(person as Vector2).y-at.y),1.-exp(-delta*5.))
 	dog.at=at
-	var node: Node3D=dog.node
 	node.position=Vector3(at.x,ground(at),at.y)
 	node.rotation.y=float(dog.heading)
-	(node as Dog).act("walk" if moving else "sit" if alert else "sniff" if dog.mode=="roam" else "lie",time)
+	node.act("walk" if moving else "sit" if alert else "sniff" if dog.mode=="roam" else "lie",time)

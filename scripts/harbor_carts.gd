@@ -4,12 +4,14 @@ extends RefCounted
 ## landing time in the save. It never amends cargo, duties or city stock.
 const Models=preload("res://scripts/merchant_models.gd")
 const Humans=preload("res://scripts/human_factory.gd")
+const AnimalMotion=preload("res://scripts/animal_motion.gd")
 const Motion=preload("res://scripts/human_motion.gd")
 const SPEED:=[1.,1.62,1.8,2.1,2.3,3.8,4.4]
 var track:=Curve2D.new()
 var stamp:=0
 var convoy:Node3D
 var vehicle:Node3D
+var animal:Node3D
 var driver:Node3D
 var motion:RefCounted
 var model_key:=0
@@ -20,6 +22,7 @@ func clear()->void:
 	convoy=null
 	vehicle=null
 	driver=null
+	animal=null
 	motion=null
 	dispatched=-INF
 
@@ -39,7 +42,8 @@ func make(view:Node3D,city:Dictionary,era:int)->void:
 	vehicle=Models.make(false,era,int(city.team),false)
 	convoy.add_child(vehicle)
 	if era>=5:return
-	var animal:Node3D=preload("res://scripts/beasts.gd").make("ox" if era<=2 else "horse",int(city.c)+int(city.r))
+	animal=preload("res://scripts/beasts.gd").make("ox" if era<=2 else "horse",int(city.c)+int(city.r))
+	animal.name="DraughtAnimal"
 	animal.position.z=2.67 if era==4 else 2.25
 	convoy.add_child(animal)
 	var key:="dray/%s/%s"%[city.c,city.r]
@@ -80,10 +84,17 @@ func update(view:Node3D,city:Dictionary,time:float,age:int,last_load:float,kind:
 	var y:=float(view.display_height(point.x,point.y))
 	convoy.visible=y>0.
 	if not convoy.visible:return
+	# A paused view must hold the exact gait and wheel/suspension pose.
+	if time==float(convoy.get_meta("last_update",-INF)):return
+	var dt:=time-float(convoy.get_meta("last_update",-INF))
+	convoy.set_meta("last_update",time)
 	convoy.position=Vector3(point.x,y+.045,point.y)
-	convoy.rotation.y=atan2(axis.x,axis.y)
+	var heading:=atan2(axis.x,axis.y)
+	convoy.rotation.y=lerp_angle(convoy.rotation.y,heading,1.-exp(-dt*12.)) if dt>0. and dt<.4 else heading
 	var stepping:=distance>0. and distance<length
 	var moved:=absf(distance-float(convoy.get_meta("progress",distance)))
 	convoy.set_meta("progress",distance)
 	Models.update(vehicle,{kind:1.} if distance<length else {},time,moved,false,stepping)
+	if is_instance_valid(animal):
+		AnimalMotion.pose(animal,"pull" if stepping else "idle",time,float(posmod(stamp,37))*.13)
 	if is_instance_valid(driver):motion.apply(driver,time,stepping,"lead" if stepping else "",1.,motion.distance_at(point))

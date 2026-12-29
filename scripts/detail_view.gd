@@ -118,6 +118,7 @@ var foraging_seal:Node3D
 var people_spacing := preload("res://scripts/person_spacing.gd").new()
 var worker_models: Dictionary = {}
 var worker_motions: Dictionary = {}
+var field_shift_start:Dictionary={}
 static var vertex_materials: Dictionary = {}
 static var baked_buildings: Dictionary = {}
 var vertex_color_surfaces: Dictionary = {}
@@ -189,6 +190,7 @@ var hall_model: Node3D
 var builder_person: Node3D
 var builder_people: Array[Node3D]=[]
 var builder_motions: Array=[]
+var builder_keys:Array[String]=[]
 var local_estuaries:Array=[]
 var trainer_person: Node3D
 var trainer_motion=Motion.new()
@@ -1686,27 +1688,56 @@ var newcomers:=1000000
 
 func update_builder(city: Dictionary,time: float,age:=0) -> void:
 	var agents: Array=city.get("builderAgents",[])
-	while builder_people.size()<agents.size() and newcomers>0:
-		newcomers-=1
-		var builder_key:="builder:%d" % builder_people.size()
-		var person: Node3D=Humans.resident(Humans.pick_body(builder_key,"builder"),age,"builder",Humans.stable_hash(builder_key),city);person.scale=Vector3.ONE*1.66;add_child(person)
-		Humans.equip_job(person,"builder",age)
-		var pack:=Equipment.load_for(person,"builder");if pack!=null:person.set_meta("job_load",pack)
-		builder_people.append(person);builder_motions.append(Motion.new())
-	if not builder_people.is_empty():builder_person=builder_people[0]
+	# The visible list is filtered by district. When one builder crosses
+	# the border, the remaining people keep their rigs and stride phase.
+	var visible_agents:Array[Dictionary]=[]
+	for index in agents.size():
+		var worker:Dictionary=agents[index]
+		var count:=visible_agents.size()
+		var key:=str(worker.get("workerKey","builder:%d"%index))
+		if count>=builder_keys.size() or builder_keys[count]!=key:
+			var old:=builder_keys.find(key,count)
+			if old>=0:
+				builder_people.insert(count,builder_people.pop_at(old))
+				builder_motions.insert(count,builder_motions.pop_at(old))
+				builder_keys.insert(count,builder_keys.pop_at(old))
+			else:
+				if newcomers<=0:continue
+				newcomers-=1
+				var model:Node3D=Humans.resident(Humans.pick_body(key,"builder"),age,"builder",Humans.stable_hash(key),city)
+				model.scale=Vector3.ONE*1.66
+				add_child(model)
+				Humans.equip_job(model,"builder",age)
+				var pack:=Equipment.load_for(model,"builder")
+				if pack!=null:model.set_meta("job_load",pack)
+				builder_people.insert(count,model)
+				builder_motions.insert(count,Motion.new())
+				builder_keys.insert(count,key)
+		visible_agents.append(worker)
+	while builder_people.size()>visible_agents.size():
+		var retired:Node3D=builder_people.pop_back()
+		retired.hide()
+		retired.queue_free()
+		builder_motions.pop_back()
+		smooth_points.erase(builder_keys.pop_back())
+	builder_person=null if builder_people.is_empty() else builder_people[0]
 	for i in builder_people.size():
 		var person: Node3D=builder_people[i]
-		if i>=agents.size():person.visible=false;continue
-		var worker: Dictionary=agents[i];person.visible=worker.get("visible",true) and not worker.get("offDuty",false)
-		var shown:=smooth_point("builder:%d"%i,Vector2(worker.x,worker.z),time)
+		var worker: Dictionary=visible_agents[i]
+		person.visible=worker.get("visible",true) and not worker.get("offDuty",false)
+		if not person.visible:
+			smooth_points.erase(builder_keys[i])
+			continue
+		var shown:=smooth_point(builder_keys[i],Vector2(worker.x,worker.z),time)
 		person.position=Vector3(shown.x,display_height(shown.x,shown.y),shown.y)
-		turn_towards(person,float(worker.get("heading",0)),time)
+		person.rotation.y=float(worker.get("heading",0))
 		var action: String="carry" if maxf(float(worker.get("carried",0)),float(worker.get("materialLoad",0)))>0 else (str(worker.get("action","")) if worker.get("working",false) else "")
 		Humans.set_era(person,age)
 		if person.has_meta("job_tool"):person.get_meta("job_tool").visible=action!="carry" and Humans.tool_visible(person,age)
 		if person.has_meta("job_load"):person.get_meta("job_load").visible=action=="carry"
 		var motion: HumanMotion=builder_motions[i]
-		motion.apply(person,time,worker.get("moving",false),action,1.0,motion.distance_at(shown),step_support)
+		var distance:=motion.distance_at(shown)
+		motion.apply(person,time,walking_to_stop(motion,time,distance,worker),action,1.0,distance,step_support)
 		if person.visible and motion.impact:Feedback.work_sound(self,person.position,"chop")   # vasar puidul
 
 var shipyard_work=preload("res://scripts/shipyard_work.gd").new()
@@ -1731,7 +1762,17 @@ func inspect_wagon(point:Vector2,now:float)->void:
 	wagon_stop=point
 	wagon_until=now+.35
 
+# Adjacent district views take turns. Count the skipped simulation
+# time, without teleporting a patrol after a long visibility gap.
+var patrol_time:float=-1.
+func patrol_delta(now:float,frame_delta:float)->float:
+	var span:=now-patrol_time
+	var step:=span if patrol_time>=0. and span>=0. and span<=.35 else frame_delta
+	patrol_time=now
+	return step
+
 func update_civic_patrol(parent:Dictionary,site:Dictionary,now:float,dt:float,age:int,base:LocalNavigation)->void:
+	dt=patrol_delta(now,dt)
 	if patrol_revision!=base.revision or patrol_public_revision!=int(site.world.get("publicRevision",0)):
 		patrol_plan.plan(site,ramparts.patrol_spans)
 		patrol_revision=base.revision
@@ -1807,8 +1848,9 @@ func update_trainer(city: Dictionary,time: float,age:=0) -> void:
 	if trainer_person.has_meta("job_tool"):trainer_person.get_meta("job_tool").visible=Humans.tool_visible(trainer_person,age)
 	var at:=smooth_point("trainer",Vector2(worker.x,worker.z),time)
 	trainer_person.position=Vector3(at.x,display_height(at.x,at.y),at.y)
-	turn_towards(trainer_person,float(worker.get("heading",0)),time)
-	trainer_motion.apply(trainer_person,time,worker.get("moving",false),str(worker.get("action","")) if worker.get("working",false) else "")
+	trainer_person.rotation.y=float(worker.get("heading",0))
+	var distance:=trainer_motion.distance_at(at)
+	trainer_motion.apply(trainer_person,time,walking_to_stop(trainer_motion,time,distance,worker),str(worker.get("action","")) if worker.get("working",false) else "",1.,distance,step_support)
 	var fitting:bool=worker.get("working",false) and worker.get("action","")=="sew" and not city.get("training",[]).is_empty()
 	if fitting and trainer_person.has_meta("job_tool"):trainer_person.get_meta("job_tool").hide()
 	preload("res://scripts/equipment_fitting.gd").show(trainer_person,city.training[0] if fitting else {},fitting)
@@ -2401,10 +2443,19 @@ func update_wildlife(city: Dictionary,time: float,delta: float,nav: Variant,extr
 var sim_step:=0.0
 var smooth_points:Dictionary={}
 
+# Economy steps end before the last interpolated step or sidestep on
+# screen. Don't plant the feet and swing a tool while still travelling.
+static func walking_to_stop(motion:HumanMotion,time:float,distance:float,worker:Dictionary)->bool:
+	if worker.get("moving",false):return true
+	if motion.turn_time==null:return false
+	var dt:=time-float(motion.turn_time)
+	if dt==0.:return motion.state_moving
+	return dt>0. and dt<=.5 and distance>.16*dt and distance<=maxf(.35,dt*12.)
+
 func smooth_point(key:String,sim:Vector2,time:float)->Vector2:
 	if sim_step<=0.0:return sim
 	var entry:Array=smooth_points.get(key,[])
-	if entry.is_empty():
+	if entry.is_empty() or time<float(entry[2]):
 		if smooth_points.size()>4096:smooth_points.clear()
 		smooth_points[key]=[sim,sim,time,sim_step];return sim
 	if entry[1]!=sim:
@@ -2417,45 +2468,73 @@ func smooth_point(key:String,sim:Vector2,time:float)->Vector2:
 		entry[0]=shown;entry[1]=sim;entry[2]=time;entry[3]=lerpf(float(entry[3]),pace,.5) if gap<1.5 else pace
 	return (entry[0] as Vector2).lerp(entry[1],clampf((time-float(entry[2]))/float(entry[3]),0.0,1.0))
 
-## A person turns round in a few frames instead of snapping to the new heading.
-static func turn_towards(model:Node3D,heading:float,time:float)->void:
-	var last:float=model.get_meta("turned_at",-1.0);model.set_meta("turned_at",time)
-	var passed:=time-last
-	model.rotation.y=heading if last<0.0 or passed<0.0 or passed>.5 else lerp_angle(model.rotation.y,heading,1.0-exp(-passed*11.0))
-
 func play_deliveries(points: Array[Vector2]) -> void:
 	for at in points:Feedback.work_sound(self,Vector3(at.x,display_height(at.x,at.y),at.y),"delivery")
 
-func place_visible_person(model: Node3D, at: Vector2, key: String, nav) -> void:
-	if model.visible:
-		var offset: Vector2 = model.get_meta("standing_offset",Vector2.ZERO)
-		var shown := people_spacing.claim(at,key,at+offset,nav)
-		model.set_meta("standing_offset",shown-at)
-		at = shown
-	model.position = Vector3(at.x,step_support(at.x,at.y,model.position.y),at.y)
+func place_visible_person(model: Node3D, at: Vector2, key: String, nav, time: float) -> Vector2:
+	# Keep the reservation stable while moving to it. Only the displayed
+	# offset is eased, so a clear doorway never slows ordinary forward steps.
+	var offset: Vector2=model.get_meta("standing_offset",Vector2.ZERO)
+	var desired:=people_spacing.claim(at,key,at+offset,nav)
+	var dt:=time-float(model.get_meta("standing_at",time+1.))
+	var shown:=people_spacing.smooth_claim(at,desired,model.get_meta("standing_shown",Vector2.ZERO),dt,nav)
+	if nav!=null and dt>=0. and dt<=.5 and model.has_meta("standing_position"):
+		var previous:Vector2=model.get_meta("standing_position")
+		var gap:=previous.distance_squared_to(shown)
+		if gap>maxf(.000001,dt*dt*49.) and gap<36.:
+			shown=people_spacing.round_corner(previous,desired,dt,nav)
+	model.set_meta("standing_position",shown)
+	model.set_meta("standing_at",time)
+	model.set_meta("standing_offset",desired-at)
+	model.set_meta("standing_shown",shown-at)
+	model.position=Vector3(shown.x,step_support(shown.x,shown.y,model.position.y),shown.y)
+	return shown
 
 ## Work kinds whose workers are drawn in the town view.
 const SHOWN_WORKER_KINDS:={"lumber":true,"quarry":true,"hunter":true,"well":true,"fisher":true,"berries":true,"farm":true,"saw":true,"mill":true,"bakery":true,"study":true,"forester":true,"mine":true,"coppermine":true,"tinmine":true,"claypit":true,"gem_mine":true,"oilwell":true,"pottery_kiln":true,"mason":true,"bronze_foundry":true,"cartwright":true,"coal":true,"smelter":true,"smith":true,"scriptorium":true,"library":true,"academy":true,"vegetable_garden":true,"orchard":true,"dairy":true,"spice_garden":true,"coffee_farm":true,"flax_farm":true,"silk_farm":true,"dye_garden":true,"cocoa_farm":true,"rubber_farm":true,"weaver":true,"tailor":true,"jeweler":true,"silk_weaver":true,"perfumery":true,"chocolatier":true,"electronics_factory":true,"market_woman":true,"pasture":true,"school":true,"university":true,"monastery":true,"chapel":true,"observatory":true,"public_school":true,"high_school":true,"polytechnic":true,"laboratory":true,"printer":true,"nitrate":true,"powdermill":true,"steelworks":true,"engineworks":true,"refinery":true,"powerplant":true,"autofactory":true,"watermill":true,"windmill":true,"master_workshop":true,"armor_workshop":true}
+
+func retire_worker(key:Variant)->void:
+	worker_models[key].hide()
+	worker_models[key].queue_free()
+	worker_models.erase(key)
+	worker_motions.erase(key)
+	smooth_points.erase(str(key))
 
 func update_workers(city: Dictionary,time: float,age:=0,nav=null) -> void:
 	port_view.update(self,city,time,age)
 	people_spacing.cells.clear()
 	for i in builder_people.size():
 		var person := builder_people[i]
-		if person.visible: place_visible_person(person,Vector2(person.position.x,person.position.z),"builder:"+str(i),nav)
+		if person.visible: place_visible_person(person,Vector2(person.position.x,person.position.z),"builder:"+str(i),nav,time)
 	if trainer_person!=null and trainer_person.visible:
-		place_visible_person(trainer_person,Vector2(trainer_person.position.x,trainer_person.position.z),"trainer",nav)
+		place_visible_person(trainer_person,Vector2(trainer_person.position.x,trainer_person.position.z),"trainer",nav,time)
 	var workers: Dictionary=city.world.get("workers",{})
 	var buildings: Array=city.economy.get("buildings",[])
 	WorkshopMotion.clear_stale(self,workshop_stages,workers,buildings)
 	if not workshop_drives.mechanisms.is_empty():
 		workshop_drives.advance(workers,buildings,time,get_viewport().get_camera_3d() if is_inside_tree() else null)
-	for key in worker_models:
-		worker_models[key].visible=false
+	for key in field_shift_start.keys():
+		if not workers.has(key) or workers[key].get("kind","")!="farm":field_shift_start.erase(key)
+	# Do not hide and show every skeleton and all its attachments every
+	# frame. Keep the rig for a break, but retire a reassigned job slot.
 	for key in workers:
 		var worker: Dictionary=workers[key]
-		if worker.get("offDuty",false):continue
 		if not SHOWN_WORKER_KINDS.has(worker.get("kind","")):continue
+		if worker_models.has(key) and worker_models[key].get_meta("job_kind","")!=worker.kind:
+			retire_worker(key)
+		if worker.get("offDuty",false) or not worker.get("visible",true):
+			field_shift_start.erase(key)
+			if worker_models.has(key) and worker_models[key].visible:
+				worker_models[key].hide()
+				smooth_points.erase(str(key))
+			continue
+		# A sale can open a field job for just one economy tick before
+		# the store fills again. Wait for a sustained assignment before
+		# bringing a new crew on screen. Never delay simulation or harvest.
+		if worker.kind=="farm" and worker.has("building") and sim_step>0.:
+			if not field_shift_start.has(key) or time<float(field_shift_start[key]):
+				field_shift_start[key]=time
+			if time-float(field_shift_start[key])<minf(.6,sim_step*2.1):continue
 		if not worker_models.has(key):
 			if newcomers<=0:continue
 			newcomers-=1
@@ -2473,32 +2552,33 @@ func update_workers(city: Dictionary,time: float,age:=0,nav=null) -> void:
 					var fish: Node3D=load(fish_path).instantiate();fish.scale=Vector3.ONE*(0.35*0.6/0.990886/1.66)
 					fish.position=Vector3(0,1.0,0.4)/1.66;fish.visible=false;model.add_child(fish);model.set_meta("catch",fish)
 		var model: Node3D=worker_models[key]
-		turn_towards(model,float(worker.get("heading",0)),time)
-		model.visible=worker.get("visible",true)
+		model.rotation.y=float(worker.get("heading",0))
+		model.show()
 		var shown:=smooth_point(str(key),Vector2(worker.x,worker.z),time)
-		place_visible_person(model,shown,str(key),nav)
+		shown=place_visible_person(model,shown,str(key),nav,time)
 		var action: String="carry" if float(worker.get("carried",0))>0 else (str(worker.get("action","")) if worker.get("working",false) else "")
 		Humans.set_era(model,age)
-		if model.has_meta("job_tool"):model.get_meta("job_tool").visible=Humans.tool_visible(model,age)
-		if model.has_meta("job_tool") and (action=="carry" or (action in ["water","plant"] and worker.kind=="forester")):model.get_meta("job_tool").visible=false
 		if model.has_meta("job_load"):model.get_meta("job_load").visible=action=="carry" and worker.kind!="fisher"
-		if model.has_meta("catch"):model.get_meta("catch").visible=action=="carry"
 		if age==0 and worker.kind=="hunter" and worker.get("phase","")=="out" and worker.get("resourceId")!=null:
 			for prey in resources:
 				if int(prey.id)==int(worker.resourceId) and Vector2(float(prey.x)-float(worker.x),float(prey.z)-float(worker.z)).length()<14:action="stalk";break
 		if worker.kind=="farm":AnimalMotion.plough(worker,model,time)
 		var motion: HumanMotion=worker_motions[key]
 		var distance:=motion.distance_at(shown)
-		motion.apply(model,time,worker.get("moving",false),action,float(worker.get("workRate",1)),distance,step_support)
-		if WorkshopMotion.update(self,workshop_stages,model,str(key),worker,buildings,time,nav,display_height) and model.has_meta("job_tool"):
-			model.get_meta("job_tool").visible=false
+		var walking:=walking_to_stop(motion,time,distance,worker)
+		motion.apply(model,time,walking,action,float(worker.get("workRate",1)),distance,step_support)
+		var at_bench:=WorkshopMotion.update(self,workshop_stages,model,str(key),worker,buildings,time,nav,display_height,walking)
+		if model.has_meta("job_tool"):
+			model.get_meta("job_tool").visible=not at_bench and action!="carry" and not (action in ["water","plant"] and worker.kind=="forester") and Humans.tool_visible(model,age)
 		# kalur tõstab vahel saagi üles (töörütmi hold_up lõik)
-		if model.has_meta("catch") and action=="fishing":model.get_meta("catch").visible=motion.current_clip=="hold_up"
+		if model.has_meta("catch"):model.get_meta("catch").visible=action=="carry" or (action=="fishing" and motion.current_clip=="hold_up")
 		if model.visible and motion.impact:Feedback.work_sound(self,model.position,"chop" if action=="chop" else "stone")
 	var active_cargo: Dictionary={}
-	for cargo in city.economy.cargo:
-		# Array.find compares dictionaries by value; only cargo without an id needs it.
-		var key: String="cargo:"+str(int(cargo.portCargoId) if cargo.has("portCargoId") else city.economy.cargo.find(cargo))
+	for index in city.economy.cargo.size():
+		var cargo:Dictionary=city.economy.cargo[index]
+		# Legacy saves can have two identical loads before the next tick
+		# allocates persistent ids. Never alias them with a current porter.
+		var key:="cargo:"+str(int(cargo.portCargoId)) if cargo.has("portCargoId") else "pending_cargo:"+str(index)
 		active_cargo[key]=true
 		if not worker_models.has(key):
 			if newcomers<=0:continue
@@ -2507,20 +2587,22 @@ func update_workers(city: Dictionary,time: float,age:=0,nav=null) -> void:
 			model.scale=Vector3.ONE*1.66
 			add_child(model)
 			worker_models[key]=model;worker_motions[key]=Motion.new()
-			var tool:=Humans.equip_job(model,"worker",age)
-			if tool!=null:tool.visible=false
-			var pack:=Equipment.load_for(model,"worker")
+			# The second hand braces the load. Equipping the generic job
+			# here used to put a shovel through the sack on the next draw.
+			var pack:=Equipment.load_for(model,str(cargo.get("key","")))
 			if pack!=null:model.set_meta("job_load",pack);pack.visible=true
 		var model: Node3D=worker_models[key]
 		Humans.set_era(model,age)
-		if model.has_meta("job_tool"):model.get_meta("job_tool").visible=Humans.tool_visible(model,age)
-		turn_towards(model,float(cargo.get("heading",0)),time);model.visible=true
+		model.rotation.y=float(cargo.get("heading",0));model.visible=true
 		var walked:=smooth_point(key,Vector2(cargo.x,cargo.z),time)
-		place_visible_person(model,walked,key,nav)
-		worker_motions[key].apply(model,time,cargo.get("moving",false),"carry",1.0,worker_motions[key].distance_at(walked),step_support)
+		walked=place_visible_person(model,walked,key,nav,time)
+		var motion:HumanMotion=worker_motions[key]
+		var distance:=motion.distance_at(walked)
+		motion.apply(model,time,walking_to_stop(motion,time,distance,cargo),"carry",1.0,distance,step_support)
 	for key in worker_models.keys():
-		if str(key).begins_with("cargo:") and not active_cargo.has(key):
-			worker_models[key].queue_free();worker_models.erase(key);worker_motions.erase(key)
+		if active_cargo.has(key):continue
+		if workers.has(key) and SHOWN_WORKER_KINDS.has(workers[key].get("kind","")):continue
+		retire_worker(key)
 
 
 func update_building_animations(time: float) -> void:

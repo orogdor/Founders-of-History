@@ -65,7 +65,11 @@ static func job(model: Node,kind: String) -> Node3D:
 	return attach(model,"hand_R",tool)
 
 static func load_for(model: Node,kind: String) -> Node3D:
-	var load_kind: String="wood" if kind in ["lumber","forester"] else "basket" if kind in ["berries","gatherer","berry"] else "sack"
+	var load_kind:="sack"
+	match kind:
+		"wood","timber","plank","lumber","forester":load_kind="wood"
+		"berries","gatherer","berry","fruit","vegetables","apple","fish":load_kind="basket"
+		"water":load_kind="jug"
 	var prop:=attach(model,"hand_L","load_"+load_kind,Vector3(0,-0.06,0.055))
 	if prop!=null:
 		prop.visible=false

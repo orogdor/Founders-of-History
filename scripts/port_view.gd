@@ -144,9 +144,12 @@ func crew(view:Node3D,city:Dictionary,dock:Dictionary,slot:String,count:int,time
 			else:model.set_meta("job_load",pack)
 			porters[key]={"model":model,"motion":Motion.new(),"pack":pack}
 		var worker:Dictionary=porters[key]
-		var phase:=fposmod((time-float(dock.get("unloadStart",time)))/CYCLE+float(i)/count,1.)
+		# Berths staff up to three lanes. Changing the shift size must not
+		# reset anyone else's stride, lane, or carried load midway across.
+		var phase:=fposmod((time-float(dock.get("unloadStart",time)))/CYCLE+float(i)/3.,1.)
 		var pose:=porter_pose(phase)
-		var at:Vector3=path.call(pose.distance,(float(i)-.5*(count-1))*.94)
+		var lane:=ceilf(i*.5)*(.94 if i%2==0 else -.94)
+		var at:Vector3=path.call(pose.distance,lane)
 		worker.model.position=at
 		worker.model.rotation.y=yaw+pose.turn
 		worker.pack.visible=pose.loaded

@@ -4174,15 +4174,28 @@ func show_district_step(parent:Dictionary,district:Dictionary,changed:bool,point
 func move_visible_people(delta:float) -> void:
 	if live_views.is_empty():return
 	if not detail_mode or not is_instance_valid(detail_root):live_views.clear();return
-	var started:=Time.get_ticks_usec();var keys:=live_views.keys()
-	# The view under the camera always moves; the others share what time is left.
+	var focus:=detail_root.get_instance_id()
+	# The active player town already moved in update_active_city_people.
+	# Inspected towns and districts still need their own foreground pass.
+	if live_views.has(focus) and (detail_inspection or settler_mode or not city_created):
+		var entry:Dictionary=live_views[focus]
+		move_people_in(detail_root,entry.parent,entry.site,delta)
+	# Count the focus separately. Substituting it for the first key of a
+	# rotating list previously skipped one neighbour and drew the focus twice.
+	var keys:=live_views.keys()
+	var started:=Time.get_ticks_usec()
+	var start:=live_cursor%keys.size()
 	for i in keys.size():
-		var key:int=keys[(live_cursor+i)%keys.size()] if i>0 or not live_views.has(detail_root.get_instance_id()) else detail_root.get_instance_id()
+		var index:=(start+i)%keys.size()
+		var key:int=keys[index]
+		if key==focus:continue
 		var entry:Dictionary=live_views[key]
-		if not is_instance_valid(entry.view) or not entry.view.is_inside_tree():live_views.erase(key);continue
-		if i>0 and Time.get_ticks_usec()-started>2500:live_cursor=(live_cursor+i)%keys.size();return
+		if not is_instance_valid(entry.view) or not entry.view.is_inside_tree():
+			live_views.erase(key)
+			continue
 		move_people_in(entry.view,entry.parent,entry.site,delta)
-	live_cursor+=1
+		live_cursor=index+1
+		if Time.get_ticks_usec()-started>2500:return
 
 func move_people_in(view:Node,parent:Dictionary,site:Dictionary,delta:float) -> void:
 	var age:=int(game.ages[int(parent.team)]);var nav:LocalNavigation=ensure_city_runtime(site).nav
@@ -4192,7 +4205,8 @@ func move_people_in(view:Node,parent:Dictionary,site:Dictionary,delta:float) -> 
 		for worker in parent.get("builderAgents",[]):
 			if int(worker.c)==int(site.c) and int(worker.r)==int(site.r):shown.builderAgents.append(worker)
 		shown.training=parent.get("training",[]);shown.trainingAgent=parent.get("trainingAgent")
-	view.sim_step=background_economy_interval
+	# scheduled_cities also uses the focused interval for an inspected town.
+	view.sim_step=FOCUSED_ECONOMY_STEP if view==detail_root or is_same(parent,focused_town) else background_economy_interval
 	if aside.live():view.newcomers=1
 	view.update_builder(shown,elapsed,age);view.update_trainer(shown,elapsed,age)
 	view.update_civic_patrol(parent,site,float(game.time),delta,age,nav)

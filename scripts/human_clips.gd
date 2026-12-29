@@ -103,9 +103,9 @@ const IDLE_ROUTINE:=[["",2],["idle_no",1],["",2],["scratch",1],["",2],["stretch"
 const TOOL_IDLE_ROUTINE:=[["",2],["idle_no",0.6],["",2]]
 const CHILD_IDLE_ROUTINE:=[["",2],["idle_no",1],["jump_joy",1],["",2]]
 ## Tegevusse sisenemine: enne korduvat klippi mängitakse üleminek (istuma laskumine).
-const ENTER:={"fire_chat":"sit_down","relax":"sit_down","play_table":"sit_down","bench":"sit_down","sit":"activity_sit_ground_down","eat":"activity_sit_ground_down","warm":"activity_sit_ground_down"}
+const ENTER:={"fire_chat":"sit_down","relax":"sit_down","play_table":"sit_down","bench":"sit_down","sit":"activity_sit_ground_down","eat":"activity_sit_ground_down","warm":"activity_sit_ground_down","school":"activity_sit_ground_down"}
 ## Tegevusest väljumine paigal seistes (istumisest püsti tõusmine).
-const EXIT:={"fire_chat":"sit_up","relax":"sit_up","play_table":"sit_up","bench":"sit_up","sit":"activity_sit_ground_up","eat":"activity_sit_ground_up","warm":"activity_sit_ground_up"}
+const EXIT:={"fire_chat":"sit_up","relax":"sit_up","play_table":"sit_up","bench":"sit_up","sit":"activity_sit_ground_up","eat":"activity_sit_ground_up","warm":"activity_sit_ground_up","school":"activity_sit_ground_up"}
 ## Žestid, mis algavad alati algusest (korduvad tööklipid algavad inimese oma kohast).
 const GESTURES:=["yes","idle_no","throw","hold_up","lift_stone","fit_beam","measure","pour_grain","pour_water","brush_off","fill_jug","talk_point","talk_laugh","jump_joy","pry",
 	"w_sword_attack_1","w_sword_attack_2","w_sword_attack_3","w_sword_guard_1","w_sword_guard_2","w_axe_attack_1","w_axe_attack_2","w_axe_attack_3","w_axe_guard_1","w_spear_attack_1","w_spear_attack_2","w_spear_attack_3","w_spear_guard_1"]
@@ -114,6 +114,9 @@ const START:={"crew_gun":0.55,"crew_wind":0.64,"crew_ram":0.42}
 ## Mitu meetrit maad katab üks tsükkel (kaks sammu) täiskasvanul, kelle suurus on 1; tools/human_moves/gaits.gd.
 const STRIDES:={"walk":1.62,"walk_carry":1.36,"walk_shoulder":1.42,"walk_water":1.24,"walk_tool":1.6,"walk_staff":1.42,"walk_elder":0.98,"walk_formal":1.6,
 	"walk_patrol":1.5,"walk_hurt":1.0,"walk_plough":1.2,"sneak":1.12,"jog":2.75,"jog_armed":2.7,"sprint":3.7,"panic":3.3,"skip":2.0,"crew_haul":1.0,"walk_lead":1.45}
+static func is_stride(clip: String) -> bool:
+	return STRIDES.has(clip) or (clip.begins_with("w_") and (clip.ends_with("_carry") or clip.ends_with("_run")))
+
 static func stride(clip: String) -> float:
 	if clip.ends_with("_carry") and clip.begins_with("w_"):return STRIDES.walk_formal
 	if clip.ends_with("_run"):return STRIDES.jog_armed
@@ -162,7 +165,7 @@ static func locomotion(action: String,speed: float,seed: int,child: bool,current
 	if action=="haul":return "crew_haul"
 	speed/=maxf(0.3,size)
 	# hüsterees: juba sörkiv inimene jääb sörkima veidi aeglasemaltki
-	var jog:=JOG_SPEED*(0.85 if current in ["jog","jog_armed","sprint"] else 1.0)
+	var jog:=JOG_SPEED*(0.85 if current in ["jog","jog_armed","sprint"] or current.ends_with("_run") else 1.0)
 	var sprint:=SPRINT_SPEED*(0.88 if current=="sprint" else 1.0)
 	if tool.begins_with("w_"):return tool+("_run" if speed>jog else "_carry")
 	if speed>sprint:return "sprint"

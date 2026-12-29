@@ -66,6 +66,7 @@ var site_tile:=Vector2i.ZERO
 var team: int=-1
 var actors: Array=[]
 var spacing := preload("res://scripts/person_spacing.gd").new()
+const NO_ROUTE:=Vector3i(0,0,-2)
 var cursor:=0
 var actor_limit:=12
 var resident_dialog:AcceptDialog
@@ -96,6 +97,69 @@ func setup(owner: Node,id: String,tile: Vector2i,tile_heights: Array,owner_team:
 	if site.is_empty():return
 	actor_limit=2 if nearby else 12
 	refresh_people()
+
+## Two visible districts share one city roster. The simulation changes tile
+## before the drawn feet reach the edge. Hand off that rig, including its
+## walk phase and interpolation endpoints, in either roster refresh order.
+const DISTRICT_VIEWS:=&"resident_district_views"
+const CROSSING_GAP:=6.
+func _ready()->void:
+	add_to_group(DISTRICT_VIEWS)
+
+func same_city_view(other:Node)->bool:
+	return other!=self and not other.is_queued_for_deletion() and other.is_visible_in_tree() and other.host==host and is_same(other.site,site) and other.tile_offset!=tile_offset
+
+func offer_commuter(actor:Dictionary,people:Array)->bool:
+	if actor.has("offered") or not actor.has("wayTo") or not actor.root.visible or not is_visible_in_tree():return false
+	var index:=int(actor.index)
+	if index>=people.size() or int(people[index].id)!=actor.resident:return false
+	var at:=Vector2(people[index].x,people[index].z)
+	if Terrain.contains_local(at-tile_offset):return false
+	for other:Node in get_tree().get_nodes_in_group(DISTRICT_VIEWS):
+		if same_city_view(other) and Terrain.contains_local(at-other.tile_offset):
+			# Keep this slot for one refresh at most. The receiving district
+			# still selects its own participants and respects its cap.
+			actor.offered=true
+			other.refresh_at=0.
+			return true
+	return false
+
+func take_commuter(person:Dictionary,index:int,slot:int,young:bool)->bool:
+	var local:=Vector2(person.x,person.z)-tile_offset
+	var inside:=Residents.TILE*.5-local.abs()
+	if minf(inside.x,inside.y)>CROSSING_GAP or not is_visible_in_tree():return false
+	for other:Node in get_tree().get_nodes_in_group(DISTRICT_VIEWS):
+		if not same_city_view(other):continue
+		for i in other.actors.size():
+			var actor:Dictionary=other.actors[i]
+			if actor.resident!=int(person.id) or actor.young!=young or not actor.has("wayTo"):continue
+			var shift:Vector2=other.tile_offset-tile_offset
+			var from:Vector3=actor.root.position
+			if (Vector2(from.x,from.z)+shift).distance_to(local)>CROSSING_GAP:continue
+			other.actors.remove_at(i)
+			actor.root.reparent(self,false)
+			actor.root.position=from+Vector3(shift.x,0.,shift.y)
+			actor.position+=shift;actor.wayFrom+=shift;actor.wayTo+=shift
+			if actor.motion.previous_point!=null:actor.motion.previous_point+=shift
+			actor.index=index;actor.slot=slot
+			actor.erase("offered")
+			actor.crossing=other
+			actors.append(actor)
+			return true
+	return false
+
+## While the feet are still in the previous district, sample its ground.
+## Once inside, resume normal support and obstacle checks.
+func crossing_height(actor:Dictionary,at:Vector2,local_y:float)->float:
+	var previous:Variant=actor.get("crossing")
+	if not is_instance_valid(previous) or Terrain.contains_local(at):
+		actor.erase("crossing")
+		return local_y
+	var p:Vector2=at+tile_offset-previous.tile_offset
+	if not Terrain.contains_local(p):
+		actor.erase("crossing")
+		return local_y
+	return Terrain.visual_rendered_height(previous.heights,previous.visual_heights,p.x,p.y)
 
 static var arrival_frame:=-1
 ## People who still have to be dressed, also while the game is paused.
@@ -138,27 +202,50 @@ func refresh_people() -> void:
 		var point:=Vector2(people[k].x,people[k].z)-tile_offset
 		if Terrain.contains_local(point):present.append(k)
 		if present.size()>=actor_limit:break
-	var wanted:=present.size()
-	last_population=people.size();refresh_at=float(host.game.time)+1.
-	while actors.size()>wanted:
-		var removed: Dictionary=actors.pop_back()
-		removed.root.queue_free()
-	var now:=float(host.game.time)
+	last_population=people.size();refresh_at=today+1.
 	var era:=int(host.game.ages[team]) if team>=0 and team<host.game.get("ages",[]).size() else 0
 	var beside:bool=host.get("aside")!=null and host.aside.live()
-	for i in wanted:
-		var index:=present[i]
-		var person: Dictionary=people[index]
-		var young:=Residents.Families.child(person,now)
+	# Admission priority can change at an event or as someone crosses a tile.
+	# Keep the real resident's body, current clip, path and seat, even when
+	# their position in the roster changes. Retire departures before the
+	# one-new-body-per-frame limit can postpone dressing the next arrival.
+	var arrivals:Dictionary={}
+	for index in present:
+		arrivals[int(people[index].id)]=index
+	var occupied:Dictionary={}
+	for i in range(actors.size()-1,-1,-1):
+		var actor:Dictionary=actors[i]
+		var index:=int(arrivals.get(actor.resident,-1))
+		if index<0 and actors.size()<=actor_limit and offer_commuter(actor,people):
+			occupied[actor.slot]=true
+			continue
+		actor.erase("offered")
+		if index<0 or actor.young!=Residents.Families.child(people[index],today):
+			actor.root.hide()
+			actor.root.queue_free()
+			actors.remove_at(i)
+			continue
+		arrivals.erase(actor.resident)
+		occupied[actor.slot]=true
+		actor.index=index
+		var person:Dictionary=people[index]
+		var job:="" if actor.young else str(person.get("jobKind",""))
+		var means:="" if actor.young and era<3 else str(person.get("means",""))
+		var figure:Node3D=actor.figure
+		if int(figure.get_meta("human_era",-1))!=era or str(figure.get_meta("human_job",""))!=job or figure.get_meta("means","")!=means:
+			figure.set_meta("means",means)
+			Humans.dress(figure,era,job)
+	var slot:=0
+	for index:int in arrivals.values():
+		if actors.size()>=actor_limit:more_to_come=true;return
+		while occupied.has(slot):slot+=1
+		var person:Dictionary=people[index]
+		var young:=Residents.Families.child(person,today)
+		if take_commuter(person,index,slot,young):
+			slot+=1
+			continue
 		var job:="" if young else str(person.get("jobKind",""))
 		var means:="" if young and era<3 else str(person.get("means",""))
-		if i<actors.size() and actors[i].resident==int(person.id) and actors[i].young==young:
-			actors[i].index=index
-			var figure: Node3D=actors[i].figure
-			if int(figure.get_meta("human_era",-1))!=era or str(figure.get_meta("human_job",""))!=job or figure.get_meta("means","")!=means:
-				figure.set_meta("means",means)
-				Humans.dress(figure,era,job)
-			continue
 		# Dressing one figure takes as long as the rest of a frame. The others come in the
 		# frames after it.
 		if beside:
@@ -177,12 +264,10 @@ func refresh_people() -> void:
 		var motion:=Motion.new();motion.phase=fposmod(float(person.id)*2.39996,5.6)
 		# A paused map can open without another simulation tick. Initialise the
 		# rig at the saved time so newcomers never appear in their rest pose.
-		motion.apply(figure,now,false,"")
-		var actor:={"index":index,"slot":i,"root":root,"figure":figure,"young":young,"resident":int(person.id),"basket":null,"motion":motion,"position":p,"path":[],"pathKey":"","activity":"home"}
-		if i==actors.size():actors.append(actor)
-		else:
-			actors[i].root.queue_free()
-			actors[i]=actor
+		motion.apply(figure,today,false,"")
+		var actor:={"index":index,"slot":slot,"root":root,"figure":figure,"young":young,"resident":int(person.id),"basket":null,"motion":motion,"position":p,"path":[],"pathKey":NO_ROUTE,"activity":"home"}
+		actors.append(actor)
+		slot+=1
 
 ## Seltskond: jutustajad pööravad näo lähima vestluskaaslase poole, istujad ja sööjad lähedal
 ## istuvate keskpunkti poole (nagu lõkke ümber) ja vaatavad vaheldumisi seltskonna liikmeid.
@@ -389,11 +474,111 @@ func update_event_markers(time: float) -> void:
 			node.name="MarketFairBunting" if key=="fair" else "TheaterPerformanceBunting"
 			add_child(node)
 
+## Look ahead half a second on a collision course. A stationary person
+## keeps their place, and otherwise only the higher slot gives way. This
+## is a visual adjustment, never a new destination or a saved detour.
+func passing_offset(at:Vector2,velocity:Vector2,slot:int,nav:Variant)->Vector2:
+	var lane:=Vector2.ZERO
+	for other:Dictionary in actors:
+		if other.slot==slot:continue
+		var gap:Vector2=at-other.position
+		if gap.length_squared()>16. or not other.root.visible:continue
+		var speed:Vector2=other.get("velocity",Vector2.ZERO)
+		if other.slot>slot and speed.length_squared()>.01:continue
+		var relative:=velocity-speed
+		if relative.length_squared()<.01:continue
+		var closest:=-gap.dot(relative)/relative.length_squared()
+		if closest<-.2 or closest>.55:continue
+		var side:=relative.normalized().orthogonal()
+		var lateral:=gap.dot(side)
+		var needed:=spacing.DISTANCE*1.04-absf(lateral)
+		if needed<=lane.length():continue
+		var shift:=side*(needed if lateral>=0. else -needed)
+		var to:=at+shift
+		if not Terrain.contains_local(to):continue
+		if nav!=null and (not nav.is_open(to.x,to.y) or not nav.clear_line({"x":at.x,"z":at.y},{"x":to.x,"z":to.y})):continue
+		lane=shift
+	return lane
+
+## One full route search per frame. A change of job cancels the previous
+## trip immediately. A change somewhere on the same street map need not
+## stop the whole crowd while each walker waits for a new route.
+static func prepare_path(actor:Dictionary,p:Vector2,goal:Vector2,key:Vector3i,nav:Variant,nav_id:int,turn:bool)->void:
+	var old:Vector3i=actor.pathKey
+	var same_map:bool=actor.get("navID",0)==nav_id
+	if same_map and old==key:return
+	if nav!=null and not turn:
+		if same_map and old!=NO_ROUTE and old.x==key.x and old.y==key.y:return
+		actor.pathKey=NO_ROUTE
+		actor.path=[]
+		actor.goal=goal
+		return
+	actor.pathKey=key
+	actor.navID=nav_id
+	actor.goal=goal
+	if nav==null:
+		actor.path=[{"x":goal.x,"z":goal.y}]
+		return
+	actor.path=[]
+	var nearest:Variant=nav.nearest({"x":goal.x,"z":goal.y})
+	if nearest==null:return
+	actor.goal=Vector2(nearest.x,nearest.z)
+	var origin:={"x":p.x,"z":p.y}
+	var path:Variant=nav.route(origin,nearest)
+	if path==null:return
+	# A mid-stride replan starts at the nearest grid point. Do not turn
+	# back to its centre when the next step is clear.
+	if path.size()>1 and nav.clear_line(origin,path[1]):path.pop_front()
+	actor.path=path
+
+## Walk a fixed distance along the route, carrying unused distance around a
+## corner. Keep the final point so a completed path differs from no way in.
+static func follow_path(p:Vector2,path:Array,metres:float,changed_nav:Variant)->Vector2:
+	while not path.is_empty():
+		var target:=Vector2(path[0].x,path[0].z)
+		if changed_nav!=null:
+			# Check only the part actually walked before replanning. Preserve
+			# the routing rule that diagonals cannot cut blocked corners.
+			if not changed_nav.is_open(p.x,target.y) or not changed_nav.is_open(target.x,p.y) or not changed_nav.clear_line({"x":p.x,"z":p.y},path[0]):
+				path.clear()
+				return p
+		var remaining:=p.distance_to(target)
+		if path.size()==1 or remaining>metres:return p.move_toward(target,metres)
+		metres-=remaining
+		p=target
+		path.pop_front()
+	return p
+
+## The worker and cross-district renderer both take over from local navigation.
+## No tools, stale gaze, or displacement from the previous location go with them.
+static func leave_local_action(actor:Dictionary,time:float)->void:
+	if actor.has("townProp") or actor.has("beaters"):CivicArt.show_action(actor,"",0,null)
+	if actor.has("gameCounter"):CivicGames.interact(actor,"",0,null,null,time)
+	if actor.figure.has_meta("job_kind"):show_tool(actor.figure,"","",false,0)
+	if actor.figure.has_meta(TailorMotion.SWATCH_META):TailorMotion.show(actor.figure,false,time)
+	actor.motion.look_point=null
+	actor.erase("crossing")
+	actor.erase("stageStep")
+	actor.velocity=Vector2.ZERO
+	actor.pathKey=NO_ROUTE
+	actor.path=[]
+	actor.erase("standingOffset")
+	actor.erase("shownOffset")
+
+## A resident can leave and a new one arrive on the same tick. The count
+## alone cannot tell us whether a route still belongs to this resident.
+func roster_changed()->bool:
+	var people:Array=site.residentLife.people
+	if people.size()!=last_population:return true
+	for actor:Dictionary in actors:
+		if int(people[actor.index].id)!=actor.resident:return true
+	return false
+
 func _process(delta: float) -> void:
 	if is_instance_valid(resident_dialog) and resident_dialog.visible and float(host.game.time)>=dialog_refresh:update_resident_dialog()
 	if more_to_come and host!=null and host.detail_mode and is_visible_in_tree():refresh_people()
 	if not is_visible_in_tree() or host==null or site.is_empty() or host.paused or host.simulation_paused or host.menu_open or not host.detail_mode:return
-	if float(host.game.time)>=refresh_at or site.residentLife.people.size()!=last_population:
+	if float(host.game.time)>=refresh_at or roster_changed():
 		refresh_people()
 	sync_era()
 	var time:=float(host.game.time);var threat:=false
@@ -415,8 +600,10 @@ func _process(delta: float) -> void:
 	var neighbors = get_parent().get("people_spacing")
 	spacing.cells.clear()
 	var social:=social_facing()
-	for actor in actors:
-		actor.erase("workFigure")
+	var nav_id:int=nav.get_instance_id() if nav!=null else 0
+	for actor_index in actors.size():
+		var actor:Dictionary=actors[actor_index]
+		var was_worker:=actor.erase("workFigure")
 		var i:=int(actor.index)
 		var person: Dictionary = {}
 		var act: String
@@ -455,89 +642,126 @@ func _process(delta: float) -> void:
 				model=get_parent().worker_models.get(worker_key)
 				worker=tile_site.get("world",{}).get("workers",{}).get(worker_key,{})
 			if is_instance_valid(model) and model.is_visible_in_tree() and not worker.is_empty():
-				if actor.has("townProp") or actor.has("beaters"):CivicArt.show_action(actor,"",0,null)
-				if actor.has("gameCounter"):CivicGames.interact(actor,"",0,null,null,time)
+				if actor.root.visible:leave_local_action(actor,time)
+				actor.erase("wayTo")
 				actor.workFigure=model
 				var at:=Vector2(worker.x,worker.z)
 				Residents.travel(host.game,site,person,at+tile_offset,time,tracks,"work")
 				person.detailAt=time;person.erase("route")
-				actor.position=at;actor.pathKey="";actor.root.hide()
+				# Follow the worker's rendered feet, including local avoidance.
+				# The simulation position alone can differ by a full metre.
+				var feet:=to_local(model.global_position)
+				actor.root.position=feet
+				actor.motion.previous_point=Vector2(feet.x,feet.z)
+				actor.position=at;actor.pathKey=NO_ROUTE;actor.root.hide()
 				continue
 			actor.position=Vector2(person.x,person.z)-tile_offset
-			if not Terrain.contains_local(goal):
-				if actor.has("townProp") or actor.has("beaters"):CivicArt.show_action(actor,"",0,null)
-				if actor.has("gameCounter"):CivicGames.interact(actor,"",0,null,null,time)
+			if not Terrain.contains_local(goal) or not Terrain.contains_local(actor.position):
+				if not actor.has("wayTo"):
+					leave_local_action(actor,time)
+					if actor.root.visible or was_worker:
+						var from:Vector3=actor.root.position
+						var previous:=Vector2(from.x,from.z)
+						var gap:=previous.distance_to(actor.position)
+						if gap>.001 and gap<CROSSING_GAP:
+							actor.wayFrom=previous;actor.wayTo=actor.position
+							actor.wayAt=time;actor.wayTakes=gap/Residents.WALK_SPEED
 				# The shared simulation follows the route across district boundaries.
 				# Local navigation must never clamp that trip to this tile's edge.
 				var here:=on_the_way(actor,actor.position,time);var shown:Node3D=actor.root
-				shown.visible=Terrain.contains_local(here)
+				var ground:=Terrain.visual_rendered_height(heights,visual_heights,here.x,here.y)
+				if actor.has("crossing"):ground=crossing_height(actor,here,ground)
+				shown.visible=Terrain.contains_local(here) or actor.has("crossing")
 				if shown.visible:
 					var motion:HumanMotion=actor.motion
 					var walked:=motion.distance_at(here)
 					var ahead:Vector2=actor.wayTo-actor.wayFrom
 					if ahead.length_squared()>.01:actor.figure.rotation.y=atan2(ahead.x,ahead.y)
-					shown.position=Vector3(here.x,Terrain.visual_rendered_height(heights,visual_heights,here.x,here.y),here.y)
-					motion.apply(actor.figure,time,person.activity=="walk","",1.,walked)
-				actor.pathKey=""
+					shown.position=Vector3(here.x,ground,here.y)
+					motion.apply(actor.figure,time,walked>.0001,"panic" if person.activity=="panic" else "",1.,walked)
+				actor.activity="walk"
 				continue
 		else:
 			act=activity(site_id,i,time,threat)
 			goal=destination(site_id,i,act,time)
 		if act in SEATED and stage==null:goal=beside_street(goal,int(actor.slot),nav)
-		var p: Vector2=actor.position;var key:=str(roundi(goal.x*2))+":"+str(roundi(goal.y*2))
-		if nav!=null:
-			if actor.get("navVersion",-1)!=nav.revision:
-				actor.navVersion=nav.revision
-				actor.pathKey=""
-				actor.path=[]
-			key+=":"+str(nav.revision)
-		if actor.pathKey!=key and (nav==null or cursor==int(actor.slot)):
-			actor.pathKey=key;var target:=goal
-			if nav!=null:
-				var nearest: Variant=nav.nearest({"x":goal.x,"z":goal.y})
-				if nearest!=null:target=Vector2(nearest.x,nearest.z)
-				var path: Variant=nav.route({"x":p.x,"z":p.y},{"x":target.x,"z":target.y})
-				actor.path=path if path!=null else []
-			else:actor.path=[{"x":target.x,"z":target.y}]
-			actor.goal=target
-		var path: Array=actor.path
-		while path.size()>1 and p.distance_to(Vector2(path[0].x,path[0].z))<0.35:path.pop_front()
-		var target: Vector2=Vector2(path[0].x,path[0].z) if not path.is_empty() else p
-		var distance:=p.distance_to(target);var speed:=5.5 if act=="panic" else 3.0 if act=="play" else 1.8 if act=="patrol" else 2.1
+		var p:Vector2=actor.position
+		var key:=Vector3i(roundi(goal.x*2),roundi(goal.y*2),int(nav.revision) if nav!=null else -1)
+		prepare_path(actor,p,goal,key,nav,nav_id,cursor==actor_index)
+		var path:Array=actor.path
+		var speed:=5.5 if act=="panic" else 3.0 if plan.get("chasing",false) else 1.8 if act=="patrol" else Residents.WALK_SPEED
 		var dt:=delta if person.is_empty() else maxf(0.0,time-float(person.at))
-		if distance>0.05:p=p.move_toward(target,minf(0.2,dt)*speed)
-		if (act in ["fair","performance"] or plan.has("civicCenter")) and path.is_empty() and p.distance_squared_to(goal)>2.25:
+		var start:=p
+		p=follow_path(p,path,minf(0.2,dt)*speed,nav if actor.pathKey!=key else null)
+		if path.is_empty() and act!="panic":
 			act="waiting";stage=null
+		var remaining:=p.distance_to(actor.goal)
+		var arrived:=path.size()==1 and remaining<.001
 		if not person.is_empty():
-			var walking:=act!="waiting" and p.distance_squared_to(actor.get("goal",goal))>1.0 and act!="panic"
+			var walking:=not path.is_empty() and not arrived and act!="panic"
 			Residents.travel(host.game,site,person,p+tile_offset,time,tracks,"walk" if walking else act)
 			person.detailAt=time
 			person.erase("route")
 			p=Vector2(person.x,person.z)-tile_offset
 			if person.activity=="panic":act="panic"
-		actor.position=p;actor.activity=act
-		var remaining:=p.distance_to(actor.get("goal",goal));var moving:=remaining>0.35 and not path.is_empty()
-		var on_place:bool=plan.has("venueCenter") and not moving and p.distance_squared_to(goal)<1.0 and act==plan.activity
-		var visiting:bool=plan.has("civicCenter") and not moving and actor.pathKey==key and not path.is_empty() and p.distance_squared_to(goal)<1.17 and act==plan.activity
-		var root: Node3D=actor.root
-		# Suund antakse inimesele endale (mitte juursõlmele), et HumanMotion saaks pööret sujuvalt teha.
-		if distance>0.1:actor.figure.rotation.y=atan2(target.x-p.x,target.y-p.y)
-		root.visible=not (act=="sleep" and remaining<0.8)
+		actor.position=p
+		var moving:=not arrived and not path.is_empty()
+		var on_place:bool=plan.has("venueCenter") and arrived and p.distance_squared_to(goal)<1.0 and act==plan.activity
+		var visiting:bool=plan.has("civicCenter") and arrived and p.distance_squared_to(goal)<1.17 and act==plan.activity
+		var root:Node3D=actor.root
+		var direction:=p-start
+		var velocity:=direction/dt if dt>.00001 else Vector2.ZERO
+		actor.velocity=velocity
+		var shown:=p
+		if actor.has("wayTo") or was_worker:
+			# Ease from the last drawn point, including this frame's catch-up.
+			if root.visible or was_worker:
+				var was:=Vector2(root.position.x,root.position.z)
+				if was.distance_squared_to(p)<CROSSING_GAP*CROSSING_GAP or actor.has("crossing"):actor.shownOffset=was-p
+			actor.erase("wayTo")
+		root.visible=not (act=="sleep" and arrived)
 		if root.visible:
-			var offset: Vector2=actor.get("standingOffset",Vector2.ZERO)
-			var shown := spacing.claim(p,str(i),p+offset,nav,neighbors)
-			if on_place or visiting:shown=goal
-			actor.standingOffset=shown-p
-			var y: float=get_parent().step_support(shown.x,shown.y,root.position.y)
+			var offset:Vector2=actor.get("standingOffset",Vector2.ZERO)
+			var lane:=passing_offset(p,velocity,int(actor.slot),nav) if moving and actors.size()>1 else Vector2.ZERO
+			var desired:=spacing.claim(p+lane,str(actor.resident),p+offset,nav,neighbors)
+			if on_place or visiting:desired=goal
+			actor.standingOffset=desired-p
+			var last_offset:Vector2=actor.get("shownOffset",desired-p)
+			# The same resident may already have drawn this tick on the
+			# adjoining tile. Feet and pose must use the same elapsed time.
+			var pose_delta:=0. if actor.motion.turn_time==time else delta
+			if actor.has("crossing"):
+				# The receiving grid ends at the seam. Check the first step
+				# inside it, but never snap outside feet onto the nearest cell.
+				shown=spacing.smooth_claim(p,desired,last_offset,pose_delta,null)
+				if nav!=null and Terrain.contains_local(shown):shown=spacing.smooth_claim(p,desired,last_offset,pose_delta,nav)
+			else:
+				shown=spacing.smooth_claim(p,desired,last_offset,pose_delta,nav)
+			actor.shownOffset=shown-p
+			# The last step onto a seat is still locomotion. Use the actual
+			# displacement for stride phase, including a sidestep in a crowd.
+			if not shown.is_equal_approx(desired):
+				moving=true;on_place=false;visiting=false
+			var y:float=get_parent().step_support(shown.x,shown.y,root.position.y)
+			if actor.has("crossing"):y=crossing_height(actor,shown,y)
 			if on_place:
 				var center:Vector2=plan.venueCenter-tile_offset
 				var floor_y:float=plan.baseY if plan.has("baseY") else get_parent().step_support(center.x,center.y,root.position.y)
 				y=floor_y+float(plan.rise)
+			# The performer and spectators climb or leave a raised platform
+			# over several frames rather than popping up by an entire row.
+			if on_place or actor.get("stageStep",false):
+				var level:=y
+				if absf(level-root.position.y)<1.2:y=move_toward(root.position.y,level,pose_delta*2.4)
+				actor.stageStep=on_place or y!=level
+			direction=shown-Vector2(root.position.x,root.position.z)
 			root.position=Vector3(shown.x,y,shown.y)
-			root.visible=Terrain.contains_local(shown) and y>0.05
+			root.visible=(Terrain.contains_local(shown) or actor.has("crossing")) and y>0.05
+		actor.activity="walk" if moving else act
+		if direction.length_squared()>.000001:actor.figure.rotation.y=atan2(direction.x,direction.y)
 		if actor.basket!=null:actor.basket.visible=act=="carry"
 		var motion: HumanMotion=actor.motion
-		var metres:=motion.distance_at(p)
+		var metres:=motion.distance_at(shown)
 		motion.look_point=null
 		if not moving and social.has(int(actor.slot)) and root.visible:
 			var spot: Dictionary=social[int(actor.slot)]
@@ -560,6 +784,7 @@ func _process(delta: float) -> void:
 		if visiting:action={"square_chat":"talk","loading":"shopping","drink":"talk","eat":"talk","parade":"watch_scan"}.get(act,act)
 		if visiting and CivicArt.STUDY_PROPS.has(act):action="shopping" if act=="rail_parcel" else "study"
 		if moving:action="play" if plan.get("chasing",false) and act=="play" else ""
+		elif path.is_empty():action=""
 		var sewing:=false
 		var workpiece: Dictionary={}
 		if act=="work" and person.get("jobKind","")=="tailor" and site_id.begins_with("city:"):

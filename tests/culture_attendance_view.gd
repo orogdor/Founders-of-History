@@ -5,6 +5,7 @@ const R=preload("res://scripts/settlement_residents.gd")
 const C=preload("res://scripts/city_culture.gd")
 const V=preload("res://scripts/village_life.gd")
 const E=preload("res://scripts/economy_rules.gd")
+const Clips=preload("res://scripts/human_clips.gd")
 class Client extends Node:
 	var game:Dictionary
 	var city_runtimes:={}
@@ -29,6 +30,17 @@ func run()->void:
 	var failures:=0
 	for age in [0,1,2]:failures+=check_age(age)
 	quit(1 if failures else 0)
+
+# A listener can lean or talk on a bench. Check both the chosen routine
+# and the rendered pelvis height, relative to each adult or child's stature.
+func seated_pose(actor:Dictionary,ground:bool)->bool:
+	var routine:=Clips.routine("sit" if ground else "bench",actor.figure.has_meta("human_child"))
+	if not routine.any(func(step:Array)->bool:return step[0]==actor.motion.current_clip):return false
+	var skeleton:=V.Humans.Rig.find_skeleton(actor.figure)
+	var hips:int=V.Humans.Rig.of(skeleton).index["hips"]
+	var upright:float=skeleton.to_global(skeleton.get_bone_global_rest(hips).origin).y-actor.root.global_position.y
+	var posed:float=skeleton.to_global(skeleton.get_bone_global_pose(hips).origin).y-actor.root.global_position.y
+	return posed>0.0 and posed<upright*.35 if ground else posed>upright*.35 and posed<upright*.8
 
 func check_age(age:int)->int:
 	var kind:="story_circle" if age<2 else "theater"
@@ -73,7 +85,7 @@ func check_age(age:int)->int:
 		if a.activity=="performance" and a.root.visible and a.motion.state_action==("sit" if age==0 else "bench") and a.motion.look_point!=null:
 			var seat:=R.Attendance.Layout.listener_position(life.cultureGuestsV1[str(a.resident)].seat,age)
 			var expected:=Vector3(16.+seat.x,.3+seat.y,16.+seat.z)
-			if a.root.position.distance_to(expected)<.02 and (a.motion.current_clip.begins_with("activity_sit_") if age==0 else a.motion.current_clip=="sit"):seated+=1
+			if a.root.position.distance_to(expected)<.02 and seated_pose(a,age==0):seated+=1
 		if a.activity=="fair" and a.root.visible and a.motion.state_action=="talk":market+=1
 		if a.resident==int(life.cultureStorytellerV1.id):
 			print("PRESENTER activity=",a.activity," pose=",a.motion.state_action," clip=",a.motion.current_clip," facing=",a.motion.look_point)

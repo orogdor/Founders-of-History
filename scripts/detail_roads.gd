@@ -14,7 +14,9 @@ const LINE_SPACING:=5.2
 const LINE_LENGTH:=2.4
 var host: Node
 var center:=Vector2i.ZERO
-var stamp: String=""
+var stamp:Array=[]
+var survey_in:=0.
+const SURVEY_INTERVAL:=.20
 var traffic_routes: Dictionary={}
 const LongWalls=preload("res://scripts/harbor_walls.gd")
 var port_defense:=LongWalls.new()
@@ -30,14 +32,14 @@ var recenter_frames:=0
 func recenter(at: Vector2i) -> void:
 	center=at
 	position=Vector3((rendered_center.x-at.x)*225.0,0,(rendered_center.y-at.y)*195.0)
-	stamp=""
+	stamp.clear()
 	recenter_frames=4
 
 func set_paving_exclusion(tile: Vector2i,coverage: Dictionary) -> void:
 	if coverage.is_empty() and not pavings.has(tile):return
 	if coverage.is_empty():pavings.erase(tile)
 	else:pavings[tile]=coverage
-	if absi(tile.x-center.x)<=1 and absi(tile.y-center.y)<=1:stamp=""
+	if absi(tile.x-center.x)<=1 and absi(tile.y-center.y)<=1:stamp.clear()
 
 ## Number of the paved tile around a point, or 0. A road gets one surface for each of them.
 func paved_part(at: Vector2i) -> int:
@@ -47,13 +49,24 @@ func paved_at(point: Vector2) -> bool:
 	var step:=Vector2i(((point+Vector2(112.5,97.5))/Vector2(225,195)).floor())
 	return Paving.contains(pavings.get(center+step,{}),point-Vector2(step)*Vector2(225,195))
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if host==null:return
 	if recenter_frames>0:recenter_frames-=1;return
-	var building_stamp: Array=[]
-	for city in host.game.get("cities",[]):
-		if absi(int(city.c)-center.x)>1 or absi(int(city.r)-center.y)>1:continue
-		for building in city.economy.buildings:building_stamp.append([building.type,building.x,building.z,building.get("width",0),building.get("depth",0),float(building.get("hp",0))>0])
+	# Explicit changes (routes, visibility, paving, tile handoff) invalidate
+	# immediately. Inspect building geometry at most five times a second.
+	var revision:=[host.game.get("roadRevision",0),host.game.get("railRevision",0),host.game.get("visionRevision",0),host.reveal_all]
+	survey_in-=delta
+	if not stamp.is_empty() and survey_in>0. and revision==stamp[0]:return
+	survey_in=SURVEY_INTERVAL
+	var building_stamp:Array=[]
+	for owner:Dictionary in host.game.get("cities",[]):
+		for site:Dictionary in preload("res://scripts/district_context.gd").contexts(owner):
+			if absi(int(site.c)-center.x)>1 or absi(int(site.r)-center.y)>1:continue
+			building_stamp.append([site.c,site.r,owner.team])
+			for b:Dictionary in site.economy.buildings:
+				if b.get("virtual",false) or float(b.get("hp",0))<=0:continue
+				building_stamp.append([b.type,b.x,b.z,b.get("width",0),b.get("depth",0),
+					b.get("wallAxis",false),b.get("extendedPalisadeV166",false),b.get("buildingRotationV228",0)])
 	var tree_stamps:Array=[]
 	var active:Node=host.get("detail_root")
 	if active!=null:
@@ -63,7 +76,7 @@ func _process(_delta: float) -> void:
 			for tile in adjacent.get_children():
 				var view:=tile.get_node_or_null("Nature")
 				if view!=null:tree_stamps.append([tile.get_meta("coords"),view.rooted_tree_stamp])
-	var next: String="%s:%s:%s:%s:%s:%s:%s" % [host.game.get("roadRevision",0),host.game.get("railRevision",0),host.game.get("visionRevision",0),host.reveal_all,host.game.ages,building_stamp,tree_stamps]
+	var next:=[revision,host.game.ages.duplicate(),building_stamp,tree_stamps]
 	if next==stamp:return
 	stamp=next;rebuild()
 
@@ -86,6 +99,7 @@ func rebuild() -> void:
 	edging.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var curb_count:=0
 	var line_count:=0
+	var obstacles_by_tile:Dictionary={}
 	var edges:=Roads.visual_network(host.game,host.game.explored[0],host.reveal_all)
 	for edge in edges:
 		var level:=int(edge.level);var owner: Variant=host.territory_allocation.get("territory",{}).get(str(edge.a.x)+":"+str(edge.a.y))
@@ -103,9 +117,12 @@ func rebuild() -> void:
 				if absi(at.x-edge.a.x)>2 and absi(at.x-edge.b.x)>2:continue
 				if absi(at.y-edge.a.y)>2 and absi(at.y-edge.b.y)>2:continue
 				var tile_center:=Grid.center(at.x,at.y);var key:=str(at.x)+":"+str(at.y)
-				var obstacles:=tile_obstacles(at)
+				if not obstacles_by_tile.has(at):obstacles_by_tile[at]=tile_obstacles(at)
+				var obstacles:Array=obstacles_by_tile[at]
 				var view:=nature_at(at)
-				if view!=null:obstacles.append_array(trunk_obstacles(view.resources,edge.points,tile_center))
+				if view!=null:
+					var trunks:=trunk_obstacles(view.resources,edge.points,tile_center)
+					if not trunks.is_empty():obstacles=obstacles+trunks
 				var local_points:=local_road(edge.points,tile_center,obstacles,level)
 				var tile_offset := Vector2(dc * 225, dr * 195)
 				var group := Vector4i(age, level, PeriodPath.variant_at(at), paved_part(at))

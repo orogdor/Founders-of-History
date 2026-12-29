@@ -234,7 +234,9 @@ static func clear_stale(owner: Node3D, stages: Dictionary, workers: Dictionary, 
 	for key: String in stages.keys():
 		var stage: Node3D=stages[key]
 		var worker: Dictionary=workers.get(key,{})
-		if not valid_worker(worker,building_for(key,buildings)):
+		# Building indices are reused after demolition. The same "job:4"
+		# may now belong to a loom instead of the former potter's wheel.
+		if not is_instance_valid(stage) or not valid_worker(worker,building_for(key,buildings)) or stage.get_meta("role","")!=ROLES[worker.kind]:
 			if is_instance_valid(stage):
 				stage.hide()
 				stage.queue_free()
@@ -277,12 +279,12 @@ static func room_for_stage(owner: Node3D, stages: Dictionary) -> bool:
 		return true
 	return false
 
-static func update(owner: Node3D, stages: Dictionary, actor: Node3D, key: String, worker: Dictionary, buildings: Array, time: float, nav: Variant, height_at: Callable) -> bool:
+static func update(owner: Node3D, stages: Dictionary, actor: Node3D, key: String, worker: Dictionary, buildings: Array, time: float, nav: Variant, height_at: Callable, walking:=false) -> bool:
 	if not ROLES.has(str(worker.get("kind",""))):
 		return false
 	var role: String=ROLES[worker.kind]
 	var building:=building_for(key,buildings)
-	var active:=in_production(worker,building)
+	var active:=not walking and in_production(worker,building)
 	var stage: Node3D=stages.get(key)
 	var standing:=Vector3(float(worker.x),actor.position.y,float(worker.z))
 	if active and (not is_instance_valid(stage) or (stage.get_meta("worker_position") as Vector3).distance_squared_to(standing)>.36):

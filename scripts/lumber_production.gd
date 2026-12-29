@@ -102,11 +102,23 @@ func tick(state: Dictionary,city: Dictionary,base: LocalNavigation,dt: float,cel
 		if cargo.has("portCargoId"):next_cargo_id=maxi(next_cargo_id,int(cargo.portCargoId)+1)
 	for key in world.get("workers",{}):
 		var worker:Dictionary=world.workers[key]
+		# DistrictBuilders.attach registers the actual builder here for local
+		# queries. Its shift and action were already set by construction.
+		if worker.get("kind","")=="builder":continue
 		var kind:="gather_"+str(key).trim_prefix("basic:") if str(key).begins_with("basic:") else str(worker.get("kind",""))
 		worker.offDuty=on_shift.call(kind)<=0. and kind!="market_woman"
 		worker.working=false
 		worker.moving=false
-		if worker.get("kind")=="farm":worker.visible=false
+		if worker.get("kind")=="farm":
+			# A full store skips farm_sim.work. Keep the assigned crew at
+			# rest instead of blinking them on for each brief sale of grain.
+			# Active farms still select their visible crew in Farming.work.
+			var index:=int(worker.get("building",-1))
+			var farm:Dictionary=economy.buildings[index] if index>=0 and index<economy.buildings.size() else {}
+			var slot:=int(str(key).get_slice(":",2))
+			worker.visible=worker.get("visible",false) and not worker.offDuty and farm.get("type","")=="farm" \
+				and farm.get("ready",false) and not farm.get("disabled",false) and float(farm.get("hp",0))>0. \
+				and slot<minf(4.,float(farm.get("assigned",0.)))
 	if int(world.get("revision",0))!=seen_revision:synchronize(base,world,economy.buildings)
 	for well in economy.buildings:
 		if well.type!="well" or not well.get("ready",false) or well.get("disabled",false) or float(well.get("hp",0))<=0:continue

@@ -45,6 +45,13 @@ func run()->void:
 		view.update(map,city,109.,1)
 		check(not carrier.pack.visible and carrier.model.position.x<start.x+6.,"Worker walks back empty-handed")
 		check(absf(sin(carrier.model.rotation.y)+1.)<.01,"Returning porter faces the ship")
+	var earlier:={}
+	for key in view.porters:earlier[key]=view.porters[key].model.position
+	dock.assigned=3.
+	view.update(map,city,109.+1./60.,1)
+	for key in earlier:
+		var step:float=earlier[key].distance_to(view.porters[key].model.position)
+		check(step<.06,"New crew member should not teleport the current porters (%.3f m)"%step)
 	dock.assigned=1.
 	view.update(map,city,110.,1)
 	await process_frame

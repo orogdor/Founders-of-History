@@ -16,23 +16,32 @@ static func pose(model: Node3D, clip: String, time: float, phase: float, frozen:
 		model.set_meta("animal_player",player)
 	var first:=not model.has_meta("animal_time")
 	var elapsed:=time-float(model.get_meta("animal_time",time))
+	# Repeated draws while paused must keep the actual speed-selected gait
+	# (e.g. trot), even if the caller still asks for "run".
+	if not first and elapsed==0. and model.get_meta("animal_request","")==clip:return
+	if elapsed<0.:
+		first=true
+		player.stop()
+		if model.has_meta("animal_speed"):model.remove_meta("animal_speed")
 	var at:=model.global_position if model.is_inside_tree() else model.position
 	var way: Vector3=at-(model.get_meta("animal_at",at) as Vector3);way.y=0.0
 	if elapsed>0.0 and elapsed<0.4 and not first and too_far(model,at,elapsed):return
+	model.set_meta("animal_request",clip)
 	model.set_meta("animal_time",time);model.set_meta("animal_at",at)
 	var rate:=1.0
 	if model.has_meta("strides"):
 		var size:=model.global_basis.get_scale().x if model.is_inside_tree() else model.scale.x
 		var speed:=way.length()/elapsed if elapsed>0.0 else 0.0
 		if elapsed>0.0 and speed<14.0*maxf(size,0.2):
-			speed=lerpf(float(model.get_meta("animal_speed",speed)),speed,0.35);model.set_meta("animal_speed",speed)
+			speed=lerpf(float(model.get_meta("animal_speed",speed)),speed,1.-exp(-25.85*elapsed))
+			model.set_meta("animal_speed",speed)
 			var steps:=stepping(player,model.get_meta("strides"),clip,speed/maxf(size,0.01))
 			clip=steps[0];rate=steps[1]
-		clip=between(player,clip)
+		if not first:clip=between(player,clip)
 	if not player.has_animation(clip):
 		if clip!="lie" or not player.has_animation("idle"):return
 		clip="idle"
-	if player.current_animation!=clip and player.assigned_animation!=clip:
+	if first or (player.current_animation!=clip and player.assigned_animation!=clip):
 		var animation:=player.get_animation(clip)
 		if not model.has_meta("strides"):animation.loop_mode=Animation.LOOP_LINEAR
 		player.play(clip,0.0 if first else 0.22)

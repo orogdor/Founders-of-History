@@ -11,6 +11,8 @@ var motion_work: Variant=null
 var work_clock: Variant=null
 var phase:=0.0
 var current_clip:=""
+var clip_phase:=0.0
+var player_id:=0
 const STRIDE_METRES:=2.45
 var previous_point: Variant=null
 var stride_phase:=0.0
@@ -40,7 +42,7 @@ static func point(poses: Dictionary,name: String,x: float,y:=0.0,z:=0.0,weight:=
 
 func calculate(time: float,moving: bool,action: String="",work_rate:=1.0,metres: float=-1.0) -> Dictionary:
 	var t:=time+phase
-	var dt:=1.0/30.0 if last_time==null else clampf(time-float(last_time),0,0.12)
+	var dt:=0.0 if last_time==null else clampf(time-float(last_time),0,2.0)
 	last_time=time
 	if work_clock==null:work_clock=time
 	work_clock=float(work_clock)+dt*clampf(work_rate,0,4)
@@ -250,6 +252,7 @@ var was_moving:=false
 var speed_average:=0.0
 var gait:=""
 var gait_hold:=0.0
+var pending_gait:=""
 ## Pööramine: kutsuja annab suuna, inimene keerab sinna sujuvalt (ja kallutab käänakus keha).
 var visual_yaw: Variant=null
 var target_yaw:=0.0
@@ -280,16 +283,23 @@ var held:=""
 
 func apply(model: Node,time: float,moving: bool,action: String="",work_rate:=1.0,metres: float=-1.0,support:=Callable()) -> void:
 	var dt:=0.0 if turn_time==null else clampf(time-float(turn_time),0,0.5)
+	# A second visual update of a paused simulation must not count the same
+	# step twice. Previously skipped steps still belong to the next sample.
+	if turn_time!=null and dt<=0.0 and metres>0.0:metres=0.0
 	current_action=action
 	# Kaugvaate säästmine: kaugel olev inimene arvutab liigutuse harvem (aeg liigub edasi sama
 	# kiiresti, ainult kaadrite vahel jääb asend paigale). Pööre on igal kaadril sujuv.
-	if model is Node3D and skip_far_frame(model as Node3D):
+	# A change of task must start on the same tick at every camera distance.
+	# Time skipped before it belongs to the old task.
+	var changed:=(moving!=state_moving or action!=state_action) and model.has_meta("human_player")
+	if model is Node3D and skip_far_frame(model as Node3D) and not changed:
 		turn_time=time
 		contacts.clear();impact=false
 		if metres>0.0:skipped_metres+=metres
 		skipped_gaze_time+=dt
 		if not model.has_meta("motion_no_turn"):turn(model,dt,moving)
 		return
+	if changed and skipped_gaze_time>0.0:last_time=turn_time
 	if metres>=0.0:metres+=skipped_metres
 	skipped_metres=0.0
 	contacts.clear()
@@ -335,7 +345,7 @@ func skip_far_frame(model: Node3D) -> bool:
 	lod_frame+=1
 	# A body that has never been posed still stands in its rest pose with the arms out;
 	# when the game is paused no later frame would correct it.
-	if every==1 or turn_time==null:return false
+	if every==1 or turn_time==null or cached_rig_model_id!=model.get_instance_id():return false
 	return (lod_frame+int(model.get_instance_id()%OFFSCREEN_EVERY))%every!=0
 
 static func set_person_shadow(model: Node3D,on: bool) -> void:
@@ -375,13 +385,16 @@ func accent(model: Node3D,skeleton: Skeleton3D,moving: bool,dt:=1.0/30.0) -> voi
 	var lean:=clampf(-turn_rate*maxf(speed_average,1.2)*0.03,-0.16,0.16) if moving else 0.0
 	# pilgu suund keha suhtes (sujuvalt); pöörde ettevaatamine liidetakse
 	var want_yaw:=0.0;var want_pitch:=0.0
-	if look_point is Vector3 and not moving:
-		var local:Vector3=model.global_transform.affine_inverse()*(look_point as Vector3)
+	if look_point is Vector3 and not moving and rig.index.has("head"):
+		# A seated listener or a child looks up to the presenter. Use the
+		# animated base of the head and the rig's scaled eye offset.
+		var eye:=skeleton.to_global(skeleton.get_bone_global_pose(rig.index.head).origin)+Vector3.UP*(.085*person_scale)
+		var local:=model.global_basis.inverse()*((look_point as Vector3)-eye)
 		var flat:=Vector2(local.x,local.z).length()
-		if flat>0.05:
-			want_yaw=clampf(atan2(local.x,local.z),-HEAD_LIMIT,HEAD_LIMIT)
-			want_pitch=clampf(atan2(local.y-1.0,flat),-0.35,0.3)   # silmad ~1 m kõrgusel mudeli ühikutes
-			if absf(atan2(local.x,local.z))>2.3:want_yaw=0.0   # selja taga: ei väänata kaela
+		var angle:=atan2(local.x,local.z)
+		if flat>0.05 and absf(angle)<=2.3:
+			want_yaw=clampf(angle,-HEAD_LIMIT,HEAD_LIMIT)
+			want_pitch=clampf(atan2(local.y,flat),-0.35,0.3)
 	if look_point==null and turn_time!=null:want_yaw=glance(float(turn_time),moving)
 	var follow:=1.0-exp(-clampf(dt,0.0,0.2)*5.0)
 	head_yaw=lerpf(head_yaw,want_yaw,follow);head_pitch=lerpf(head_pitch,want_pitch,follow)
@@ -480,7 +493,7 @@ func play_clip(model: Node,player: AnimationPlayer,time: float,moving: bool,acti
 	elif not moving:speed_average=damp(speed_average,0.0,dt,6.0)
 	var tool:=tool_in_hand(model)
 	if tool!=held:
-		held=tool;state_action="?";base_idle=""
+		held=tool;state_action="?";base_idle="";gait=""
 	if base_idle.is_empty():
 		base_idle=Clips.idle_for(seed,str(model.get_meta("human_body","")) in ["woman","girl"],child,tool)
 		if not player.has_animation(base_idle):base_idle="idle"
@@ -500,44 +513,73 @@ func play_clip(model: Node,player: AnimationPlayer,time: float,moving: bool,acti
 				once_clip=enter_clip
 			if not once_clip.is_empty():once_left=player.get_animation(once_clip).length
 			last_still_action=action
+	if moving and not was_moving:
+		# A fresh departure is not a continuation of the last sprint.
+		gait="";pending_gait="";gait_hold=0.0
 	was_moving=moving
-	var clip:=""
-	var speed:=1.0
 	if moving:
-		# kõnnaku vahetus (kõnd/sörk/jooks) alles siis, kui uus kiirus püsib (lühike kiirendus ei tõmble)
 		var wanted:=Clips.locomotion(action,speed_average,seed,child,gait,tool,person_scale/0.9456)
-		if not (gait in PACED and wanted in PACED) or wanted==gait:gait_hold=0.0;gait=wanted
+		var armed:=tool.begins_with("w_") and gait.begins_with(tool+"_") and wanted.begins_with(tool+"_")
+		if wanted==gait or not (armed or (gait in PACED and wanted in PACED)):
+			gait_hold=0.0;pending_gait="";gait=wanted
 		else:
-			gait_hold+=dt
-			if gait_hold>=0.4:gait=wanted;gait_hold=0.0
-		clip=gait
-	else:
-		clip=once_clip if not once_clip.is_empty() else segment_clip
-		if not action.is_empty():speed=clampf(work_rate,0.6,1.6)
-	if clip.is_empty() or not player.has_animation(clip):clip="interact" if not action.is_empty() and player.has_animation("interact") else "idle"
-	if clip!=current_clip:
-		var first:=current_clip==""
-		var blend:=0.18 if clip in Clips.ONCE or current_clip in Clips.ONCE else Clips.BLEND
-		if moving and current_clip.begins_with("activity_sit_"):blend=0.55   # maast tõustes kohe minema: pikem üleminek
-		player.play(clip,0.0 if first else blend)
-		# korduv klipp algab inimese oma kohast, et kõrvuti töötajad ei liiguks ühes taktis
-		if Clips.START.has(clip):player.seek(float(Clips.START[clip])*player.current_animation_length,true)
-		elif not clip in Clips.ONCE and (first or (not moving and not clip in Clips.GESTURES)):
-			player.seek(fposmod(phase*1.37+float(absi(seed)%97)*0.113+float(routine_round)*0.37,player.current_animation_length),true)
-		current_clip=clip
-	# igaühel veidi oma töötempo (±7 %): sama töö tegijad ei liigu ühes taktis
-	if not moving and not action.is_empty():speed*=0.93+float(absi(seed)%15)*0.01
-	var advance:=dt*speed
-	if moving and metres>=0:
-		advance=metres*player.current_animation_length/(Clips.stride(clip)*person_scale)
-	player.advance(advance)
-	if not moving:
-		if not once_clip.is_empty():
+			if wanted!=pending_gait:pending_gait=wanted;gait_hold=0.0
+			gait_hold+=passed
+			if gait_hold>=0.4:gait=wanted;gait_hold=0.0;pending_gait=""
+		begin_clip(player,gait,true,action,seed)
+		var length:=player.current_animation_length
+		player.advance(metres*length/(Clips.stride(current_clip)*person_scale) if metres>=0.0 else passed)
+		clip_phase=player.current_animation_position/length
+		return
+
+	# Keep a person's own tempo and consume the whole interval at sparse LOD.
+	# Each segment only takes its share, so a change of task does not discard
+	# the end of the frame and make later strikes drift with the frame rate.
+	var remaining:=passed
+	if not action.is_empty():remaining*=clampf(work_rate,0.6,1.6)*(0.93+float(absi(seed)%15)*0.01)
+	while true:
+		var once:=not once_clip.is_empty()
+		var left:=once_left if once else segment_left
+		begin_clip(player,once_clip if once else segment_clip,false,action,seed)
+		var length:=player.current_animation_length
+		var advance:=minf(remaining,left) if left>0.0 else remaining
+		if action in IMPACT_ACTIONS and IMPACT_CLIPS.has(current_clip):
+			# Test the whole swept interval, including a wrap past the last frame.
+			var strike:=float(IMPACT_CLIPS[current_clip])
+			if clip_phase>=strike:strike+=1.0
+			impact=clip_phase+advance/length>=strike
+		player.advance(advance)
+		clip_phase=player.current_animation_position/length
+		if left<=0.0:break # Missing routine, playing the fallback pose.
+		remaining-=advance
+		if once:
 			once_left-=advance
 			if once_left<=0.0:once_clip=""
 		else:
 			segment_left-=advance
-			if segment_left<=0.0 and not routine_steps.is_empty():next_segment(player,base_idle,seed)
-	if not moving and action in IMPACT_ACTIONS and IMPACT_CLIPS.has(clip):
-		contact(player.current_animation_position/maxf(0.001,player.current_animation_length),float(IMPACT_CLIPS[clip]))
-	elif not moving:previous_contact=-1.0
+			if segment_left<=0.0:next_segment(player,base_idle,seed)
+		if remaining<=0.000001:break
+
+func begin_clip(player: AnimationPlayer,clip: String,moving: bool,action: String,seed: int) -> void:
+	var replaced:=player_id!=player.get_instance_id()
+	if not replaced and clip==current_clip:return
+	if clip.is_empty() or not player.has_animation(clip):
+		clip="interact" if not action.is_empty() and player.has_animation("interact") else "idle"
+		if not replaced and clip==current_clip:return
+	player_id=player.get_instance_id()
+	impact=false
+	var first:=current_clip.is_empty() or replaced
+	var blend:=0.18 if clip in Clips.ONCE or current_clip in Clips.ONCE else Clips.BLEND
+	if moving and current_clip.begins_with("activity_sit_"):blend=0.55
+	player.play(clip,0.0 if first else blend)
+	var length:=player.current_animation_length
+	# All walking/running clips start on the same foot. Keep that foot on
+	# its half of the cycle when changing pace, equipment or visible body.
+	if (replaced and current_clip==clip) or (moving and Clips.is_stride(current_clip) and Clips.is_stride(clip)):
+		player.seek(clip_phase*length)
+	elif Clips.START.has(clip):
+		player.seek(float(Clips.START[clip])*length)
+	elif not clip in Clips.ONCE and (first or (not moving and not clip in Clips.GESTURES)):
+		player.seek(fposmod(phase*1.37+float(absi(seed)%97)*0.113+float(routine_round)*0.37,length))
+	current_clip=clip
+	clip_phase=player.current_animation_position/length

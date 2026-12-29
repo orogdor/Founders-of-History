@@ -21,7 +21,13 @@ var host: Node
 var center:=Vector2i.ZERO
 var entries: Dictionary={}
 var factory: Node
-var refresh_clock:=0.0
+# Discovery scans all campaign armies and cargo. Only the nearby visible
+# entries between scans need a frame-by-frame pose from their current clock.
+const SCAN_PERIOD:=.05
+const NEAR_DISTANCE:=110.
+var refresh_clock:=SCAN_PERIOD
+var last_frame:=-INF
+var between_scans:=false
 
 func setup(owner: Node,tile: Vector2i) -> void:
  host=owner;center=tile;factory=View.new();sync()
@@ -32,7 +38,12 @@ func recenter(parent: Node,at: Vector2i) -> void:
  changing_center=true
  reparent(parent,false)
  changing_center=false
- for entry: Dictionary in entries.values():entry.root.position+=shift
+ for entry: Dictionary in entries.values():
+  entry.root.position+=shift
+  if entry.has("last_point"):entry.last_point+=Vector2(shift.x,shift.z)
+  var animal:=entry.root.get_node_or_null("DraughtAnimal") as Node3D
+  if animal!=null and animal.has_meta("animal_at"):animal.set_meta("animal_at",animal.get_meta("animal_at")+shift)
+ last_frame=-INF
  center=at
  refresh_clock=0.0
 
@@ -76,6 +87,8 @@ func make_person(kind: String,team: int,phase: float,unit: Dictionary={}) -> Nod
   var dog:=Dog.new();dog.name="ScoutDog";dog.position=Vector3(0.55,0,-0.15)/float(info.scale);dog.scale=Vector3.ONE/float(info.scale);person.add_child(dog)
  var animator:AnimationPlayer=factory.animation_player(person)
  if animator!=null and info.animated:
+  # Default AnimationPlayers keep running even when campaign time stops.
+  animator.callback_mode_process=AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
   if animator.has_animation("idle"):animator.play("idle")
   person.set_meta("traveller_animation",animator)
  else:
@@ -149,25 +162,34 @@ func create_entry(key: String,kind: String,team: int,unit: Dictionary={}) -> Dic
 func show_entry(key: String,kind: String,team: int,pose: Dictionary,unit: Dictionary={},heading:=0.0) -> void:
  var x:=float(pose.x);var z:=float(pose.z)
  if absf(x)>330 or absf(z)>285:return
- var y:float=host.detail_rendered_height(x,z)
+ var entry:Variant=entries.get(key)
+ # Creation, kit changes, and model swaps stay with the discovery scan.
+ if between_scans and (entry==null or entry.kind!=kind or entry.team!=team):return
+ var y:=0.
+ if not pose.has("water_y"):y=host.detail_rendered_height(x,z)
  if kind=="boat" and y> -0.05 and not pose.has("water_y"):return
  var water_y:=float(pose.get("water_y",0. if key.begins_with("trade:") else .25))
  if kind not in ["boat","air"] and y< -0.15:return
  if kind=="air":y=maxf(y,0.)
- var stamp:=visual_stamp(kind,team,unit)
- var entry: Variant=entries.get(key)
- if entry!=null and (entry.stamp!=stamp or int(entry.team)!=team):entry.root.queue_free();entries.erase(key);entry=null
- if entry==null:entry=create_entry(key,kind,team,unit)
+ if not between_scans:
+  if entry!=null and (entry.stamp!=visual_stamp(kind,team,unit) or int(entry.team)!=team):
+   entry.root.queue_free();entries.erase(key);entry=null
+  if entry==null:entry=create_entry(key,kind,team,unit)
+  entry.root.set_meta("alive",true)
+  entry.actor=unit
  var pos:=Vector2(x,z)
  var distance:=pos.distance_to(entry.get("last_point",pos))
  if distance>8.0:distance=0.0
  var dt:=maxf(0.0,float(host.elapsed)-float(entry.get("last_time",host.elapsed)))
- if key.begins_with("trade:") and kind=="caravan" and entry.has("last_time"):
-  # Ease the turn where consecutive road segments meet. No steering in pause.
-  heading=lerp_angle(entry.root.rotation.y,heading,1.-exp(-dt*9.))
+ # The locomotive follows the exact track tangent. Other vehicles and
+ # walkers steer through corners using the shortest arc, including +/- PI.
+ if kind=="army":
+  entry.pose=pose;entry.heading=heading
+ if kind!="rail" and dt>0. and dt<.4:
+  var rate:=9. if kind=="caravan" else 13.
+  heading=lerp_angle(entry.root.rotation.y,heading,1.-exp(-dt*rate))
  entry.last_point=pos;entry.last_time=host.elapsed
  entry.root.visible=true;entry.root.position=Vector3(x,water_y if kind=="boat" else y+float(pose.get("elevation",0)),z);entry.root.rotation.y=heading
- entry.root.set_meta("alive",true)
  if kind in ["rail","air"]:Freight.update_freight(entry.root,kind,unit)
  if key.begins_with("fleet:"):Marker.animate_ship(entry.root,unit,float(host.elapsed))
  if key.begins_with("trade:") and kind in ["caravan","boat"]:
@@ -196,8 +218,8 @@ func show_entry(key: String,kind: String,team: int,pose: Dictionary,unit: Dictio
   if animator!=null:
    var name: String="walk" if pose.moving and animator.has_animation("walk") else "idle"
    if animator.has_animation(name):
-    if animator.current_animation!=name:animator.play(name)
-    animator.speed_scale=clampf(distance*animator.current_animation_length/(Motion.STRIDE_METRES*maxf(dt,0.001)),0,5) if name=="walk" else 1.0
+    if animator.current_animation!=name:animator.play(name,.14)
+    animator.advance(minf(distance*animator.current_animation_length/Motion.STRIDE_METRES,dt*5.) if name=="walk" else dt)
   if Humans.is_dressed_soldier(person):
    person.set_meta("soldier_anim","march" if pose.moving else "idle")
    Humans.follow_soldier(person,dt,distance if pose.moving else -1.0)
@@ -270,6 +292,9 @@ func local_freight(state:Dictionary)->void:
    var line:=PackedVector2Array()
    for point in path:line.append(Vector2(point.x,point.z))
    local_trip={"at":event.at,"start":now,"revision":nav.revision,"line":line,"team":ctx.team,"goods":{str(event.key):event.amount},"running":true,"farmer":village and start.type in ["farm","pasture"],"gate":start.type in ["gatehouse","woodgate"],"incoming":event.incoming}
+ show_local_trip(now)
+
+func show_local_trip(now:float)->void:
  if not local_trip.get("running",false):return
  var pose:=freight_pose(local_trip.line,now-float(local_trip.start))
  if pose.is_empty():
@@ -277,11 +302,78 @@ func local_freight(state:Dictionary)->void:
   return
  if local_trip.gate and not pose.moving and ((now-local_trip.start<3.)==local_trip.incoming):
   pose.action="talk"
-  if get_parent().has_method("inspect_wagon"):get_parent().inspect_wagon(Vector2(pose.x,pose.z),now)
+  if not between_scans and get_parent().has_method("inspect_wagon"):get_parent().inspect_wagon(Vector2(pose.x,pose.z),now)
  show_entry("trade:local","caravan",local_trip.team,pose,local_trip,pose.heading)
+
+
+# Preserve a cart's point and direction at the end of the lane instead of
+# teleporting it to a generic parking space when the last path step clears.
+func park(key:String,actor:Dictionary,pose:Dictionary)->float:
+ var entry:Dictionary=entries.get(key,{})
+ if not entry.is_empty() and entry.kind in ["caravan","settler"] and is_same(entry.actor,actor):
+  var at:Vector2=entry.last_point
+  if at.distance_squared_to(Vector2(pose.x,pose.z))<=25.*25.:
+   pose.x=at.x;pose.z=at.y
+   return entry.root.rotation.y
+ pose.x=float(pose.x)+14+posmod(int(actor.id),3)*4
+ pose.z=float(pose.z)+10+posmod(int(actor.id),2)*5
+ return 0.
+
+static func route_heading(actor:Dictionary)->float:
+ var next:Dictionary=actor.path[0]
+ return atan2((float(next.c)-float(actor.c))*225.,(float(next.r)-float(actor.r))*195.)
+
+func show_settler(settler:Dictionary)->void:
+ var pose:=travel_pose(settler,center)
+ var key:="settler:%d" % int(settler.id)
+ var heading:=0.
+ if pose.moving:
+  heading=route_heading(settler)
+ else:heading=park(key,settler,pose)
+ show_entry(key,"settler",int(settler.team),pose,settler,heading)
+
+func show_ship(ship:Dictionary)->void:
+ var pose:=travel_pose(ship,center)
+ var heading:=float(ship.get("heading",0))
+ if not ship.path.is_empty():
+  var dx:float=(float(ship.path[0].c)-float(ship.c))*225.0
+  var dz:float=(float(ship.path[0].r)-float(ship.r))*195.0
+  var fraction:=clampf(float(ship.get("clock",0.0))/Traders.Naval.step_duration(ship,host.grid),0,1)
+  pose.x+=dx*fraction;pose.z+=dz*fraction;pose.moving=true
+  heading=atan2(dx,dz)
+ show_entry("fleet:%d" % int(ship.id),"boat",int(ship.team),pose,ship,heading)
+
+func show_cargo(cargo:Dictionary)->void:
+ var mode: String=cargo.get("mode","road")
+ var age:=team_era(int(cargo.team))
+ if mode in ["air","rail"] and age<5:return
+ var pose:=travel_pose(cargo,center)
+ var kind: String={"sea":"boat","air":"air","rail":"rail"}.get(mode,"caravan")
+ var heading:=float(cargo.get("railHeading",0.))
+ if mode=="air":
+  pose.elevation=18.*Freight.Vehicles.lift(cargo)
+  var direction:=float(cargo.get("flightHeading",0.))
+  heading=atan2(sin(direction)*225.,cos(direction)*195.)
+ elif not cargo.get("path",[]).is_empty():
+  heading=route_heading(cargo)
+  if mode=="road":
+   var roads:=get_parent().get_node_or_null("DetailRoads")
+   if roads!=null:
+    var aligned: Dictionary=roads.traffic_pose(cargo,cargo.path[0],Vector2(pose.x,pose.z))
+    if not aligned.is_empty():
+     pose.x=aligned.point.x;pose.z=aligned.point.y;heading=aligned.heading
+ elif mode=="road":
+  heading=park("trade:%d"%int(cargo.id),cargo,pose)
+ if mode=="sea":
+  var water:=Traders.detail_route(host,cargo,center,age)
+  if not water.is_empty():
+   pose.x=water.point.x;pose.z=water.point.y;heading=water.heading
+   if water.has("water_y"):pose.water_y=water.water_y
+ show_entry("trade:%d" % int(cargo.id),kind,int(cargo.team),pose,cargo,heading)
 
 func sync() -> void:
  if host==null or not host.detail_mode:return
+ last_frame=float(host.elapsed)
  for entry in entries.values():entry.root.set_meta("alive",false)
  var state:Dictionary=host.game
  for army in state.get("armies",[]):
@@ -292,19 +384,26 @@ func sync() -> void:
    if int(unit.team)==int(army.team) and int(unit.get("armyId",0))==int(army.get("id",0)) and float(unit.get("hp",0))>0 and not Army.is_garrisoned(unit):members.append({"unit":unit,"source":i})
   for n in members.size():
    var data:Dictionary=members[n];var unit:Dictionary=data.unit;var p:=pose.duplicate();var heading:=float(army.get("heading",0))
+   var local:Dictionary={}
    if int(army.c)==center.x and int(army.r)==center.y and not pose.moving:
     var deployment:Dictionary=Deploy.get_deployment(state,center,int(data.source),unit,n)
     if unit.kind!="scout" or deployment.get("scoutDetailActiveV240",false):
+     local=deployment
      p.x=deployment.x;p.z=deployment.z;heading=float(deployment.get("heading",0));p.moving=deployment.get("moving",false)
    else:
     var columns:=maxi(1,ceili(sqrt(float(members.size()))));p.x=float(p.x)+(n%columns-(columns-1)*0.5)*4;p.z=float(p.z)+floori(float(n)/columns)*4
-   if not army.get("path",[]).is_empty():var next:Dictionary=army.path[0];heading=atan2(float(next.c)-float(army.c),float(next.r)-float(army.r))
+   if not army.get("path",[]).is_empty():heading=route_heading(army)
    if int(army.c)==center.x and int(army.r)==center.y and not pose.moving:
     var nav:Variant=host.detail_unit_nav(center,int(data.source))
     if nav!=null and not nav.is_open(float(p.x),float(p.z)):
      var safe:Variant=nav.nearest(p,80)
-     if safe!=null:p.x=safe.x;p.z=safe.z
-   show_entry("unit:%d" % int(data.source),"army",int(army.team),p,unit,heading)
+     if safe!=null:p.x=safe.x;p.z=safe.z;local={}
+   var key:="unit:%d"%int(data.source)
+   show_entry(key,"army",int(army.team),p,unit,heading)
+   if entries.has(key):
+    var entry:Dictionary=entries[key]
+    entry.army=army;entry.deployment=local
+    entry.offset=Vector2(p.x-pose.x,p.z-pose.z)
  # Garrisons remain on their actual fortification even when their army moves.
  for source in state.get("units",[]).size():
   var unit:Dictionary=state.units[source];var post:Variant=unit.get("garrison")
@@ -322,58 +421,60 @@ func sync() -> void:
  for settler in state.get("settlers",[]):
   if settler.get("landed",false) or settler.get("embarked")!=null or not eligible(settler):continue
   if is_same(settler,host.settler) and (not host.city_created or host.settler_mode):continue
-  var pose:=travel_pose(settler,center)
-  if not pose.moving:pose.x=float(pose.x)+14+posmod(int(settler.id),3)*4;pose.z=float(pose.z)+10+posmod(int(settler.id),2)*5
-  show_entry("settler:%d" % int(settler.id),"settler",int(settler.team),pose)
+  show_settler(settler)
  for ship:Dictionary in state.get("ships",[]):
   if float(ship.get("hp",0))<=0 or not eligible(ship):continue
-  var pose:=travel_pose(ship,center)
-  var heading:=float(ship.get("heading",0))
-  if not ship.path.is_empty():
-   var dx:float=(float(ship.path[0].c)-float(ship.c))*225.0
-   var dz:float=(float(ship.path[0].r)-float(ship.r))*195.0
-   var fraction:=clampf(float(ship.get("clock",0.0))/Traders.Naval.step_duration(ship,host.grid),0,1)
-   pose.x+=dx*fraction;pose.z+=dz*fraction;pose.moving=true
-   heading=atan2(dx,dz)
-  show_entry("fleet:%d" % int(ship.id),"boat",int(ship.team),pose,ship,heading)
+  show_ship(ship)
  for cargo in state.get("shipments",[])+state.get("villageWagons",[]):
   if not eligible(cargo):continue
-  var mode: String=cargo.get("mode","road")
-  var age:=team_era(int(cargo.team))
-  if mode in ["air","rail"] and age<5:continue
-  var pose:=travel_pose(cargo,center)
-  var kind: String={"sea":"boat","air":"air","rail":"rail"}.get(mode,"caravan")
-  var heading:=float(cargo.get("railHeading",0.))
-  if mode=="air":
-   pose.elevation=18.*Freight.Vehicles.lift(cargo)
-   var direction:=float(cargo.get("flightHeading",0.))
-   heading=atan2(sin(direction)*225.,cos(direction)*195.)
-  elif not cargo.get("path",[]).is_empty():
-   var next: Dictionary=cargo.path[0]
-   heading=atan2((float(next.c)-float(cargo.c))*225.0,(float(next.r)-float(cargo.r))*195.0)
-   if mode=="road":
-    var roads:=get_parent().get_node_or_null("DetailRoads")
-    if roads!=null:
-     var aligned: Dictionary=roads.traffic_pose(cargo,next,Vector2(pose.x,pose.z))
-     if not aligned.is_empty():
-      pose.x=aligned.point.x;pose.z=aligned.point.y;heading=aligned.heading
-  elif mode=="road":
-   pose.x=float(pose.x)+14+posmod(int(cargo.id),3)*4
-   pose.z=float(pose.z)+10+posmod(int(cargo.id),2)*5
-  if mode=="sea":
-   var water:=Traders.detail_route(host,cargo,center,age)
-   if not water.is_empty():
-    pose.x=water.point.x;pose.z=water.point.y;heading=water.heading
-    if water.has("water_y"):pose.water_y=water.water_y
-  show_entry("trade:%d" % int(cargo.id),kind,int(cargo.team),pose,cargo,heading)
+  show_cargo(cargo)
  local_freight(state)
  for key in entries.keys():
   if not entries[key].root.get_meta("alive",false):entries[key].root.queue_free();entries.erase(key)
 
+# The regular scan has already resolved ownership, deployment and blocked
+# positions. Read its live visual inputs without running navigation again.
+func show_near_unit(key:String,entry:Dictionary)->void:
+ var pose:Dictionary=entry.pose
+ var heading:float=entry.heading
+ if entry.has("army"):
+  var army:Dictionary=entry.army
+  var local:Dictionary=entry.deployment
+  if not local.is_empty():
+   pose.x=local.x;pose.z=local.z;pose.moving=local.get("moving",false)
+   heading=float(local.get("heading",0))
+  elif pose.moving and not army.get("path",[]).is_empty():
+   pose=travel_pose(army,center)
+   pose.x+=entry.offset.x;pose.z+=entry.offset.y
+   heading=route_heading(army)
+ show_entry(key,"army",entry.team,pose,entry.actor,heading)
+
 func _process(delta: float) -> void:
  if host==null or not host.detail_mode:return
+ var time:=float(host.elapsed)
+ if time==last_frame:return
  refresh_clock-=delta
- if refresh_clock<=0:refresh_clock=0.05;sync()
+ if refresh_clock<=.000001 or time<last_frame or last_frame==-INF:
+  refresh_clock=fposmod(refresh_clock,SCAN_PERIOD)
+  if refresh_clock<=.000001:refresh_clock=SCAN_PERIOD
+  sync()
+  return
+ last_frame=time
+ var eye:=get_viewport().get_camera_3d()
+ between_scans=true
+ for key:String in entries:
+  var entry:Dictionary=entries[key]
+  var radius:=45. if entry.kind=="army" else NEAR_DISTANCE
+  if eye!=null and eye.global_position.distance_squared_to(entry.root.global_position)>radius*radius:
+   # Fast ships, aircraft and trains can cover several metres even in a
+   # single discovery interval. Keep these smooth across the entire view.
+   if entry.kind not in ["boat","air","rail"] or not eye.is_position_in_frustum(entry.root.global_position):continue
+  if entry.kind=="army":show_near_unit(key,entry)
+  elif key=="trade:local":show_local_trip(float(host.game.get("time",0.)))
+  elif key.begins_with("trade:"):show_cargo(entry.actor)
+  elif key.begins_with("fleet:"):show_ship(entry.actor)
+  elif entry.kind=="settler":show_settler(entry.actor)
+ between_scans=false
 
 func select_near(point: Vector2) -> int:
  var best:=-1;var distance:=7.0
