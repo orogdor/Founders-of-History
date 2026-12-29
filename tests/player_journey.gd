@@ -98,6 +98,12 @@ func run(age:int,origin:String)->void:
 	J.contract(hero,state.cities[2],"turn_in",now)
 	expect(J.delivery_ready(hero),tag+"different issuer cannot settle")
 	var wood:=Kit.count(hero,"wood")
+	var purse:=int(hero.gold)
+	var bank:=J.treasury(city)
+	bank.gold=0.
+	J.contract(hero,city,"turn_in",now)
+	expect(J.delivery_ready(hero) and Kit.count(hero,"wood")==wood and hero.gold==purse,tag+"unpaid delivery stays with the hero")
+	bank.gold=704
 	J.contract(hero,city,"turn_in",now)
 	J.contract(hero,city,"turn_in",now)
 	expect(Kit.count(hero,"wood")==wood-3 and hero.assists==1,tag+"hand in once")
@@ -122,7 +128,9 @@ func run(age:int,origin:String)->void:
 	J.revive(hero,now)
 	expect(hero.deaths==1 and hero.hp>0 and hero.location.is_empty(),tag+"return to capital once")
 	expect(hero.gold==old_gold-ceili(old_gold*.1) and hero.bag.size()==stack_count,tag+"loss limited to purse")
-	expect(JSON.stringify(state.cities)==before,tag+"no treasury or harvest mutations")
+	expect(bank.gold==697,tag+"issuer pays once")
+	bank.gold=704
+	expect(JSON.stringify(state.cities)==before,tag+"no other treasury or harvest mutations")
 	for i in 35:J.note(hero,float(i),"Log")
 	expect(hero.log.size()==J.JOURNAL_LIMIT,tag+"bounded history")
 

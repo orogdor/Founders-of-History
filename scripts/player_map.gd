@@ -5,6 +5,7 @@ extends RefCounted
 const Campaign=preload("res://scripts/campaign_state.gd")
 const Journey=preload("res://scripts/player_journey.gd")
 const Arms=preload("res://scripts/player_arms.gd")
+const Travel=preload("res://scripts/player_travel.gd")
 const Motion=preload("res://scripts/human_motion.gd")
 
 static func reveal(host:Node,at:Vector2i)->void:
@@ -48,13 +49,33 @@ static func show(host:Node,visible:Dictionary)->void:
 		icon.add_child(title)
 		host.raid_root.add_child(icon)
 		host.hero_markers.player=icon
-		Motion.new().apply(actor,.75,false)
+		icon.set_meta("motion",Motion.new())
+		icon.get_meta("motion").apply(actor,.75,false)
 	var title:Label3D=icon.get_node("Name")
 	title.text="%s  ·  %d"%[record.get("name",""),int(record.get("level",1))]
+	if record.has("passage"):title.text+="\n"+Travel.status(record)
+	# Keep the name above the ferry but avoid drawing a second figure on water.
+	icon.get_child(0).visible=record.get("passage",{}).get("phase","") not in ["sail","rescue"]
 	var place:Vector3=host.cell_position(tile)
 	# Keep the marker outside the town emblem in its home square.
 	if not Journey.at_tile(host.game,tile).is_empty():place+=Vector3(-1.26,0.,1.16)
 	else:place+=Vector3(clampf(float(loc.get("x",0.))/112.5,-1.,1.),0.,clampf(float(loc.get("z",0.))/97.5,-1.,1.))*.83
+	var route:=Travel.steps(record)
+	var yaw:=float(loc.get("yaw",0.))+PI
+	if not route.is_empty():
+		var next:=Journey.tile_of(route[0])
+		var duration:=Travel.Passage.Movement.duration(tile,next,Travel.Passage.SPEED)
+		var heading:Vector3=host.cell_position(next)-host.cell_position(tile)
+		yaw=atan2(heading.x,heading.z)
+		place+=heading*clampf(float(record.passage.progress)/maxf(.01,duration),0.,1.)
+		icon.get_meta("motion").apply(icon.get_child(0),host.elapsed,true)
+		icon.set_meta("walking",true)
+	elif icon.get_meta("walking",false):
+		icon.set_meta("walking",false)
+		icon.get_meta("motion").apply(icon.get_child(0),.75,false)
+	if record.get("passage",{}).get("phase")=="sail":
+		var vessel:Node3D=host.ship_markers.get(str(int(record.passage.ship)))
+		if is_instance_valid(vessel):place=vessel.position
 	place.y=host.world_marker_height(place)
 	icon.position=place
-	icon.rotation.y=float(loc.get("yaw",0.))+PI
+	icon.rotation.y=yaw

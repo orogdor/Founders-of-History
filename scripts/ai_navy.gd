@@ -177,7 +177,7 @@ static func plan(state: Dictionary,team: int,cells: Array,distances: PackedInt32
  var enemy_known:=not overseas_enemies(state,team,find_path).is_empty()
  var aid:=island_request(state,team,find_path)
  for ship in owned:
-  if ship.kind!="transport":continue
+  if ship.kind!="transport" or ship.has("passageId"):continue
   if ship.has("defencePassage"):
    follow_relief(state,ship,cells,distances,can_traverse,find_path)
    continue
@@ -460,7 +460,7 @@ static func island_request(state:Dictionary,team:int,find_path:Callable)->Dictio
 # Use a company waiting on shore and a real idle transport. Respect the
 # normal home guard allowance, hull capacity, sea technology and provisions.
 static func send_relief(state:Dictionary,ship:Dictionary,request:Dictionary,cells:Array,distances:PackedInt32Array,can_traverse:Callable,find_path:Callable)->bool:
- if ship.kind!="transport" or ship.get("cargo")!=null or not ship.path.is_empty() or state.get("battle")!=null:return false
+ if ship.kind!="transport" or ship.has("passageId") or ship.get("cargo")!=null or not ship.path.is_empty() or state.get("battle")!=null:return false
  if float(state.time)<float(ship.get("nextReliefSurvey",0)):return false
  var team:=int(ship.team)
  var spare:=embarkable(state,team)

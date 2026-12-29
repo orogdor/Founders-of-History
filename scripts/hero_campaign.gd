@@ -6,6 +6,7 @@ const HeroLife=preload("res://scripts/hero_life.gd")
 const Wardrobe=preload("res://scripts/hero_wardrobe.gd")
 const Issue=preload("res://scripts/wardrobe_issue.gd")
 const Arms=preload("res://scripts/hero_arms.gd")
+const Pack=preload("res://scripts/hero_loadout.gd")
 const ArmyExperience=preload("res://scripts/army_experience.gd")
 
 static func roster(state: Dictionary) -> Array:
@@ -48,6 +49,19 @@ static func look(state: Dictionary,hero: Dictionary) -> Dictionary:
 	var age:=age_for(state,hero)
 	# Class soldier of the era, dressed by armour tier (tier 1 = plain issue).
 	var outfit:=Arms.outfit(age,hero)
+	if Pack.initialized(hero):
+		var active:=Pack.Kit.stats(hero.rpg)
+		outfit.weapon=active.weapon
+		if not active.ranged and Arms.class_of(hero)=="bow":
+			outfit.kind=Arms.kind_for("blade",age)
+		# Preserve commissioned cuts, shell plates and personal decoration.
+		# Ordinary replacement clothing uses the actual acquired pieces.
+		if not hero.has("authoredKit") and not hero.has("armourWeightV1"):
+			var carried:Dictionary=outfit.kit.duplicate(true)
+			for slot:String in ["body","head"]:
+				if active[slot]!="":carried[slot]=active[slot]
+				else:carried.erase(slot)
+			outfit.kit=Issue.clean(str(outfit.kind),carried)
 	if int(hero.get("carapaceArmourV1",{}).get("shells",0))==10 and bool(hero.carapaceArmourV1.get("equipped",true)) and age in [1,2]:
 		var kit: Dictionary=outfit.kit.duplicate(true)
 		# Use an age-legal form with overlapping shell-coloured plates.
@@ -64,15 +78,18 @@ static func look(state: Dictionary,hero: Dictionary) -> Dictionary:
 static func ensure(state: Dictionary,hero: Dictionary) -> Dictionary:
 	hero.age=age_for(state,hero)
 	hero.classV1=Arms.class_of(hero)
+	RPG.prepare(hero)
+	Pack.ensure(hero)
 	var outfit:=look(state,hero)
 	hero.kind=outfit.kind
 	hero.kitPattern=outfit.kit
-	RPG.prepare(hero)
 	return outfit
 
 static func recover(state: Dictionary,hero: Dictionary) -> bool:
 	if float(hero.get("recoverUntil",0.))>float(state.get("time",0.)):
 		return true
+	if hero.has("recoverUntil") and Pack.initialized(hero):
+		hero.rpg.hp=Pack.Kit.stats(hero.rpg).hp
 	hero.erase("recoverUntil")
 	return false
 
@@ -81,7 +98,7 @@ static func in_battle(state: Dictionary,hero: Dictionary) -> bool:
 	return fighting is Dictionary and not fighting.get("applied",false) and fighting.get("squads",[]).any(func(s):return int(s.get("heroId",-1))==int(hero.id))
 
 static func allowed_to_attach(state: Dictionary,hero: Dictionary,army: Dictionary) -> bool:
-	if hero.is_empty() or not army_ready(state,army) or state.get("battle")!=null:return false
+	if hero.is_empty() or hero.has("passage") or not army_ready(state,army) or state.get("battle")!=null:return false
 	if hero.get("phase","roam")!="roam" or int(hero.get("party",-1))>=0:return false
 	if float(hero.get("recoverUntil",0.))>float(state.get("time",0.)):return false
 	if int(hero.c)!=int(army.c) or int(hero.r)!=int(army.r):return false
@@ -100,6 +117,8 @@ static func attach(state: Dictionary,hero: Dictionary,army_id: int) -> bool:
 
 static func release(state: Dictionary,hero: Dictionary) -> bool:
 	if hero.is_empty() or int(hero.get("party",-1))<0 or in_battle(state,hero):return false
+	# Disbanding on deck would strand the hero on a sea tile.
+	if hero.has("aboardShip") or army_for(state,int(hero.party)).get("embarked")!=null:return false
 	hero.erase("party")
 	hero.ready=float(state.get("time",0.))+4.
 	hero.path=[]
@@ -109,6 +128,10 @@ static func release(state: Dictionary,hero: Dictionary) -> bool:
 static func follow(state: Dictionary,hero: Dictionary) -> bool:
 	if int(hero.get("party",-1))<0:return false
 	var army:=army_for(state,int(hero.party))
+	if army.get("embarked")!=null or hero.has("aboardShip"):
+		# A missing fleet becomes a rescue. Either way skip land jobs this tick.
+		preload("res://scripts/naval_rules.gd").validate_passenger(state,army,hero)
+		return true
 	if army.is_empty() or (not army_ready(state,army) and not in_battle(state,hero)):
 		release(state,hero)
 		return false
@@ -119,6 +142,7 @@ static func follow(state: Dictionary,hero: Dictionary) -> bool:
 	return true
 
 static func expedition_unit(state: Dictionary,hero: Dictionary,army: Dictionary) -> Dictionary:
+	if Pack.initialized(hero):Pack.choose(hero.rpg)
 	var outfit:=ensure(state,hero)
 	var u:=RPG.battle_unit(hero,int(army.team),outfit.kind,outfit.kit)
 	if u.is_empty():return {}
@@ -137,7 +161,7 @@ static func add_squads(state: Dictionary,battle: Dictionary,present: Array,cell:
 	for h: Dictionary in roster(state):
 		if float(h.get("recoverUntil",0.))>float(state.get("time",0.)) or int(h.get("party",-1))<0:continue
 		for army: Dictionary in present:
-			if int(army.team)!=0 or int(h.party)!=int(army.id):continue
+			if army.get("embarked")!=null or int(army.team)!=0 or int(h.party)!=int(army.id):continue
 			if int(army.c)!=int(cell.c) or int(army.r)!=int(cell.r):continue
 			var u:=expedition_unit(state,h,army)
 			if u.is_empty():continue
@@ -163,6 +187,7 @@ static func settle_battle(state: Dictionary,battle: Dictionary) -> Array:
 		if not squad.has("heroId") or squad.get("reserve",false) or not squad.has("men"):continue
 		var hero:=hero_for(state,int(squad.heroId))
 		if hero.is_empty():continue
+		Pack.battle_result(hero,squad)
 		if float(squad.get("hp",0.))<=0.:
 			hero.recoverUntil=float(state.get("time",0.))+180.
 			hero.woundsV1=int(hero.get("woundsV1",0))+1
@@ -184,7 +209,7 @@ static func settle_battle(state: Dictionary,battle: Dictionary) -> Array:
 	return changed
 
 static func can_refit(state: Dictionary,hero: Dictionary,city: Dictionary) -> bool:
-	return available(state,hero,city) and int(hero.c)==int(city.c) and int(hero.r)==int(city.r) and not in_battle(state,hero)
+	return not hero.has("passage") and not hero.has("aboardShip") and available(state,hero,city) and int(hero.c)==int(city.c) and int(hero.r)==int(city.r) and not in_battle(state,hero)
 
 static func refit_offer(state: Dictionary,hero: Dictionary,town: Dictionary) -> Dictionary:
 	if not can_refit(state,hero,town):return {}
@@ -207,6 +232,7 @@ static func refit_for_age(state: Dictionary,hero: Dictionary,town: Dictionary) -
 	if hero.has("authoredKit"):earlier[str(age_for(state,hero))]=hero.authoredKit
 	hero.oldHeroKits=earlier
 	hero.erase("authoredKit")
+	if Pack.initialized(hero):Pack.refit(hero,int(offer.age))
 	hero.age=int(offer.age)
 	ensure(state,hero)
 	return true

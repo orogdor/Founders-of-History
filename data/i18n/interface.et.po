@@ -3777,3 +3777,310 @@ msgstr "Sinu tööst on peredele juba abi. Kinnita see tammesõlg rinda ja vii s
 msgctxt "player_hero"
 msgid "← / →   Choose calling     ·     Tab   Name     ·     Enter   Set out     ·     F1   Controls in the field"
 msgstr "← / →   Vali kutsumus     ·     Tab   Nimi     ·     Enter   Alusta     ·     F1   Juhtimine retkel"
+
+msgctxt "player_hero"
+msgid "The town cannot pay yet. Keep the order and return later."
+msgstr "Linnal pole tasumiseks piisavalt kulda. Hoia tellimus alles ja tule hiljem tagasi."
+
+msgctxt "player_hero"
+msgid "Route"
+msgstr "Teekond"
+
+msgctxt "player_hero"
+msgid "Walk to port"
+msgstr "Jalgsi sadamasse"
+
+msgctxt "player_hero"
+msgid "Sea crossing"
+msgstr "Merereis"
+
+msgctxt "player_hero"
+msgid "After landing"
+msgstr "Maabumisest sihtkohta"
+
+msgctxt "player_hero"
+msgid "%d tiles"
+msgstr "%d ruutu"
+
+msgctxt "player_hero"
+msgid "Restock or find a suitable craftsman."
+msgstr "Vaja on materjale ja sobivat meistrit."
+
+msgctxt "player_hero"
+msgid "Repair unavailable"
+msgstr "Ei saa parandada"
+
+msgctxt "player_hero"
+msgid "No suitable buyer or funds here."
+msgstr "Siin puudub ostja või raha."
+
+msgctxt "player_hero"
+msgid "Health +%d  ·  Stamina +%d"
+msgstr "Tervis +%d  ·  Võhm +%d"
+
+msgctxt "player_hero"
+msgid "Walk on the world map. Press H to check progress or stop on the way."
+msgstr "Kangelane liigub maailmakaardil. Teekonna vaatamiseks või peatamiseks vajuta H."
+
+msgctxt "player_hero"
+msgid "Bakery"
+msgstr "Pagariäri"
+
+msgctxt "player_hero"
+msgid "Taberna"
+msgstr "Taberna"
+
+msgctxt "player_hero"
+msgid "Carpenter"
+msgstr "Puusepa töökoda"
+
+msgctxt "player_hero"
+msgid "Tailor"
+msgstr "Rätsep"
+
+msgctxt "player_hero"
+msgid "Tannery"
+msgstr "Parkalitöökoda"
+
+msgctxt "player_hero"
+msgid "Weaving workshop"
+msgstr "Kudumistöökoda"
+
+msgctxt "player_hero"
+msgid "Bronze foundry"
+msgstr "Pronksivalukoda"
+
+msgctxt "player_hero"
+msgid "Smelter"
+msgstr "Sulatuskoda"
+
+msgctxt "player_hero"
+msgid "Archery range"
+msgstr "Vibulasketiir"
+
+msgctxt "player_hero"
+msgid "Crossbow range"
+msgstr "Amburite lasketiir"
+
+msgctxt "player_hero"
+msgid "Powder mill"
+msgstr "Püssirohuveski"
+
+msgctxt "player_hero"
+msgid "Master workshop"
+msgstr "Meistritöökoda"
+
+msgctxt "player_hero"
+msgid "Armour workshop"
+msgstr "Turvisekoda"
+
+msgctxt "player_hero"
+msgid "Infirmary"
+msgstr "Ravila"
+
+msgctxt "player_hero"
+msgid "Bronze mace"
+msgstr "Pronksnui"
+
+msgctxt "player_hero"
+msgid "A cast bronze head on a hide-bound haft."
+msgstr "Valatud pronkspea ja nahaga kaetud vars."
+
+msgctxt "player_hero"
+msgid "A packed meal restores stamina and a little health."
+msgstr "Teemoon taastab võhma ja veidi tervist."
+
+msgctxt "player_hero"
+msgid "Health and stamina are full."
+msgstr "Tervis ja võhm on juba täis."
+
+msgctxt "player_hero"
+msgid "Broken. Visit a craftsman who handles this gear."
+msgstr "Katki. Vii see sobiva meistri juurde."
+
+msgctxt "player_hero"
+msgid "Requires %s %d."
+msgstr "Vajalik oskus on %s %d."
+
+msgctxt "player_hero"
+msgid "Sold out in this town."
+msgstr "Selles linnas on kaup otsas."
+
+msgctxt "player_hero"
+msgid "No suitable workshop or repair supplies here."
+msgstr "Siin puudub sobiv töökoda või remondimaterjal."
+
+msgctxt "player_hero"
+msgid "No buyer for this item here."
+msgstr "Siin seda eset ei osteta."
+
+msgctxt "player_hero"
+msgid "Travel"
+msgstr "Reis"
+
+msgctxt "player_hero"
+msgid "Journey"
+msgstr "Teekond"
+
+msgctxt "player_hero"
+msgid "Cancel journey"
+msgstr "Katkesta reis"
+
+msgctxt "player_hero"
+msgid "Close"
+msgstr "Sulge"
+
+msgctxt "player_hero"
+msgid "Journey cancelled."
+msgstr "Reis katkestatud."
+
+msgctxt "player_hero"
+msgid "Walking to %s"
+msgstr "Jalgsi sihtkohta %s"
+
+msgctxt "player_hero"
+msgid "Waiting for a ship at %s"
+msgstr "Laeva ootel sadamas %s"
+
+msgctxt "player_hero"
+msgid "Waiting at %s for ship #%d"
+msgstr "%s · ootan laeva nr %d"
+
+msgctxt "player_hero"
+msgid "Sailing to %s  ·  #%d"
+msgstr "Merel · %s · laev nr %d"
+
+msgctxt "player_hero"
+msgid "Returning to shore"
+msgstr "Tagasi kaldale"
+
+msgctxt "player_hero"
+msgid "Stand on solid ground to travel."
+msgstr "Reisi alustamiseks astu kindlale maale."
+
+msgctxt "player_hero"
+msgid "This route is no longer available. Check the fare and ports."
+msgstr "See teekond pole enam saadaval. Kontrolli piletihinda ja sadamaid."
+
+msgctxt "player_hero"
+msgid "Fare  ·  %d gold"
+msgstr "Pilet  ·  %d kulda"
+
+msgctxt "player_hero"
+msgid "Arrived at %s. Press H to continue."
+msgstr "Kohal · %s. Jätkamiseks vajuta H."
+
+msgctxt "player_hero"
+msgid "Journey interrupted. Press H to resume on land."
+msgstr "Reis katkes. Maismaal jätkamiseks vajuta H."
+
+msgctxt "player_hero"
+msgid "Known destinations"
+msgstr "Tuntud sihtkohad"
+
+msgctxt "player_hero"
+msgid "Beyond the gates"
+msgstr "Väravate taga"
+
+msgctxt "player_hero"
+msgid "Explore another friendly town or discover ruins to plan a journey. You can also walk across a tile border."
+msgstr "Reisi kavandamiseks leia teine sõbralik linn või varemed. Naaberruudule saad minna ka jalgsi."
+
+msgctxt "player_hero"
+msgid "No route. Check access by land, shipbuilding, the depth of both ports and the sailing range of your fleet."
+msgstr "Tee puudub. Kontrolli maismaaühendust, laevaehituse oskust, mõlema sadama sügavust ja laevastiku sõiduulatust."
+
+msgctxt "player_hero"
+msgid "On foot"
+msgstr "Jalgsi"
+
+msgctxt "player_hero"
+msgid "Waiting list"
+msgstr "Ootejärjekord"
+
+msgctxt "player_hero"
+msgid "Walk %d tiles"
+msgstr "Jalgsi %d kaardiruutu"
+
+msgctxt "player_hero"
+msgid "About %d min %02d s"
+msgstr "Umbes %d min %02d s"
+
+msgctxt "player_hero"
+msgid "Departure time unknown"
+msgstr "Väljumisaeg pole teada"
+
+msgctxt "player_hero"
+msgid "Route %d of %d"
+msgstr "Teekond %d / %d"
+
+msgctxt "player_hero"
+msgid "Keep the strategy clock running. Press H for progress or to cancel before boarding."
+msgstr "Lase mänguajal kulgeda. Vajuta H, et jälgida teekonda või reis enne pardale minekut katkestada."
+
+msgctxt "player_hero"
+msgid "No free transport. Wait at the port for up to three minutes. The fare is refunded if no vessel arrives."
+msgstr "Vaba laeva pole. Kangelane ootab sadamas kuni kolm minutit. Kui laeva ei tule, saad piletiraha tagasi."
+
+msgctxt "player_hero"
+msgid "Set out on foot"
+msgstr "Asu jalgsi teele"
+
+msgctxt "player_hero"
+msgid "Wait for a ship  ·  %d gold"
+msgstr "Oota laeva  ·  %d kulda"
+
+msgctxt "player_hero"
+msgid "Book passage  ·  %d gold"
+msgstr "Osta pilet  ·  %d kulda"
+
+msgctxt "player_hero"
+msgid "Read journal / plan a journey"
+msgstr "Päevik / reisi kavandamine"
+
+msgctxt "player_hero"
+msgid "In stock %d"
+msgstr "Müügil %d"
+
+msgctxt "player_hero"
+msgid "Requires a suitable workshop."
+msgstr "Vajad sobivat töökoda."
+
+msgctxt "player_hero"
+msgid "Bring these materials to a suitable workshop."
+msgstr "Vii materjalid sobivasse töökotta."
+
+msgctxt "player_hero"
+msgid "This ship is carrying passengers."
+msgstr "See laev veab reisijaid."
+
+msgctxt "player_hero"
+msgid "Hero aboard"
+msgstr "Kangelane pardal"
+
+msgctxt "player_hero"
+msgid "Reserved for a hero"
+msgstr "Kangelasele broneeritud"
+
+msgctxt "player_hero"
+msgid "The ship holds six squads including accompanying heroes."
+msgstr "Laevale mahub kuus salka. Iga kaasas olev kangelane võtab ühe salga koha."
+
+msgctxt "player_hero"
+msgid "Wait for the accompanying heroes at the shore."
+msgstr "Oota kaldal kaasas olevaid kangelasi."
+
+msgid "Equipped · %s"
+msgstr "Varustus · %s"
+
+msgid "Pack · %s"
+msgstr "Seljakott · %s"
+
+msgid "Last activity · %s"
+msgstr "Viimane tegevus · %s"
+
+msgid "Travelling to %s"
+msgstr "Sihtkoht · %s"
+
+msgid "Unarmed"
+msgstr "Relvata"

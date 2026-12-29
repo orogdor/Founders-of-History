@@ -1,6 +1,6 @@
 extends RefCounted
-## Personal property of the playable champion. Prices are provisional private
-## outfitter prices, separate from a town's markets, production and stocks.
+## Personal property shared by player and roaming heroes. Prices are base
+## values. The physical outfitter quotes the local cost before each trade.
 ## Weapon and armour IDs deliberately match WeaponArsenal and WardrobeIssue.
 
 const MELEE := ["axe_stone", "sword_leaf", "gladius", "arming_sword", "sabre", "sabre", "sabre"]
@@ -31,6 +31,24 @@ const RECIPES := {
 	"warhammer":{"iron":2, "wood":1, "hide":1},
 }
 const BATCH := {"arrow":4, "bolt":4, "shot":5}
+# Basic first aid, rations, arrows and a flint knife can be made untrained.
+# Intermediate recipes open with a relevant skill, even for wandering heroes.
+const TRAINING := {
+	"salve":{"skill":"survival","rank":2},
+	"fang_necklace":{"skill":"survival","rank":1},
+	"hide_boots":{"skill":"survival","rank":1},
+	"hide_shield":{"skill":"guard","rank":1},
+	"bow_self":{"skill":"marksman","rank":1},
+	"bolt":{"skill":"marksman","rank":1},
+	"shot":{"skill":"marksman","rank":2},
+	"axe_stone":{"skill":"might","rank":1},
+	"spear_flint":{"skill":"might","rank":1},
+	"axe_bronze":{"skill":"might","rank":1},
+	"spear_bronze":{"skill":"might","rank":1},
+	"axe_bearded":{"skill":"might","rank":2},
+	"spear_iron":{"skill":"might","rank":2},
+	"warhammer":{"skill":"might","rank":3},
+}
 
 static func _weapon(title:String, age:int, style:String, price:int, kg:float,
 		power:int, reach:float, cost:int, delay:float, desc:String) -> Dictionary:
@@ -52,8 +70,7 @@ static func _goods(title:String, age:int, kind:String, price:int, kg:float,
 
 static func _catalogue() -> Dictionary:
 	var all := {
-		# Weapon ratings are for the field character only. A shorter blade
-		# costs less stamina, a spear trades recovery for reach.
+		# A shorter blade costs less stamina. A spear trades recovery for reach.
 		"club_wood":_weapon("Knotted club",0,"club",5,1.3,14,1.85,13,.70,"Easy to swing, even when tired."),
 		"knife_flint":_weapon("Flint knife",0,"sword",8,.35,11,1.38,8,.42,"Quick cuts within arm's reach."),
 		"axe_stone":_weapon("Stone axe",0,"axe",14,1.4,18,1.9,16,.76,"A ground edge bound to an ash haft."),
@@ -61,6 +78,7 @@ static func _catalogue() -> Dictionary:
 		"bow_self":_weapon("Self bow",0,"bow",16,.85,15,28.,14,.93,"A single bent stave. Uses arrows."),
 		"sword_leaf":_weapon("Bronze leaf sword",1,"sword",24,1.0,20,2.1,14,.68,"A broad leaf blade with a solid grip."),
 		"axe_bronze":_weapon("Bronze crescent axe",1,"axe",26,1.8,25,2.,19,.86,"The heavy crescent lands a deep cut."),
+		"mace_bronze":_weapon("Bronze mace",1,"club",25,1.75,26,1.95,19,.89,"A cast bronze head on a hide-bound haft."),
 		"spear_bronze":_weapon("Bronze spear",1,"spear",23,1.6,25,3.2,19,1.0,"A cast tip with a socket for the shaft."),
 		"bow_composite":_weapon("Composite bow",1,"bow",28,1.,19,34.,15,.94,"Horn, sinew and wood. Uses arrows."),
 		"gladius":_weapon("Short sword",2,"sword",32,1.,22,2.,14,.64,"A short thrusting blade for close quarters."),
@@ -102,7 +120,7 @@ static func _catalogue() -> Dictionary:
 		"waystone":_gear("Waystone",0,"charm",0,0.,0,"A guide on long journeys. +8 maximum stamina and +8% speed.",{"stamina":8,"speed":.08}),
 		"bronze_mark":_goods("Training token",0,"trophy",0,0.,"A token earned in the practice yard."),
 
-		"ration":_goods("Trail ration",0,"supply",6,.24,"Dried meat and herbs for the road.",0,42),
+		"ration":_goods("Trail ration",0,"supply",6,.24,"A packed meal restores stamina and a little health.",8,42),
 		"bandage":_goods("Bandage",0,"supply",7,.08,"Clean cloth with crushed herbs.",32),
 		"salve":_goods("Herbal salve",0,"supply",13,.16,"A strong dressing for serious wounds.",62),
 		"arrow":_goods("Arrow",0,"ammo",2,.04,"Fletched ammunition for bows."),
@@ -276,6 +294,12 @@ static func _weapon_art(d:Dictionary) -> String:
 				art += _shape("timber","M42 58Q42 47 28 25L32 16L29 10Q41 -3 56 1L66 14L64 33L54 58Z")
 				art += _line(SEAM,"M37 17Q48 31 45 39 M52 7L55 27L49 51")
 				art += _disk("leather",43,13,5)
+			elif d.id=="mace_bronze":
+				art += _shape("bronze","M41 3H55L65 14V27L55 39H41L31 27V14Z")
+				art += _shape("gold","M46 2H50L55 13V27L50 40H46L41 27V13Z")
+				art += _line(GLINT,"M38 10L35 17V25L39 30 M46 10V25")
+				art += _shape("bronze","M39 37H57V45H39Z")
+				art += _disk("jade",48,41,3)
 			elif d.id=="warhammer":
 				art += _shape("steel","M9 10L49 14L72 10V36L49 32L28 30L15 35L28 22Z")
 				art += _shape("steel","M68 8H82V38H68Z")

@@ -5,6 +5,7 @@ extends RefCounted
 const Issue = preload("res://scripts/wardrobe_issue.gd")
 const Army = preload("res://scripts/army_experience.gd")
 const Arms = preload("res://scripts/hero_arms.gd")
+const Pack = preload("res://scripts/hero_loadout.gd")
 
 const MAX_LEVEL := 10
 const MAX_XP := 2700
@@ -97,7 +98,19 @@ static func stats(hero: Dictionary) -> Dictionary:
 	if hero.get("carapaceArmourV1",{}) is Dictionary and int(hero.get("carapaceArmourV1",{}).get("shells",0))==10 and bool(hero.carapaceArmourV1.get("equipped",true)):
 		body_def+=1
 	var shield_def:=int(gear.shield) if kind in Issue.SHIELD_UNITS else 0
-	var defense_gear:=head_def+body_def+shield_def
+	# Individual equipment and skills matter in the campaign's smaller
+	# one-person scale. Never add a second full soldier's attack or HP.
+	var field_def:=0
+	if Pack.initialized(hero):
+		var live:=Pack.Kit.stats(hero.rpg)
+		if live.head=="":head_def=0
+		if live.body=="":body_def=0
+		if not live.shield:shield_def=0
+		if live.weapon=="" or (live.ranged and Pack.Kit.ammo(hero.rpg)==0):attack_gear=-3
+		else:attack_gear+=clampi(floori((float(live.damage)-18.)/16.),-1,3)
+		field_def=int(live.feet!="")+floori(float(live.armor)/16.)
+		if float(hero.get("foodV1",1.))<=0.:attack_gear-=1
+	var defense_gear:=head_def+body_def+shield_def+field_def
 	# Class lean plus the bought weapon and armour tiers (1..10).
 	var arms:=Arms.bonus(hero)
 	attack_gear+=int(arms.attack)
@@ -157,6 +170,8 @@ static func reward(hero: Dictionary,event_id: String,reason: String="win",diffic
 				result.grade=hero.gear[slot]
 			break
 	result.earned=earned
+	Pack.earned(hero,earned)
+	if key.begins_with("raid:") or key.begins_with("frontier:"):Pack.strike(hero,difficulty)
 	result.level=hero.level
 	result.levelUp=hero.level>prior
 	result.xp=hero.xp
@@ -175,11 +190,15 @@ static func battle_unit(hero: Dictionary,team: int,kind: String,kit: Dictionary=
 	person.kind=kind
 	person.kitPattern=Issue.clean(kind,kit if not kit.is_empty() else _map(hero.get("kitPattern")))
 	var profile:=stats(person)
+	var current:=float(profile.maxHp)
+	if Pack.initialized(hero):
+		var maximum:=float(Pack.Kit.stats(hero.rpg).hp)
+		current=clampf(float(hero.rpg.hp)/maximum*current,1.,current)
 	return {
 		"heroId":int(hero.get("id",0)),"heroName":str(hero.get("name","")),"heroLevel":profile.level,
 		"heroAttackMultiplier":profile.attackMultiplier,"heroDefense":profile.defense,
 		"kind":kind,"team":team,"armyId":-1,"grade":"standard","menCount":1,
-		"experienceMultiplier":1.,"hp":profile.maxHp,"maxHp":profile.maxHp,"morale":100.,
+		"experienceMultiplier":1.,"hp":current,"maxHp":profile.maxHp,"morale":100.,
 		"kitPattern":person.kitPattern,"combatMode":"auto",
 	}
 

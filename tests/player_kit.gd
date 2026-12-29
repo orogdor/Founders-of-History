@@ -121,12 +121,15 @@ func consumables() -> void:
 	p.stamina=90.
 	Kit.use(p,salve.uid)
 	Kit.use(p,food.uid)
-	check(p.hp==52. and p.stamina==100. and salve.count==1 and food.count==1,"consumables honour caps")
+	check(p.hp==60. and p.stamina==100. and salve.count==1 and food.count==1,"consumables honour caps")
+	check(Kit.describe(p,food.uid).contains("+8") and Kit.describe(p,food.uid).contains("+42"),"show both effects")
+	Kit.use(p,food.uid)
+	check(p.hp==68. and p.stamina==100. and Kit.count(p,"ration")==0,"meal helps wounds even when rested")
 	check(Kit.add(p,"oak_pin") and Kit.add(p,"waystone"),"awarded unique charms")
 	var pin := first(p,"oak_pin")
 	var stone := first(p,"waystone")
 	Kit.use(p,pin.uid)
-	check(Kit.stats(p).hp==112 and p.hp==52.,"equipping does not heal")
+	check(Kit.stats(p).hp==112 and p.hp==68.,"equipping does not heal")
 	p.hp=112.
 	Kit.use(p,stone.uid)
 	check(p.hp==100. and Kit.stats(p).stamina==108 and Kit.stats(p).speed>1.,"swapping clamps to new maximum")
@@ -136,6 +139,10 @@ func consumables() -> void:
 	check(Kit.stack(p,salve.uid).is_empty() and p.hp==112.,"exhausted stack removed")
 	Kit.use(p,salve.uid)
 	check(Kit.count(p,"bandage")==0,"stale button consumes nothing")
+	p.stamina=10.
+	Kit.add(p,"ration")
+	Kit.use(p,first(p,"ration").uid)
+	check(p.hp==112. and p.stamina==52. and Kit.count(p,"ration")==0,"meal helps fatigue at full health")
 
 func progress() -> void:
 	var paths := {"warden":["might","guard"],"ranger":["marksman","agility"],"traveller":["survival","vigor"]}
@@ -184,6 +191,9 @@ func progress() -> void:
 	p.hp=1.
 	Kit.use(p,first(p,"bandage").uid)
 	check(p.hp==39.,"survival recovery")
+	p.stamina=1.
+	Kit.use(p,first(p,"ration").uid)
+	check(p.hp==49. and p.stamina==51.,"survival improves both meal effects")
 	check(p.points==0 and p.level==7,"one cost per valid skill")
 
 func materials() -> void:
@@ -215,7 +225,20 @@ func materials() -> void:
 			check(Kit.add(q,raw,Items.RECIPES[id][raw]),"recipe ingredient "+raw)
 		var old := Kit.count(q,id)
 		var age:int = Kit.item(id).age
+		var rule:=Kit.requirement(id)
+		if not rule.is_empty():
+			Kit.reward(q,Kit.xp_for_level(1+int(rule.rank)),0)
+			for rank in int(rule.rank):
+				var untrained:=q.duplicate(true)
+				check(not Kit.skill_ready(q,id) and not Kit.can_craft(q,id,age),"training gate "+id)
+				Kit.craft(q,id,age)
+				check(q==untrained,"insufficient training spends nothing "+id)
+				Kit.spend(q,rule.skill)
+		check(Kit.skill_ready(q,id),"required skill learned "+id)
 		check(not Kit.can_craft(q,id,age-1),"no craft before era")
+		q.age=age-1
+		check(not Kit.can_craft(q,id,6),"town cannot unlock a later recipe for this hero")
+		q.age=age
 		check(Kit.can_craft(q,id,age) and not Kit.recipe_text(q,id).is_empty(),"recipe available at era")
 		Kit.craft(q,id,age)
 		check(Kit.count(q,id)==old+int(Items.BATCH.get(id,1)),"correct batch "+id)

@@ -1,6 +1,7 @@
 extends RefCounted
 ## Private resident commissions. Every record and every object is JSON-safe.
 const HeroLife=preload("res://scripts/hero_life.gd")
+const Pack=preload("res://scripts/hero_loadout.gd")
 const Catalog=preload("res://scripts/hero_quest_catalog.gd")
 const Incidents=preload("res://scripts/hero_quest_incident.gd")
 const Notices=preload("res://scripts/town_notice_board.gd")
@@ -300,6 +301,7 @@ static func work(state: Dictionary,q: Dictionary,hero: Dictionary,city: Dictiona
 		q.needsHelp=false
 	if q.get("aid",false) and now>=float(q.get("aidArrives",INF)) and not q.get("aidCredited",false):
 		q.aidCredited=true
+		hero.foodV1=float(hero.get("foodV1",HeroLife.START_FOOD))+HELP_FOOD
 		var loyalty: Dictionary=hero.get("loyalty",{})
 		var prior: Dictionary=loyalty.get(str(int(city.id)),{})
 		loyalty[str(int(city.id))]={"rank":mini(2,int(prior.get("rank",0))+1),"reason":"The town sent supplies for the journey."}
@@ -318,6 +320,8 @@ static func work(state: Dictionary,q: Dictionary,hero: Dictionary,city: Dictiona
 			if crab.status!="alive" or int(crab.siteIndex)!=int(q.siteIndex):continue
 			var before:=float(crab.get("hp",12.0+2.0*int(q.siteIndex)))
 			var strength:=5.0+float(hero.get("level",1))*.75+float(hero.get("gear",{}).get("weapon",1))*.35
+			if Pack.initialized(hero):
+				strength+=clampf((float(Pack.strike(hero))-18.)*.09,-1.2,3.)
 			crab.hp=maxf(0.0,before-strength)
 			if float(crab.hp)>0.0:
 				q.action="attack";q.actionAt=now;q.actionObject=crab.id
@@ -328,6 +332,7 @@ static func work(state: Dictionary,q: Dictionary,hero: Dictionary,city: Dictiona
 				return
 			break
 	var update: Dictionary=Incidents.work(q,hero,d,now)
+	if q.get("action","")=="attack" and q.key!="crab_shell":Pack.strike(hero)
 	q.stageText=str(update.get("detail",q.stageText))
 	q.progress=clampi(int(q.get("delivered",0))+int(update.get("carry",q.progress)),0,int(q.count))
 	q.due=now+(3.2 if q.key=="crab_shell" else 4.4 if hero.has("roadScout") else 5.2)
@@ -347,6 +352,7 @@ static func work(state: Dictionary,q: Dictionary,hero: Dictionary,city: Dictiona
 
 static func release(hero: Dictionary,now: float)->void:
 	hero.erase("questId");hero.phase="roam";hero.path=[];hero.progress=0.0;hero.ready=now+12.0
+	if Pack.initialized(hero):hero.rpg.stopAt=0.
 
 static func fail(q: Dictionary,hero: Dictionary,now: float,reason: String)->void:
 	q.status="failed";q.needsHelp=false;q.outcome=reason;q.ended=now
@@ -389,7 +395,7 @@ static func finish(state: Dictionary,q: Dictionary,hero: Dictionary,city: Dictio
 	var payout:=mini(int(sys.wallets.get(str(q.wallet),0)),int(q.reward))
 	if q.key=="potter_cargo":payout=floori(float(payout)*int(q.delivered)/6.0)
 	sys.wallets[str(q.wallet)]=maxi(0,int(sys.wallets.get(str(q.wallet),0))-payout)
-	hero.questGold=int(hero.get("questGold",0))+payout
+	Pack.pay(hero,payout)
 	q.paid=payout
 	var difficulty:=6 if int(q.xp)>=45 else 4 if int(q.xp)>=30 else 1
 	var earned:=XP.reward(hero,"commission:"+str(int(q.id)),"quest",difficulty)

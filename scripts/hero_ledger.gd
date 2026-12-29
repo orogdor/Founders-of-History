@@ -7,6 +7,7 @@ const RPG=preload("res://scripts/hero_progression.gd")
 const Workshop=preload("res://scripts/equipment_workshop.gd")
 const Ui=preload("res://scripts/ui_theme.gd")
 const HeroLife=preload("res://scripts/hero_life.gd")
+const Kit=HeroLife.Pack.Kit
 
 var host: Node
 var city: Dictionary
@@ -41,6 +42,19 @@ func label(box: VBoxContainer,text: String) -> Label:
 	item.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(item)
 	return item
+
+func pack_details(box:VBoxContainer,p:Dictionary)->void:
+	var worn:=PackedStringArray()
+	var spare:=PackedStringArray()
+	var live:=Kit.stats(p)
+	for s:Dictionary in p.bag:
+		var title:=Kit.label(s)
+		if Kit.is_equipped(p,s.uid) and not (Kit.item(s.id).slot=="shield" and live.ranged):
+			worn.append("%s %d%%"%[title,s.wear])
+		else:spare.append(title)
+	if not worn.is_empty():label(box,tr("Equipped · %s")%", ".join(worn))
+	if not spare.is_empty():label(box,tr("Pack · %s")%", ".join(spare))
+	if p.has("lastAction"):label(box,tr("Last activity · %s")%p.lastAction)
 
 func ability(box: Container,text: String,cb: Callable,disabled:=false) -> Button:
 	var b:=Button.new()
@@ -88,7 +102,9 @@ func render() -> void:
 			label(box,tr("Next gear improvement: %s at %d XP") % [tr(str(labels.get(d.nextUpgrade,d.nextUpgrade))),d.upgradeXp])
 		var away:=int(h.c)!=int(city.c) or int(h.r)!=int(city.r)
 		var status: String=tr("Out on their own")
-		if float(h.get("recoverUntil",0.))>float(host.game.time):
+		if h.has("passage"):
+			status=tr("Travelling to %s")%str(h.passage.toName) if not str(h.passage.get("toName","")).is_empty() else tr("Out on their own")
+		elif float(h.get("recoverUntil",0.))>float(host.game.time):
 			status=tr("Recovering from injury")
 		elif int(h.get("party",-1))>=0:
 			status=tr("Accompanying army %d") % (int(h.party)+1)
@@ -112,7 +128,12 @@ func render() -> void:
 		if h.has("mentorV1"):label(box,tr("Took up the road after %s settled down.") % str(h.mentorV1))
 		var Arms:=HeroLife.Arms
 		var hero_class:=Arms.class_of(h)
-		label(box,tr("Class: %s · %s (tier %d) · %s (tier %d, %s)") % [tr(Arms.class_name_of(h)),Arms.weapon_name(hero_class,int(h.get("age",0)),Arms.tier(h,"weapon")),Arms.tier(h,"weapon"),Arms.armour_name(Arms.tier(h,"armour")),Arms.tier(h,"armour"),tr(str(Arms.WEIGHT_NAMES[Arms.weight_of(h)])).to_lower()])
+		var weapon:=Arms.weapon_name(hero_class,int(h.get("age",0)),Arms.tier(h,"weapon"))
+		if HeroLife.Pack.initialized(h):
+			var equipped:=Kit.equipped(h.rpg,"weapon")
+			weapon=Kit.title(equipped.id) if not equipped.is_empty() else tr("Unarmed")
+		label(box,tr("Class: %s · %s (tier %d) · %s (tier %d, %s)") % [tr(Arms.class_name_of(h)),weapon,Arms.tier(h,"weapon"),Arms.armour_name(Arms.tier(h,"armour")),Arms.tier(h,"armour"),tr(str(Arms.WEIGHT_NAMES[Arms.weight_of(h)])).to_lower()])
+		if HeroLife.Pack.initialized(h):pack_details(box,h.rpg)
 		if HeroLife.owns(h,"travel_cloak"):label(box,tr(str(HeroLife.Fine.NAMES.travel_cloak)))
 		if h.has("carapaceArmourV1"):label(box,"Giant crayfish shell armour · +1 defence")
 		var choices:=HFlowContainer.new()

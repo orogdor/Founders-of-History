@@ -705,6 +705,7 @@ func ship_facts(ship: Dictionary) -> Array:
 	var work:=tr("On the way · %d tiles left")%left if left>0 else tr("Moored")
 	if ship.has("fishingTrip"):work=tr("Returning with catch") if ship.fishingTrip.get("returning",false) else tr("Fishing")
 	elif ship.get("autoSurvey",false):work=tr("Coastal guard") if ship.kind in ["warship","ram_galley"] else tr("Automatic fishing") if ship.kind=="fishing_boat" else tr("Exploring")
+	elif ship.has("passageId"):work=tr("Hero aboard","player_hero") if ship.get("cargo")!=null else tr("Reserved for a hero","player_hero")
 	elif ship.get("cargo") is Dictionary:work=tr("Troops aboard") if ship.cargo.kind=="army" else tr("Settler aboard")
 	return [work,tr("%.0f HP")%float(ship.hp)]
 
@@ -1212,7 +1213,7 @@ func update_context_actions() -> void:
 		"ship":
 			var vessel:Variant=host.selected_ship()
 			if vessel==null:return
-			var empty:bool=vessel.get("cargo")==null and vessel.path.is_empty()
+			var empty:bool=not vessel.has("passageId") and vessel.get("cargo")==null and vessel.path.is_empty()
 			specs=[["kit/order_move",tr("Sail or land"),true],["ui-art-v263_unit_settler",tr("Load the settler"),empty],["ui-art-v263_cmd_army",tr("Load the army"),empty],["kit/order_stop",tr("Stop"),true]]
 			if vessel.kind!="transport":
 				specs[0][1]=tr("Sail")
@@ -1220,6 +1221,8 @@ func update_context_actions() -> void:
 				if vessel.get("autoSurvey",false):specs[1]=["ui-art-v263_cmd_explore",tr("Stop automatic sailing"),true,"Stop fishing" if fishes else "Stop guarding" if guards else "Stop exploring"]
 				else:specs[1]=["ui-art-v263_cmd_explore",tr("Automatic fishing") if fishes else tr("Guard coast and transports") if guards else tr("Explore the coast"),true,"Go fishing" if fishes else "Guard the coast" if guards else "Explore the coast"]
 				specs[2]=["ui-art-v263_cmd_city",tr("Return to home berth"),vessel.has("homeBerth"),"Return home"]
+			if vessel.has("passageId"):
+				for card:Array in specs:card[2]=false
 		"merchant":specs=[["ui-art-v263_res_gold","Trade",true],["ui-art-v263_cmd_map","Map",true],["ui-art-v263_cmd_city","Events",true],["kit/order_focus","Focus",true]]
 		"army":
 			var scout: bool=host.selected_army()!=null and WorldDiscoveries.army_has_scout(host.game,host.selected_army())
@@ -1357,9 +1360,13 @@ func _process(delta: float) -> void:
 	if host==null or host.game.is_empty() or labels.is_empty():return
 	update_notice_reminder(delta)
 	refresh_card_era()
-	elements.walk.visible=host.battle_view==null and host.game.get("winner")==null and (host.city_created or host.detail_mode)
-	elements.walk.disabled=not host.city_created
+	var traveller:Dictionary=host.game.get("playerHero",{})
+	var travelling:=traveller.has("passage")
+	elements.walk.visible=host.battle_view==null and host.game.get("winner")==null and (host.city_created or host.detail_mode or travelling)
+	elements.walk.text=tr("Journey","player_hero") if travelling else tr("Hero","player_hero")
+	elements.walk.disabled=not host.city_created and not travelling
 	elements.walk.tooltip_text=tr("Found your first town to play as a hero.","player_hero") if not host.city_created else tr("Play as your hero (H). Start at the capital or resume your journey.","player_hero")
+	if travelling:elements.walk.tooltip_text=preload("res://scripts/player_travel.gd").status(traveller)
 	elements.wall_shape.visible=host.wall_drawing_active();elements.wall_shape.text="Curved" if host.wall_shape=="curved" else "Straight"
 	elements.wall_tier.visible=host.timber_size_active();elements.wall_tier.text=host.timber_size_label()
 	elements.wall_tier.tooltip_text="Size (T): small / normal tower" if host.build_select.item_count>0 and host.build_select.get_item_metadata(host.build_select.selected)=="watchtower" else "Height (T): small / low / tall timber rampart"

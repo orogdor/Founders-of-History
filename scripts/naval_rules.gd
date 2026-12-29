@@ -76,26 +76,45 @@ static func channel_link(a:Dictionary,b:Dictionary,here:Vector2i,there:Vector2i)
 static func sea_path(cells: Array,distances: PackedInt32Array,known: Array,start: Vector2i,goal: Vector2i,merchant:=false) -> Variant:
  if merchant and not sea_allowed(cells,distances,known,start,true):return null
  if not sea_allowed(cells,distances,known,goal,merchant):return null
+ return sea_routes(cells,distances,known,start,{goal:true},merchant).get(goal)
+
+# The passenger desk checks several ships and landing places. It is the
+# same channel search as a fleet order, performed once per departure point.
+static func sea_routes(cells:Array,distances:PackedInt32Array,known:Array,start:Vector2i,goals:Dictionary,merchant:=false)->Dictionary:
+ var routes:={}
+ if goals.is_empty():return routes
+ if start.x<0 or start.y<0 or start.x>=Grid.COLS or start.y>=Grid.ROWS:return routes
  var first:=start.y*Grid.COLS+start.x
- var queue:=PackedInt32Array([first]);var previous: Dictionary={};previous[first]=-1
+ if first>=cells.size():return routes
+ var queue:=PackedInt32Array([first])
+ var previous:=PackedInt32Array()
+ previous.resize(cells.size())
+ previous.fill(-2)
+ previous[first]=-1
  var cursor:=0
  while cursor<queue.size():
   var index:=queue[cursor];cursor+=1
-  if index==goal.y*Grid.COLS+goal.x:
+  var here:=Vector2i(index%Grid.COLS,floori(float(index)/Grid.COLS))
+  if goals.has(here):
    var path: Array=[]
-   while index!=first:
-    path.push_front({"c":index%Grid.COLS,"r":floori(float(index)/Grid.COLS)})
-    index=previous[index]
-   return path
-  var c:=index%Grid.COLS;var r:=floori(float(index)/Grid.COLS)
-  for d in Grid.DIRECTIONS:
-   var p:=Vector2i(c+d.x,r+d.y)
-   if not sea_allowed(cells,distances,known,p,merchant):continue
+   var back:=index
+   while back!=first:
+    path.append({"c":back%Grid.COLS,"r":floori(float(back)/Grid.COLS)})
+    back=previous[back]
+   path.reverse()
+   routes[here]=path
+   if routes.size()==goals.size():break
+  for d:Vector2i in Grid.DIRECTIONS:
+   var p:=here+d
+   if p.x<0 or p.x>=Grid.COLS or p.y<0 or p.y>=Grid.ROWS:continue
    var next:=p.y*Grid.COLS+p.x
-   if previous.has(next):continue
-   if not channel_link(cells[index],cells[next],Vector2i(c,r),p):continue
+   if next>=previous.size() or previous[next]!=-2:continue
+   if not sea_allowed(cells,distances,known,p,merchant):
+    previous[next]=-3
+    continue
+   if not channel_link(cells[index],cells[next],here,p):continue
    previous[next]=index;queue.append(next)
- return null
+ return routes
 
 # A river landing must connect to another navigable reach. The detail
 # placement check still verifies that the pier has dry access and wet piles.
@@ -123,7 +142,7 @@ static func near(a: Dictionary,b: Dictionary) -> bool:
  return maxi(absi(int(a.c)-int(b.c)),absi(int(a.r)-int(b.r)))<=1
 
 static func embark_settler(state: Dictionary,ship: Dictionary,requested:Variant=null) -> String:
- if ship.get("kind","")!="transport" or ship.get("cargo")!=null:return "An empty transport ship is needed."
+ if ship.get("kind","")!="transport" or ship.get("cargo")!=null or ship.has("passageId"):return "An empty transport ship is needed."
  if not ship.get("path",[]).is_empty():return "Stop the ship before loading."
  var settler: Variant=null
  for candidate in state.get("settlers",[]):
@@ -251,8 +270,44 @@ static func cargo_army(state: Dictionary,ship: Dictionary) -> Variant:
   if int(army.team)==int(ship.team) and int(army.get("id",0))==int(cargo.get("armyId",0)):return army
  return null
 
+# Companions fight as individual squads but are never copied into units.
+# Party IDs belong to the player's army namespace and may collide with AI IDs.
+static func companions(state:Dictionary,army:Dictionary)->Array:
+ var result:=[]
+ if int(army.team)!=0:return result
+ for hero:Dictionary in state.get("roamingHeroesV1",{}).get("heroes",[]):
+  if int(hero.get("party",-1))==int(army.get("id",0)):result.append(hero)
+ return result
+
+static func _move_party(state:Dictionary,army:Dictionary,at:Dictionary)->void:
+ army.c=at.c;army.r=at.r
+ for hero:Dictionary in companions(state,army):
+  hero.c=at.c;hero.r=at.r
+  if at.get("kind")=="transport":hero.aboardShip=at.id
+  else:hero.erase("aboardShip")
+
+static func _castaway(hero:Dictionary)->void:
+ hero.erase("aboardShip")
+ hero.erase("party")
+ hero.path=[];hero.progress=0.
+ hero.passage={"phase":"rescue","team":0,"ship":-1,"fare":0,"eta":0.,"fromName":"","toName":""}
+
+# Eliminated realms may remove whole fleets, bypassing normal ship combat.
+# Recover the hero at the last real position rather than at the capital.
+static func validate_passenger(state:Dictionary,army:Dictionary,hero:Dictionary)->bool:
+ for ship:Dictionary in state.get("ships",[]):
+  if army.get("embarked")==null:break
+  if int(ship.id)!=int(army.embarked) or int(ship.team)!=int(army.team):continue
+  if float(ship.get("hp",0.))<=0. or not is_same(cargo_army(state,ship),army):break
+  hero.aboardShip=ship.id
+  hero.c=ship.c;hero.r=ship.r
+  hero.path=[];hero.progress=0.
+  return true
+ _castaway(hero)
+ return false
+
 static func embark_army(state: Dictionary,ship: Dictionary,army_id: int,cells: Array) -> String:
- if ship.get("kind","")!="transport" or ship.get("cargo")!=null:return "An empty transport ship is needed."
+ if ship.get("kind","")!="transport" or ship.get("cargo")!=null or ship.has("passageId"):return "An empty transport ship is needed."
  if not ship.get("path",[]).is_empty():return "Stop the ship before loading."
  var army: Variant=null
  for candidate in state.get("armies",[]):
@@ -266,10 +321,18 @@ static func embark_army(state: Dictionary,ship: Dictionary,army_id: int,cells: A
   var c:=int(army.c);var r:=int(army.r)
   on_land=c>=0 and c<Grid.COLS and r>=0 and r<Grid.ROWS and cells[r*Grid.COLS+c].land
  if army==null or army.get("embarked")!=null or not near(ship,army) or not on_land or not army.get("path",[]).is_empty() or units.is_empty():return "The chosen army must stand on the shore next to the ship."
- if units.size()>int(SHIPS.data.transport.capacity):return "The ship holds up to 6 squads."
+ var party:=companions(state,army)
+ if units.size()+party.size()>int(SHIPS.data.transport.capacity):
+  if party.is_empty():return "The ship holds up to 6 squads."
+  return TranslationServer.translate("The ship holds six squads including accompanying heroes.","player_hero")
+ for hero:Dictionary in party:
+  if hero.has("passage") or int(hero.c)!=int(army.c) or int(hero.r)!=int(army.r):
+   return TranslationServer.translate("Wait for the accompanying heroes at the shore.","player_hero")
  if state.get("battle")!=null:return "Finish the battle first."
+ army.erase("boardingShip")
  army.embarked=ship.id;army.path=[];army.autoExplore=bool(army.get("autoExplore",false))
  ship.cargo={"kind":"army","team":ship.team,"armyId":int(army.get("id",0))};ship.boardingLand={"c":army.c,"r":army.r}
+ if not party.is_empty():_move_party(state,army,ship)
  return ""
 
 static func disembark_army(state: Dictionary,ship: Dictionary,p: Dictionary,cells: Array,can_traverse: Callable,reveal: Callable=Callable()) -> String:
@@ -278,7 +341,7 @@ static func disembark_army(state: Dictionary,ship: Dictionary,p: Dictionary,cell
  if not ship.get("path",[]).is_empty() or cell==null or not cell.land or cell.get("mountain",false) or not near(ship,p) or not can_traverse.call(ship.team,p):return "To land, choose a reachable land tile next to the stopped ship."
  var army: Variant=cargo_army(state,ship)
  if army==null:return "No passenger was found."
- army.c=c;army.r=r;army.path=[];army.embarked=null;army.landed=false;army.x=0;army.z=0;army.travelClock=0
+ _move_party(state,army,p);army.path=[];army.embarked=null;army.landed=false;army.x=0;army.z=0;army.travelClock=0
  ship.cargo=null;ship.landing=null;ship.targetCity=null;ship.targetKind=null
  if reveal.is_valid():reveal.call(ship.team,p,2)
  return ""
@@ -290,10 +353,13 @@ static func sink(state: Dictionary,ship: Dictionary) -> void:
   if army!=null:
    for unit in state.get("units",[]):
     if int(unit.team)==int(army.team) and float(unit.get("hp",0))>0 and not Army.is_garrisoned(unit) and int(unit.get("armyId",0))==int(army.get("id",0)):unit.hp=0
+   _move_party(state,army,ship)
+   for hero:Dictionary in companions(state,army):_castaway(hero)
    army.embarked=null;army.path=[]
  elif cargo is Dictionary and cargo.get("kind")=="settler":
   for settler in state.get("settlers",[]).duplicate():
    if settler.id==cargo.id:state.settlers.erase(settler)
+ ship.erase("passageId")
  ship.cargo=null;ship.path=[];ship.hp=0
 
 static func return_fishing_boat(state:Dictionary,ship:Dictionary,tile:Vector2i,cells:Array,distances:PackedInt32Array)->String:
@@ -371,7 +437,7 @@ static func tick_fleet(state: Dictionary,cells: Array,distances: PackedInt32Arra
   if ship.kind=="fishing_boat":
    fishing_tick(state,ship,cells,distances,dt);continue
   var passenger: Variant=cargo_army(state,ship)
-  if passenger!=null:passenger.c=ship.c;passenger.r=ship.r
+  if passenger!=null:_move_party(state,passenger,ship)
   var foe: Dictionary={}
   for enemy in state.ships:
    if Diplomacy.at_war(state,int(enemy.team),int(ship.team)) and float(enemy.get("hp",0))>0 and near(ship,enemy):foe=enemy;break

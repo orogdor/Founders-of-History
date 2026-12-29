@@ -51,6 +51,7 @@ static func landing(ctx:Dictionary,for_repairs:=false,required:=0.)->Dictionary:
 	Aside.breathe()
 	var dock:Dictionary={}
 	for b:Dictionary in ctx.economy.buildings:
+		if not is_berth(b) and b.get("type","")!="harbor":continue
 		if not active(b) or depth(b)<required:continue
 		if b.type=="harbor" and not b.get("shipyardOnly",false) and dock.is_empty():dock=b
 		if not is_berth(b):continue

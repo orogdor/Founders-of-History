@@ -58,7 +58,7 @@ func _initialize() -> void:
 	Campaign.ensure(state,hero)
 	var Arms=preload("res://scripts/hero_arms.gd")
 	var before:=Progression.stats(hero)
-	hero.questGold=40
+	Life.Pack.pay(hero,40)
 	check(not Life.wants_gear(state,hero),"a level 1 hero cannot step up a tier")
 	hero.xp=Progression.xp_for_level(3)
 	var store: Dictionary=town.economy.realms[0].resources

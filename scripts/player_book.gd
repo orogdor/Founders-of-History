@@ -2,9 +2,11 @@ extends "res://scripts/player_book_surface.gd"
 ## Every operation goes through PlayerSession.command. This book retains a
 ## selected UID, never an item reference or a stale snapshot of the purse.
 const Discoveries=preload("res://scripts/world_discoveries.gd")
+const Travel=preload("res://scripts/player_travel.gd")
+const Merchants=preload("res://scripts/hero_outfitters.gd")
 const Feedback=preload("res://scripts/build_feedback.gd")
-const TABS:={"pack":"Pack","character":"Skills","craft":"Craft","journal":"Journal","town":"Town","shop":"Trade","help":"Controls"}
-const KEYS:={"pack":"I","character":"C","craft":"K","journal":"J","town":"E","help":"F1"}
+const TABS:={"pack":"Pack","character":"Skills","craft":"Craft","journal":"Journal","town":"Town","shop":"Trade","travel":"Travel","help":"Controls"}
+const KEYS:={"pack":"I","character":"C","craft":"K","journal":"J","town":"E","travel":"T","help":"F1"}
 const FILTERS:=["All","Gear","Supplies","Materials"]
 const COLUMNS:=6
 const PER_PAGE:=24
@@ -20,6 +22,10 @@ var name_entry:LineEdit
 var desired_name:=""
 var scroll_log:=0
 var has_next:=false
+var stops:Array=[]
+var journeys:Array=[]
+var route_index:=0
+var stop_index:=0
 
 func open(which:String)->void:
 	var fresh:=not visible
@@ -35,6 +41,8 @@ func open(which:String)->void:
 func dismiss()->void:
 	hide()
 	page=""
+	stops=[]
+	journeys=[]
 	if is_instance_valid(canvas):
 		base.remove_child(canvas)
 		canvas.queue_free()
@@ -56,6 +64,10 @@ func navigate(which:String)->void:
 	offset=0
 	removing=false
 	sell_mode=false
+	if page=="travel":
+		stops=Travel.destinations(s.host.game,s.p)
+		select_stop(0)
+		return
 	rebuild()
 
 func key(code:Key)->void:
@@ -69,7 +81,7 @@ func key(code:Key)->void:
 	if page=="defeat":
 		if code in [KEY_ENTER,KEY_KP_ENTER]:apply("revive")
 		return
-	var to:String={KEY_I:"pack",KEY_J:"journal",KEY_K:"craft",KEY_E:"town",KEY_C:"character",KEY_F1:"help"}.get(code,"")
+	var to:String={KEY_I:"pack",KEY_J:"journal",KEY_K:"craft",KEY_E:"town",KEY_T:"travel",KEY_C:"character",KEY_F1:"help"}.get(code,"")
 	if to!="":
 		if to==page:s.dismiss_book()
 		else:navigate(to)
@@ -103,8 +115,8 @@ func rebuild()->void:
 		if key_=="town" and s.service.is_empty():continue
 		var text_:String=tr("Ruins","player_hero") if key_=="town" and s.service.get("site","")=="ruins" else tr(TABS[key_],"player_hero")
 		if KEYS.has(key_):text_=str(KEYS[key_])+"   "+text_
-		var w_:=125. if key_ in ["character","journal","help"] else 109.
-		btn(text_,x,43.,w_,40.,navigate.bind(key_),key_==page,"",16)
+		var w_:=118. if key_ in ["character","journal","help"] else 93. if key_=="shop" else 96.
+		btn(text_,x,43.,w_,40.,navigate.bind(key_),key_==page,"",15).name="Tab_"+key_
 		x+=w_+5.
 	image(Kit.icon("gold"),901.,42.,36.,36.)
 	label(str(int(p.gold)),939.,43.,73.,38.,18,GOLD)
@@ -115,6 +127,7 @@ func rebuild()->void:
 		"character":skills_page()
 		"town":town_page()
 		"journal":journal_page()
+		"travel":travel_page()
 		"help":help_page()
 	message(tr("Game paused   ·   Esc to resume","player_hero"))
 
@@ -209,7 +222,7 @@ func discard()->void:
 func choose_list()->Array:
 	var list:Array=[]
 	var bag:bool=page in ["pack","chest"] or sell_mode
-	var source:Array=p.bag if bag else Kit.shop(int(p.age)) if page=="shop" else Kit.recipes(int(p.age))
+	var source:Array=p.bag if bag else Merchants.stock(s.host.game,s.town,p,s.service.site) if page=="shop" else Kit.recipes(int(p.age))
 	if page=="chest" and not sell_mode:source=Kit.chest(p)
 	for value in source:
 		var id:String=value.id if bag else str(value)
@@ -325,16 +338,18 @@ func bag_detail(d:Dictionary,st:Dictionary)->void:
 	if worn:info=tr("Equipped","player_hero")+"   ·   "+info
 	label(info,767.,270.,269.,102.,16,PAPER,true,true)
 	if sell_mode:
-		var price:=Kit.sell_price(p,uid)
+		var price:=Merchants.sell_price(s.host.game,s.town,p,s.service.site,uid)
 		if price>0:primary(tr("Sell one   ·   %d gold","player_hero")%price,768.,404.,266.,43.,apply.bind("sell",uid))
-		else:label(tr("Unequip this item first.","player_hero") if worn else tr("Not for sale.","player_hero"),768.,404.,266.,43.,17,FAINT,true)
+		else:label(tr("Unequip this item first.","player_hero") if worn else tr("No suitable buyer or funds here.","player_hero"),768.,404.,266.,43.,17,FAINT,true)
 		return
-	var fee:=Kit.repair_price(p,uid)
+	var fee:=Merchants.repair_price(s.host.game,s.town,p,s.service.site,uid) if s.service.get("forge",false) else 0
 	var usable:bool=d.kind in ["armor","weapon","charm","supply"]
 	if usable:
 		primary(Kit.action(p,uid),766.,379.,269.,40.,apply.bind("use",uid))
 	if fee>0:
-		btn(tr("Repair   ·   %d gold","player_hero")%fee,766.,428.,163.,36.,apply.bind("repair",uid) if s.service.get("forge",false) else Callable(),false,tr("Visit the hall or a workshop.","player_hero"),15)
+		btn(tr("Repair   ·   %d gold","player_hero")%fee,766.,428.,163.,36.,apply.bind("repair",uid) if int(p.gold)>=fee else Callable(),false,tr("Visit the hall or a workshop.","player_hero"),15)
+	elif int(st.wear)<100 and Kit.repair_price(p,uid)>0:
+		btn(tr("Repair unavailable","player_hero"),766.,428.,163.,36.,Callable(),false,tr("Restock or find a suitable craftsman.","player_hero"),14)
 	elif int(st.count)>1 and not d.get("keepsake",false):
 		btn(tr("Split stack","player_hero"),766.,428.,163.,36.,apply.bind("split",uid))
 	if not worn and not d.get("keepsake",false):
@@ -350,6 +365,8 @@ func bag_detail(d:Dictionary,st:Dictionary)->void:
 func supply_detail(d:Dictionary,id:String)->void:
 	var details:=tr(d.desc,"player_hero")
 	if d.kind=="weapon":details+="\n"+tr("%d damage  ·  %.1f m  ·  %.2f s","player_hero")%[d.damage,d.range,d.delay]
+	if d.kind=="supply" and d.energy>0:
+		details+="\n"+tr("Health +%d  ·  Stamina +%d","player_hero")%[Kit._recovery(p,d.healing),Kit._recovery(p,d.energy)]
 	if d.kind=="armor":details+="\n"+tr("+%d armour","player_hero")%int(d.armor)
 	label(details,764.,274.,275.,85.,16,PAPER,true,true)
 	if page=="craft":
@@ -359,11 +376,18 @@ func supply_detail(d:Dictionary,id:String)->void:
 		if available:
 			var b:=primary(tr("Craft","player_hero"),768.,461.,267.,43.,apply.bind("craft",id))
 			b.disabled=not enough
-		else:label(tr("Requires a workshop or the town hall.","player_hero"),768.,443.,267.,68.,17,FAINT,true,true)
+		else:label(tr("Requires a suitable workshop.","player_hero"),768.,443.,267.,68.,17,FAINT,true,true)
 	else:
-		label(tr("Carrying %d","player_hero")%Kit.count(p,id),768.,377.,267.,37.,17,FAINT,true)
-		var b:=primary(tr("Buy   ·   %d gold","player_hero")%int(d.price),768.,447.,267.,43.,apply.bind("buy",id))
-		b.disabled=int(p.gold)<int(d.price)
+		var offer:=Merchants.quote(s.host.game,s.town,p,s.service.site,id)
+		label(tr("Carrying %d","player_hero")%Kit.count(p,id)+"   ·   "+tr("In stock %d","player_hero")%offer.available,768.,375.,267.,37.,17,FAINT,true)
+		var reason:=""
+		if offer.available<=0:reason=tr("Sold out in this town.","player_hero")
+		elif int(p.gold)<int(offer.price):reason=tr("Not enough gold.","player_hero")
+		elif not Kit.can_add(p,id):reason=tr("Not enough pack space.","player_hero")
+		var b:=primary(tr("Buy   ·   %d gold","player_hero")%offer.price,768.,441.,267.,43.,apply.bind("buy",id))
+		b.name="Buy"
+		b.disabled=not reason.is_empty()
+		label(reason,757.,487.,288.,52.,16,BAD,true,true)
 
 func skills_page()->void:
 	character_column()
@@ -508,7 +532,7 @@ func help_page()->void:
 		[tr("Right mouse","player_hero"),tr("Guard, parry or aim","player_hero")],["Q",tr("Dodge in your movement direction","player_hero")],["R",Journey.technique(p)],["1 – 4",tr("Use belt slots","player_hero")],
 		["E",tr("Talk, trade, climb, survey or gather","player_hero")],["F",tr("Gather or recover dropped gear","player_hero")],
 		["Tab",tr("Cycle compass destinations","player_hero")],["I",tr("Pack, equipment and repairs","player_hero")],["C",tr("Spend skill points","player_hero")],
-		["K",tr("Craft items","player_hero")],["J",tr("Read the journal","player_hero")],["P",tr("Pause or resume the game","player_hero")]]
+		["K",tr("Craft items","player_hero")],["J  /  T",tr("Read journal / plan a journey","player_hero")],["P",tr("Pause or resume the game","player_hero")]]
 	for i in rows.size():
 		var x:=54.+(i/8)*504.
 		var y:=111.+(i%8)*45.
@@ -689,3 +713,85 @@ func amount(id:String,value:float)->String:
 		"range":return "%.1f m"%value
 		"delay":return "%.2f s"%value
 	return str(roundi(value))
+
+# Only the selected destination requests a route. Pagination and switching
+# between vessels reuse quotes while the simulation is paused.
+func select_stop(index:int)->void:
+	stop_index=index
+	route_index=0
+	journeys=[] if stops.is_empty() else Travel.routes(s.host,s.p,stops[index])
+	rebuild()
+
+func cycle_route(direction:int)->void:
+	route_index=posmod(route_index+direction,journeys.size())
+	rebuild()
+
+func travel_page()->void:
+	panel(Rect2(31.,108.,372.,453.),Ui.card())
+	heading(tr("Known destinations","player_hero"),43.,118.,348.,22)
+	panel(Rect2(417.,108.,641.,453.),Ui.card())
+	if stops.is_empty():
+		image(art("ui-art-v263_cmd_map"),125.,218.,184.,184.)
+		heading(tr("Beyond the gates","player_hero"),435.,213.,601.,24)
+		label(tr("Explore another friendly town or discover ruins to plan a journey. You can also walk across a tile border.","player_hero"),476.,269.,522.,172.,20,PAPER,true,true)
+		return
+	var first:=stop_index-stop_index%6
+	for i in range(first,mini(first+6,stops.size())):
+		var dest:Dictionary=stops[i]
+		var y:=164.+(i-first)*55.
+		var b:=btn("",45.,y,343.,49.,select_stop.bind(i),i==stop_index)
+		b.name="Stop_"+str(i)
+		Ui.card_button(b,i==stop_index)
+		image(art("ui-art-v263_cmd_map" if dest.ruins else "ui-art-v263_bld_hall"),52.,y+4.,41.,41.)
+		label(dest.title,104.,y,182.,48.,18,GOLD if i==stop_index else PAPER)
+		label("%d, %d"%[dest.c,dest.r],288.,y,96.,48.,16,FAINT,true)
+	if first>0:btn("‹",48.,503.,43.,38.,select_stop.bind(first-6))
+	if first+6<stops.size():btn("›",345.,503.,43.,38.,select_stop.bind(first+6))
+	label("%d  /  %d"%[stop_index+1,stops.size()],109.,503.,219.,38.,18,FAINT,true)
+	heading(stops[stop_index].title,448.,122.,577.,24)
+	divider(457.,162.,561.)
+	if journeys.is_empty():
+		image(art("fleet/quay"),662.,194.,145.,145.)
+		label(tr("No route. Check access by land, shipbuilding, the depth of both ports and the sailing range of your fleet.","player_hero"),475.,349.,525.,147.,19,PAPER,true,true)
+		return
+	var q:Dictionary=journeys[route_index]
+	var sea:bool=q.kind=="transport"
+	var waiting:bool=sea and int(q.ship)<0
+	var art_key:="fleet/transport" if sea else "ui-art-v263_cmd_map"
+	var token:=Ui.portrait(art(art_key),140.,true)
+	token.position=Vector2(470.,187.)
+	canvas.add_child(token)
+	var vessel:=tr("On foot","player_hero")
+	if sea:
+		vessel=tr("Waiting list","player_hero") if waiting else "%s  ·  #%d"%[Travel.Passage.Naval.vessel_title(q.kind,Travel.Passage.Naval.fleet_era(s.host.game,0)),q.ship]
+	heading(vessel,620.,193.,393.,20)
+	var itinerary:=tr("Walk %d tiles","player_hero")%q.walk.size()
+	if sea:itinerary="%s   →   %s"%[q.fromName,q.toName]
+	label(itinerary,624.,230.,385.,64.,19,PAPER,true,true)
+	var seconds:=ceili(q.eta)
+	var eta:=tr("About %d min %02d s","player_hero")%[floori(seconds/60.),seconds%60]
+	if waiting:eta=tr("Departure time unknown","player_hero")
+	label(eta,623.,295.,386.,36.,17,FAINT,true)
+	if journeys.size()>1:
+		btn("‹",520.,344.,45.,37.,cycle_route.bind(-1)).name="PreviousRoute"
+		label(tr("Route %d of %d","player_hero")%[route_index+1,journeys.size()],574.,344.,323.,37.,17,GOLD,true)
+		btn("›",903.,344.,45.,37.,cycle_route.bind(1)).name="NextRoute"
+	var note:=tr("Keep the strategy clock running. Press H for progress or to cancel before boarding.","player_hero")
+	if not sea:note=tr("Walk on the world map. Press H to check progress or stop on the way.","player_hero")
+	if waiting:note=tr("No free transport. Wait at the port for up to three minutes. The fare is refunded if no vessel arrives.","player_hero")
+	if p.gold<q.fare:note=tr("Not enough gold.","player_hero")
+	if sea and not waiting and p.gold>=q.fare:
+		var legs:=[tr("Walk to port","player_hero"),tr("Sea crossing","player_hero"),tr("After landing","player_hero")]
+		var lengths:=[q.walk.size(),maxi(1,q.sea.size()),q.land.size()]
+		for i in 3:
+			var x:=449.+i*194.
+			panel(Rect2(x,400.,187.,59.),Ui.card())
+			label(legs[i],x+4.,402.,179.,25.,16,FAINT,true)
+			label(tr("%d tiles","player_hero")%lengths[i],x+4.,426.,179.,27.,17,GOLD,true)
+	else:label(note,454.,390.,568.,73.,17,BAD if p.gold<q.fare else PAPER,true,true)
+	var caption:=tr("Set out on foot","player_hero")
+	if sea:caption=tr("Wait for a ship  ·  %d gold","player_hero")%q.fare if waiting else tr("Book passage  ·  %d gold","player_hero")%q.fare
+	var depart:=primary(caption,507.,480.,461.,51.,apply.bind("travel",q))
+	depart.name="Depart"
+	depart.tooltip_text=note
+	depart.disabled=p.gold<q.fare

@@ -213,7 +213,7 @@ func _input(event:InputEvent)->void:
 	if event is InputEventKey:
 		if holds_clock() and get_viewport().gui_get_focus_owner() is LineEdit:return
 		if event.pressed and not event.echo:hero.key(event.keycode)
-		if not holds_clock() or event.keycode in [KEY_I,KEY_C,KEY_K,KEY_J,KEY_F1,KEY_TAB,KEY_P]:
+		if not holds_clock() or event.keycode in [KEY_I,KEY_C,KEY_K,KEY_J,KEY_T,KEY_F1,KEY_TAB,KEY_P]:
 			get_viewport().set_input_as_handled()
 	elif not holds_clock() and event is InputEventMouseButton:
 		hero.mouse(event.button_index,event.pressed)

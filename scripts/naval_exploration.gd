@@ -53,7 +53,7 @@ static func tick_player(state: Dictionary,cells: Array,distances: PackedInt32Arr
   if int(army.team)!=0 or not army.get("autoExplore",false) or army.get("embarked")!=null or not army.get("path",[]).is_empty() or not Discovery.army_has_scout(state,army) or Armies.units(state,army).is_empty():continue
   var placed:=false
   for ship in state.get("ships",[]):
-   if int(ship.team)!=0 or ship.kind!="transport" or float(ship.hp)<=0 or ship.get("cargo")!=null:continue
+   if int(ship.team)!=0 or ship.kind!="transport" or float(ship.hp)<=0 or ship.get("cargo")!=null or ship.has("passageId"):continue
    if Naval.near(ship,army):
     if Naval.embark_army(state,ship,int(army.get("id",0)),cells).is_empty():ship.autoScout=true;placed=true
    else:

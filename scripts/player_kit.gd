@@ -1,7 +1,7 @@
 extends RefCounted
 ## Personal RPG state. Inventory stacks own the items. Equipped slots refer
 ## to stable stack IDs, never array indices or a second copy of the object.
-## All writable data stays on the campaign's champion and survives JSON.
+## Both a player character and an independent hero can carry this data.
 const Items = preload("res://scripts/player_items.gd")
 const SLOTS := ["weapon","shield","head","body","feet","charm"]
 const CALLINGS := ["warden","ranger","traveller"]
@@ -510,12 +510,13 @@ static func use(p:Dictionary, uid:int) -> String:
 		return _t("Equipped %s.") % title(d.id)
 	if d.kind!="supply": return _t(d.desc)
 	var limits := stats(p)
-	if d.healing>0:
-		if p.hp>=limits.hp: return _t("Already at full health.")
-		p.hp = minf(limits.hp,float(p.hp)+_recovery(p,d.healing))
-	else:
-		if p.stamina>=limits.stamina: return _t("Already at full stamina.")
-		p.stamina = minf(limits.stamina,float(p.stamina)+_recovery(p,d.energy))
+	var health := minf(limits.hp,float(p.hp)+_recovery(p,d.healing))
+	var energy := minf(limits.stamina,float(p.stamina)+_recovery(p,d.energy))
+	if health<=p.hp and energy<=p.stamina:
+		if d.healing>0 and d.energy>0: return _t("Health and stamina are full.")
+		return _t("Already at full health.") if d.healing>0 else _t("Already at full stamina.")
+	p.hp = health
+	p.stamina = energy
 	_take(p,s)
 	return _t("Used %s.") % title(d.id)
 
@@ -540,9 +541,9 @@ static func describe(p:Dictionary, uid:int) -> String:
 			detail = _t("Stowed while using a ranged weapon.")
 	elif d.kind=="supply":
 		if d.healing>0: ratings.append(_t("+%d health") % _recovery(p,d.healing))
-		else: ratings.append(_t("+%d stamina") % _recovery(p,d.energy))
+		if d.energy>0: ratings.append(_t("+%d stamina") % _recovery(p,d.energy))
 	if _degrades(d):
-		if s.wear==0: detail = _t("Broken. Repair at a workshop or hall.")
+		if s.wear==0: detail = _t("Broken. Visit a craftsman who handles this gear.")
 		else: ratings.append(_t("Condition %d%%") % s.wear)
 	if d.weight>0: ratings.append(_t("%.2f kg") % (s.count*d.weight))
 	return (detail+"\n"+" · ".join(ratings)).strip_edges()
@@ -573,6 +574,8 @@ static func shop(age:int) -> Array[String]:
 	ids.append_array(surplus)
 	return ids
 
+# Isolated purse operations for inventory simulations only. A campaign
+# exchange must always use HeroOutfitters and a live, accessible counter.
 static func buy(p:Dictionary, id:String, age:int) -> String:
 	if id not in shop(age): return _t("Not stocked here.")
 	var price:int = item(id).price
@@ -621,8 +624,19 @@ static func recipes(age:int) -> Array[String]:
 			ids.append(id)
 	return ids
 
+static func requirement(id:String) -> Dictionary:
+	return Items.TRAINING.get(id,{})
+
+static func skill_ready(p:Dictionary, id:String) -> bool:
+	if not Items.RECIPES.has(id): return false
+	var rule := requirement(id)
+	return rule.is_empty() or int(p.skills.get(rule.skill,0))>=int(rule.rank)
+
 static func recipe_text(p:Dictionary, id:String) -> String:
 	var lines := PackedStringArray()
+	var rule := requirement(id)
+	if not rule.is_empty():
+		lines.append("%s %d/%d" % [skill_title(rule.skill),p.skills.get(rule.skill,0),rule.rank])
 	var needed:Dictionary = Items.RECIPES.get(id,{})
 	for material:String in needed:
 		lines.append("%s %d/%d" % [title(material),count(p,material),needed[material]])
@@ -632,7 +646,7 @@ static func recipe_text(p:Dictionary, id:String) -> String:
 	return " · ".join(lines)
 
 static func _craft_preview(p:Dictionary, id:String, age:int) -> Dictionary:
-	if not Items.RECIPES.has(id) or age<int(item(id).age): return {}
+	if not skill_ready(p,id) or mini(age,int(p.get("age",age)))<int(item(id).age) or p.hp<=0: return {}
 	# Reserve the complete output before spending anything. Ingredient stacks
 	# consumed in full may free exactly the slot needed for the finished item.
 	var plan := {"bag":p.bag.duplicate(true),"nextItem":p.nextItem,"gear":p.gear,"skills":p.skills,"stash":p.stash}
@@ -647,6 +661,9 @@ static func can_craft(p:Dictionary, id:String, age:int) -> bool:
 	return not _craft_preview(p,id,age).is_empty()
 
 static func craft(p:Dictionary, id:String, age:int) -> String:
+	var rule := requirement(id)
+	if not rule.is_empty() and not skill_ready(p,id):
+		return _t("Requires %s %d.") % [skill_title(rule.skill),rule.rank]
 	var plan := _craft_preview(p,id,age)
 	if plan.is_empty(): return _t("Check the materials, era and pack space.")
 	p.bag = plan.bag

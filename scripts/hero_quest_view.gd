@@ -166,6 +166,7 @@ static func track_detail(root: Node3D,state: Dictionary,tile: Vector2i,clock: fl
 	var board:Node3D=commons.board if commons!=null else null
 	var readers:=0
 	for hero: Dictionary in state.get("roamingHeroesV1",{}).get("heroes",[]):
+		if preload("res://scripts/player_travel.gd").aboard(state,hero):continue
 		var q:=Quests.quest(state,int(hero.get("questId",-1)))
 		if Vector2i(int(hero.c),int(hero.r))!=tile:continue
 		# Only a real visitor at rest may approach the notices. A trip or a
@@ -174,8 +175,14 @@ static func track_detail(root: Node3D,state: Dictionary,tile: Vector2i,clock: fl
 		if q.is_empty() and not reading:continue
 		var key:="Hero%s" % hero.id;live[key]=true
 		var actor:=scene.get_node_or_null(key) as Node3D
+		var look:String=hero.get("rpg",{}).get("look","")
+		if actor!=null and actor.get_meta("look","")!=look:
+			scene.remove_child(actor)
+			actor.queue_free()
+			actor=null
 		if actor==null:
 			actor=Node3D.new();actor.name=key;scene.add_child(actor)
+			actor.set_meta("look",look)
 			People.add_hero(actor,Campaign.look(state,hero),Campaign.age_for(state,hero),int(hero.id))
 			actor.scale=Vector3.ONE*1.66/.415
 			var label:=Label3D.new();label.name="HeroName";label.text=str(hero.name);label.position.y=.541;label.font_size=35

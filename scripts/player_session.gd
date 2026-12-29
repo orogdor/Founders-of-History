@@ -2,6 +2,8 @@ extends Node
 ## Owns the live hero input and view. The serializable character stays in the
 ## campaign when the player returns to strategy, opens a different tile or saves.
 const Journey=preload("res://scripts/player_journey.gd")
+const Travel=preload("res://scripts/player_travel.gd")
+const Merchants=preload("res://scripts/hero_outfitters.gd")
 const MapMarker=preload("res://scripts/player_map.gd")
 const Discoveries=preload("res://scripts/world_discoveries.gd")
 const Drops=preload("res://scripts/player_drops.gd")
@@ -57,6 +59,9 @@ func setup(walker:Node)->void:
 
 func open()->void:
 	if host.battle_view!=null or host.menu_open or host.generation_thread!=null or host.game.get("winner")!=null:return
+	if host.game.get("playerHero",{}).has("passage"):
+		Travel.show_ticket(host)
+		return
 	var home:=Journey.capital(host.game)
 	if not host.city_created or home.is_empty():
 		host.update_status(tr("Found a capital before setting out as a hero.","player_hero"),false)
@@ -157,7 +162,7 @@ func close()->void:
 	town={}
 	reset_input()
 	# Don't leave a figure standing upright at the old location after defeat.
-	if p.hp<=0 or p.calling.is_empty():w.placed=false
+	if p.hp<=0 or p.calling.is_empty() or p.has("passage"):w.placed=false
 	else:refresh_body()
 
 func clear_dummy()->void:
@@ -183,7 +188,7 @@ func reset_area()->void:
 	goal={}
 
 func checkpoint()->void:
-	if not live or p.hp<=0 or p.calling.is_empty():return
+	if not live or p.hp<=0 or p.calling.is_empty() or p.has("passage"):return
 	var foot:Vector3=w.pos if w.ladder_route.is_empty() else w.ladder_route[0]
 	Journey.save_place(p,w.tile,foot,w.yaw,w.pitch)
 
@@ -230,6 +235,7 @@ func show_book(page:String)->void:
 	# A sprint can cross an entire threshold between two proximity scans.
 	# Snapshot the service now, as the book pauses the simulation.
 	if page not in ["create","defeat"]:
+		checkpoint()
 		town=Journey.at_tile(host.game,w.tile)
 		service=nearby_service()
 	reset_input()
@@ -271,6 +277,7 @@ func key(code:Key)->void:
 		KEY_C:show_book("character")
 		KEY_K:show_book("craft")
 		KEY_J:show_book("journal")
+		KEY_T:show_book("travel")
 		KEY_F1:show_book("help")
 		KEY_TAB:
 			var marks:=["story","home","hunt","hostile","forage","ruins","off"]
@@ -372,7 +379,7 @@ func can_store()->bool:
 	return service.get("site","")=="hall" and w.tile==Journey.tile_of(Journey.capital(host.game))
 
 func can_forge(id:String)->bool:
-	return service.get("forge",false) or Kit.item(id).get("kind","") in ["supply","ammo"] or id in ["knife_flint","fang_necklace","hide_boots"]
+	return Merchants.can_craft_at(id,service.get("site",""))
 
 func command(action:String,arg:Variant=null)->String:
 	if not live or host.game.get("winner")!=null:return ""
@@ -403,6 +410,7 @@ func command(action:String,arg:Variant=null)->String:
 		toast(line)
 		return ""
 	if p.calling.is_empty():return ""
+	if action=="travel":return Travel.depart(self,arg)
 	# Re-query permissions at point of use; opening a menu is not authorisation.
 	if action in ["buy","sell","reply","contract","repair","rest","craft","survey","store","withdraw","deposit","take_gold","merge"]:
 		town=Journey.at_tile(host.game,w.tile)
@@ -436,16 +444,16 @@ func command(action:String,arg:Variant=null)->String:
 		"buy","sell":
 			if not service.get("shop",false):return tr("Visit a trader or the town hall.","player_hero")
 			var previous:=int(p.gold)
-			line=Kit.buy(p,arg,int(p.age)) if action=="buy" else Kit.sell(p,int(arg))
+			line=Merchants.buy(host.game,town,p,service.site,arg) if action=="buy" else Merchants.sell(host.game,town,p,service.site,int(arg))
 			if previous!=int(p.gold):p.tradeCount+=1
 		"craft":
-			if not can_forge(arg):return tr("Bring these materials to a workshop or the hall.","player_hero")
+			if not can_forge(arg):return tr("Bring these materials to a suitable workshop.","player_hero")
 			var n:=Kit.count(p,arg)
 			line=Kit.craft(p,arg,int(p.age))
 			if n<Kit.count(p,arg):p.craftCount+=1
 		"repair":
 			if not service.get("forge",false):return tr("Visit a smithy or the hall for repairs.","player_hero")
-			line=Kit.repair(p,int(arg))
+			line=Merchants.repair(host.game,town,p,service.site,int(arg))
 		"rest":
 			if not service.get("beds",false):return tr("Ask for shelter at a hall or inn.","player_hero")
 			line=Journey.rest(p,town,game_time)
@@ -514,8 +522,8 @@ func find_goal()->Dictionary:
 				var best:Dictionary={}
 				if int(town.get("team",-1))==0:
 					for b:Dictionary in town.get("economy",{}).get("buildings",[]):
-						if b.type=="hall" or p.seen.has(b.type) or not Journey.FACILITIES.has(b.type) or not Journey.has_site(b):continue
-						var next:=marker(Journey.door(b),tr(Journey.FACILITIES[b.type],"player_hero"))
+						if b.type=="hall" or p.seen.has(b.type) or Journey.facility(b.type).is_empty() or not Journey.has_site(b):continue
+						var next:=marker(Journey.door(b),tr(Journey.facility(b.type),"player_hero"))
 						if best.is_empty() or next.meters<best.meters:best=next
 				if not best.is_empty():return best
 			"watch":return {}
@@ -551,7 +559,7 @@ func nearby_service()->Dictionary:
 		var site:=Discoveries.find_site(host.game,id)
 		if Discoveries.adventurer_at(host.game,site,root.get_meta("relic_center",Vector2.ZERO)):
 			return {"site":"ruins","name":tr("Ruins","player_hero"),"landmark":site,"forge":false,"shop":false,"beds":false}
-	return Journey.counter(town,foot(),can_reach_door)
+	return Journey.counter(town,foot(),can_reach_door,host.game)
 
 func can_reach_door(point:Vector2)->bool:
 	# A counter within the interaction circle may be behind a building

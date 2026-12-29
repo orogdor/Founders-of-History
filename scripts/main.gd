@@ -14,6 +14,7 @@ const HeroQuests=preload("res://scripts/hero_quests.gd")
 const HeroQuestWindow=preload("res://scripts/hero_quest_window.gd")
 const HeroQuestView=preload("res://scripts/hero_quest_view.gd")
 const HeroLedger=preload("res://scripts/hero_ledger.gd")
+const JourneyUI=preload("res://scripts/player_travel.gd")
 const Heroes=preload("res://scripts/roaming_heroes.gd")
 const CartThefts=preload("res://scripts/cart_thefts.gd")
 const HeroLife=preload("res://scripts/hero_life.gd")
@@ -1540,13 +1541,22 @@ func select_ship_by_id(id: int) -> void:
 	selected_entity="ship";ship_command_mode=false;army_command_mode=false;settler_command_mode=false
 	focus_selected_entity();update_status(tr("Selected %s.")%Naval.vessel_title(selected_ship().kind,Naval.fleet_era(game,int(selected_ship().team))))
 
+func reserved_vessel()->bool:
+	var ship:Variant=selected_ship()
+	if ship==null or not ship.has("passageId"):return false
+	ship_command_mode=false
+	update_status(tr("This ship is carrying passengers.","player_hero"))
+	return true
+
 func begin_ship_order() -> void:
+	if reserved_vessel():return
 	if selected_ship()==null:update_status("Choose a ship.");return
 	if detail_mode:toggle_detail()
 	ship_command_mode=true;army_command_mode=false;settler_command_mode=false
 	update_status("Choose a sea tile with fish for fishing. The boat brings the catch to its home harbour." if selected_ship().kind=="fishing_boat" else "Choose a sea tile, or neighbouring land to land on.")
 
 func toggle_sea_survey()->void:
+	if reserved_vessel():return
 	var ship:Variant=selected_ship()
 	if ship==null or int(ship.team)!=0:return
 	ship.erase("nextWatch")
@@ -1558,6 +1568,7 @@ func toggle_sea_survey()->void:
 	update_status(tr("Coastal guard") if ship.autoSurvey and ship.kind in ["warship","ram_galley"] else tr("Automatic fishing") if ship.autoSurvey and ship.kind=="fishing_boat" else tr("Surveying uncharted waters") if ship.autoSurvey else tr("Automatic sailing stopped"))
 
 func return_to_berth()->void:
+	if reserved_vessel():return
 	var ship:Variant=selected_ship()
 	if ship==null or int(ship.team)!=0 or not ship.has("homeBerth"):return
 	var tile:=Vector2i(ship.homeBerth.c,ship.homeBerth.r)
@@ -1577,12 +1588,14 @@ func return_to_berth()->void:
 	update_status(tr("Returning to home berth"))
 
 func stop_selected_ship() -> void:
+	if reserved_vessel():return
 	if detail_inspection:return
 	var ship: Variant=selected_ship()
 	if ship==null:return
 	ship.path=[];ship.clock=0.;ship.autoSurvey=false;ship.erase("fishingTrip");ship_command_mode=false;update_status(tr("The ship stops."))
 
 func embark_ship(kind: String) -> void:
+	if reserved_vessel():return
 	var ship: Variant=selected_ship()
 	if ship==null:return
 	var error: String=""
@@ -1594,6 +1607,7 @@ func embark_ship(kind: String) -> void:
 	update_status(error if not error.is_empty() else "The passenger is on board.")
 
 func order_ship(destination: Vector2i) -> void:
+	if reserved_vessel():return
 	var ship: Variant=selected_ship()
 	if ship==null:return
 	var cell: Dictionary=grid[destination.y*Grid.COLS+destination.x]
@@ -2194,21 +2208,23 @@ func update_hero_markers() -> void:
 	var visible_heroes: Dictionary={}
 	preload("res://scripts/player_map.gd").show(self,visible_heroes)
 	for hero: Dictionary in Heroes.heroes(game):
+		if JourneyUI.aboard(game,hero):continue
 		var tile := Vector2i(int(hero.c),int(hero.r))
-		var moving: bool = not hero.path.is_empty()
+		var route:=JourneyUI.steps(hero)
+		var moving:bool=not route.is_empty()
 		var p := cell_position(tile)
 		var heading := 0.0
 		if moving:
-			var step: Dictionary = hero.path[0]
+			var step:Dictionary=route[0]
 			var next := cell_position(Vector2i(int(step.c),int(step.r)))
 			var direction := next-p
 			heading = atan2(direction.x,direction.z)
-			p = p.lerp(next,clampf(float(hero.progress)/maxf(0.01,Heroes.segment_seconds(hero,step)),0,1))
+			p = p.lerp(next,clampf(float(hero.get("passage",hero).progress)/maxf(0.01,Heroes.segment_seconds(hero,step)),0,1))
 		var fog_key := "%d:%d" % [roundi(p.x/CELL_SIZE+Grid.COLS/2.0),roundi(p.z/CELL_SIZE+Grid.ROWS/2.0)]
 		if not reveal_all and not game.explored[0].has(fog_key):continue
 		var key := str(hero.id)
 		visible_heroes[key]=true
-		var art_stamp:=str([hero.get("age",-1),hero.get("style",""),hero.get("authoredKit",{}),hero.get("carapaceArmourV1",{}),hero.get("fineGearV1",{}),hero.get("armsV1",{}),hero.get("classV1",""),hero.get("armourWeightV1","")])
+		var art_stamp:=str([hero.get("rpg",{}).get("look",""),hero.get("age",-1),hero.get("style",""),hero.get("authoredKit",{}),hero.get("carapaceArmourV1",{}),hero.get("fineGearV1",{}),hero.get("armsV1",{}),hero.get("classV1",""),hero.get("armourWeightV1","")])
 		if is_instance_valid(hero_markers.get(key)) and hero_markers[key].get_meta("hero_art_stamp","")!=art_stamp:
 			hero_markers[key].queue_free()
 			hero_markers.erase(key)
@@ -2229,7 +2245,7 @@ func update_hero_markers() -> void:
 			hero_markers[key]=node
 		var icon: Node3D=hero_markers[key]
 		var label:=icon.find_child("HeroCaption",false,false) as Label3D
-		var task:=hero_task_text(hero)
+		var task:=JourneyUI.status(hero) if hero.has("passage") else hero_task_text(hero)
 		if label!=null:
 			label.text="%s · %d" % [str(hero.name),int(hero.get("level",1))]+(("\n"+task) if not task.is_empty() else "")
 		update_hero_trail(icon,hero,p)
@@ -4337,7 +4353,8 @@ func process_game(delta: float) -> void:
 				var terrain_cache:Dictionary={}
 				preload("res://scripts/city_properties.gd").refresh_civic_enclosure(game,capital,func(x,z):return ai_defense_terrain(capital,x,z,terrain_cache).kind)
 				break
-	Heroes.tick(game,delta,peace,merchant_land_path,army_can_traverse,grid,Grid.COLS)
+	if game.get("playerHero",{}).has("passage"):JourneyUI.advance(self,delta)
+	Heroes.tick(game,delta,peace,merchant_land_path,army_can_traverse,grid,Grid.COLS,sea_distances)
 	for message in Raids.tick(game,delta,peace,start_raid_battle):
 		TownNotices.world_message(game,message)
 		update_status(message.text)
@@ -4559,6 +4576,7 @@ func choose_uduoru(plan:String) -> bool:
 
 func begin_world_generation(world_seed: int,saved_world: Dictionary={}) -> void:
 	if is_instance_valid(fpv_walker):fpv_walker.reset_campaign()
+	if is_instance_valid(game_hud) and game_hud.has_node("HeroJourney"):game_hud.get_node("HeroJourney").hide()
 	aside.forget()
 	campaign_pick.clear()
 	if generation_thread!=null:return

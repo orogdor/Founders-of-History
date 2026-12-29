@@ -8,6 +8,7 @@ const Grid=preload("res://scripts/campaign_grid.gd")
 const Nav=preload("res://scripts/local_navigation.gd")
 
 const CALLINGS:=["warden","ranger","traveller"]
+const Merchants=preload("res://scripts/hero_outfitters.gd")
 const FACILITIES:={
 	"hall":"Town hall","market":"Market","trading_post":"Trading post","merchant_house":"Merchant house",
 	"tavern":"Tavern","inn":"Inn","smith":"Smithy","workshop":"Workshop","barracks":"Barracks",
@@ -143,23 +144,37 @@ static func standing(p:Dictionary,town:Dictionary)->int:
 static func has_site(site:Dictionary)->bool:
 	return site.get("ready",false) and float(site.get("hp",0))>0 and not site.get("disabled",false) and not site.get("virtual",false) and not site.get("shopClosed",false)
 
+static func facility(kind:String)->String:
+	return str(Merchants.VENDORS.get(kind,FACILITIES.get(kind,"")))
+
 ## Find accessible services on foot. Only the public entrance is a counter.
 ## This scan is run at walking pace and checked again at the time of purchase.
-static func counter(town:Dictionary,foot:Vector2,reachable:=Callable())->Dictionary:
-	if int(town.get("team",-1))!=0:return {}
+static func counter(town:Dictionary,foot:Vector2,reachable:=Callable(),state:Dictionary={})->Dictionary:
+	var team:=int(town.get("team",-1))
+	if team<0:return {}
+	if team!=0:
+		var city:=town
+		if town.has("districtOf"):
+			city={}
+			for parent:Dictionary in state.get("cities",[]):
+				if parent.id==town.districtOf and int(parent.team)==team:city=parent;break
+		if city.is_empty() or state.is_empty() or city.get("besieged",false) or not Diplomacy.merchant_access(state,0,city):return {}
 	var best:Dictionary={}
 	var distance:=SERVICE_RADIUS
 	for b:Dictionary in town.get("economy",{}).get("buildings",[]):
 		var kind:String=b.get("type","")
-		if not FACILITIES.has(kind) or not has_site(b):continue
+		if facility(kind).is_empty() or not has_site(b):continue
+		var vendor:=Merchants.open(b,team)
+		if team!=0 and (not vendor or kind=="hall"):continue
+		if Merchants.VENDORS.has(kind) and not vendor:continue
 		if foot.distance_squared_to(foot_of(b))>2500.:continue
 		var point:=door(b)
 		var d:=foot.distance_to(point)
 		if d>distance or (reachable.is_valid() and not reachable.call(point)):continue
-		best={"site":kind,"name":t(FACILITIES[kind]),"at":point,"distance":d,
-			"shop":kind in ["hall","market","trading_post","merchant_house","guildhall","hunter","smith","tavern","inn"],
-			"forge":kind in ["hall","smith","workshop","guildhall","barracks"],
-			"beds":kind in ["hall","tavern","inn","temple"]}
+		best={"site":kind,"name":t(facility(kind)),"at":point,"distance":d,
+			"shop":vendor,
+			"forge":vendor and Merchants.can_repair_at(kind),
+			"beds":team==0 and kind in ["hall","tavern","inn","temple"]}
 		distance=d
 	return best
 
@@ -251,7 +266,7 @@ static func story_goal(p:Dictionary)->String:
 
 static func observe(p:Dictionary,tile:Vector2i,site:String,now:float)->String:
 	if p.chapter!="road":return ""
-	if site not in ["hall",""] and FACILITIES.has(site):p.seen[site]=true
+	if site not in ["hall",""] and not facility(site).is_empty():p.seen[site]=true
 	if p.seen.size()>=2 or (p.quest.has("c") and tile_of(p.quest)!=tile):
 		p.chapter="vow"
 		return note(p,now,t("Road survey complete. Return to the hall."))
@@ -328,6 +343,11 @@ static func order_text(p:Dictionary,id:String)->String:
 	var goal:=t("Defeat a hostile raider after accepting.") if id=="watch" else t("Hand over %d × %s  (%d carried)")%[int(o[2]),Kit.title(o[1]),Kit.count(p,o[1])]
 	return goal+"   ·   "+t("%d gold   +%d XP")%[int(o[3]),int(o[4])]
 
+static func treasury(town:Dictionary)->Dictionary:
+	var team:=int(town.get("team",-1))
+	var realms:Array=town.get("economy",{}).get("realms",[])
+	return realms[team].get("resources",{}) if team>=0 and team<realms.size() else {}
+
 static func contract(p:Dictionary,town:Dictionary,key:String,now:float)->String:
 	if key=="abandon":
 		if p.delivery.is_empty():return ""
@@ -340,7 +360,11 @@ static func contract(p:Dictionary,town:Dictionary,key:String,now:float)->String:
 		if job.is_empty() or int(job.town)!=int(town.id):return t("Go back to the town that offered the work.")
 		if not delivery_ready(p):return t("Finish the contract before collecting payment.")
 		var o:Array=ORDERS[job.order]
+		var wallet:=treasury(town)
+		if float(wallet.get("gold",0.))<int(o[3]):return t("The town cannot pay yet. Keep the order and return later.")
+		if int(p.gold)>Kit.MAX_GOLD-int(o[3]):return t("Purse full.")
 		if o[1]!="" and not Kit.remove(p,o[1],int(o[2])):return t("The supplies are missing.")
+		wallet.gold=float(wallet.gold)-int(o[3])
 		p.delivery={}
 		p.tracking="story"
 		p.nextOrder=now+120.
@@ -362,7 +386,11 @@ static func rest(p:Dictionary,town:Dictionary,now:float)->String:
 	if now<float(p.get("restAt",0.)):return t("Rest again in %d s.")%ceili(p.restAt-now)
 	var fee:=rest_price(p,town)
 	if p.gold<fee:return t("You need 3 gold in your pack. Check your chest at the capital.")
-	p.gold-=fee
+	if fee>0:
+		var wallet:=treasury(town)
+		if wallet.is_empty():return t("Ask for shelter at a hall or inn.")
+		wallet.gold=float(wallet.get("gold",0.))+fee
+		p.gold-=fee
 	p.hp=stats.hp
 	p.stamina=stats.stamina
 	p.restAt=now+90.

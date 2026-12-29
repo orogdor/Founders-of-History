@@ -19,7 +19,9 @@ class Guest extends Node:
 
 	func make(age:int)->void:
 		host=self
-		town={"id":3,"name":"Old oak","team":0,"c":1,"r":2}
+		town={"id":3,"name":"Old oak","team":0,"c":1,"r":2,"economy":{
+			"buildings":[{"type":"hall","ready":true,"hp":100}],
+			"realms":[{"resources":{"gold":100,"wood":10,"bread":5}}]}}
 		game={"cities":[town],"ages":[age]}
 		p=Journey.enter(game)
 		Journey.auto_bind(p)
@@ -45,7 +47,7 @@ class Guest extends Node:
 			"use":text=Kit.use(p,int(arg))
 			"split":text=Kit.split(p,int(arg))
 			"merge":text=Kit.merge(p,int(arg[0]),int(arg[1]))
-			"buy":text=Kit.buy(p,arg,p.age)
+			"buy":text=Journey.Merchants.buy(game,town,p,service.site,arg)
 			"withdraw":text=Kit.withdraw(p,arg)
 			"store":text=Kit.store(p,arg)
 			"deposit":text=Kit.deposit_gold(p,arg)
@@ -178,7 +180,7 @@ func run()->void:
 	for resolution in [Vector2i(960,540),Vector2i(1280,720),Vector2i(1920,1080),Vector2i(2560,1080)]:
 		root.size=resolution
 		await process_frame
-		for view in ["pack","character","craft","journal","town","chest","shop","help","defeat"]:
+		for view in ["pack","character","craft","journal","town","chest","shop","travel","help","defeat"]:
 			guest.book.navigate(view)
 			await process_frame
 			fits(view)

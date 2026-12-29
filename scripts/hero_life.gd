@@ -7,6 +7,8 @@ const RPG=preload("res://scripts/hero_progression.gd")
 const Budget=preload("res://scripts/house_family_budget.gd")
 const Fine=preload("res://scripts/fine_goods.gd")
 const Arms=preload("res://scripts/hero_arms.gd")
+const Pack=preload("res://scripts/hero_loadout.gd")
+const Stores=preload("res://scripts/hero_stores.gd")
 
 ## Temperaments and what they change:
 ## bold - slips past one more waking goblin and walks farther for a job,
@@ -18,8 +20,6 @@ const TEMPERS:=["bold","careful","greedy","honourable"]
 ## Seconds of travel one loaf feeds a hero.
 const MEAL_SECONDS:=600.0
 const START_FOOD:=3.0
-## A hungry hero finds something on the land after this long.
-const FORAGE_SECONDS:=300.0
 ## Gear needs mending after this many hard deeds.
 const WORN_AT:=3
 const REPAIR_GOLD:=3
@@ -47,6 +47,7 @@ static func deed(hero: Dictionary,points:=1) -> void:
 	hero.wearV1=int(hero.get("wearV1",0))+1
 
 static func worn(hero: Dictionary) -> bool:
+	if Pack.initialized(hero):return hero.rpg.get("needsRepair",false)
 	return int(hero.get("wearV1",0))>=WORN_AT
 
 ## Tiles a call for help reaches this hero.
@@ -76,6 +77,7 @@ static func wounded(state: Dictionary,hero: Dictionary) -> bool:
 
 static func wound(state: Dictionary,hero: Dictionary) -> void:
 	var now:=float(state.get("time",0.0))
+	Pack.injured(hero)
 	# A good cloak keeps a wounded hero warm and dry: rest is a quarter shorter.
 	hero.recoverUntil=now+WOUND_SECONDS*(.75 if owns(hero,"travel_cloak") else 1.0)
 	hero.ready=float(hero.recoverUntil)
@@ -85,12 +87,24 @@ static func eat(hero: Dictionary,delta: float,now: float) -> void:
 	if not hero.has("foodV1"):hero.foodV1=START_FOOD
 	if not hero.has("careerStartV1"):hero.careerStartV1=now
 	hero.foodV1=maxf(0.0,float(hero.foodV1)-delta/MEAL_SECONDS)
-	if float(hero.foodV1)>0.0:
-		hero.erase("hungrySinceV1")
+	if hero.has("rpg"):
+		var p:Dictionary=hero.rpg
+		# Bread and a crafted trail ration both cover the next leg. Empty
+		# packs must actually gather supplies or reach a seller.
+		if hero.foodV1<=0. and not p.get("hungry",false):
+			p.stamina=maxf(0.,float(p.stamina)-42.)
+		p.hungry=hero.foodV1<=0.
+		if p.hungry and Pack.Kit.count(p,"ration")>0:
+			if Pack.use_supply(p,"ration"):
+				hero.foodV1=1.
+				p.meals=int(p.get("meals",0))+1
+				p.hungry=false
+		if int(p.get("restAt",0))<=now:
+			# Keep enough energy for foraging even after a hard fight.
+			var ceiling:=42. if p.hungry else float(Pack.Kit.stats(p).stamina)
+			p.stamina=minf(ceiling,float(p.stamina)+12.)
+			p.restAt=now+4.
 		return
-	if not hero.has("hungrySinceV1"):hero.hungrySinceV1=now
-	elif now-float(hero.hungrySinceV1)>=FORAGE_SECONDS:
-		hero.foodV1=1.0;hero.erase("hungrySinceV1")
 
 static func town_at(state: Dictionary,hero: Dictionary) -> Dictionary:
 	for city: Dictionary in state.get("cities",[]):
@@ -118,11 +132,23 @@ static func repair_material(state: Dictionary,city: Dictionary) -> String:
 static func visit(state: Dictionary,hero: Dictionary,now: float) -> Array:
 	var lines: Array=[]
 	var city:=town_at(state,hero)
-	if city.is_empty():return lines
+	if city.is_empty() or (Pack.initialized(hero) and not Stores.can_visit(state,hero,city)):return lines
 	var store:=stock(city)
 	if store.is_empty():return lines
-	var gold:=int(hero.get("questGold",0))
-	if float(hero.get("foodV1",START_FOOD))<2.0 and float(store.get("bread",0.0))>=1.0:
+	var packed:=Pack.initialized(hero)
+	var gold:=int(hero.rpg.gold) if packed else int(hero.get("questGold",0))
+	if packed and hungry(hero):
+		var p:Dictionary=hero.rpg
+		if Pack.Kit.count(p,"ration")>0 or Stores.buy(state,city,p,Stores.Vendors.sites(city),"ration"):
+			gold=int(p.gold)
+			eat(hero,0.,now)
+		elif friend(hero,city) and float(store.get("bread",0.))>=1.:
+			# Food from a friend is an actual gift of local bread, not a sale.
+			var given:=mini(2,floori(float(store.bread)))
+			store.bread=float(store.bread)-given
+			hero.foodV1=given
+			lines.append(TranslationServer.translate("%s was fed by friends in %s.") % [str(hero.name),str(city.name)])
+	elif not packed and float(hero.get("foodV1",START_FOOD))<2.0 and float(store.get("bread",0.0))>=1.0:
 		var price:=maxi(1,ceili(Budget.price({"bread":1.0})))
 		var loaves:=mini(mini(3,floori(float(store.bread))),gold/price)
 		if loaves>0:
@@ -133,7 +159,7 @@ static func visit(state: Dictionary,hero: Dictionary,now: float) -> Array:
 			var given:=mini(2,floori(float(store.bread)))
 			store.bread=float(store.bread)-given;hero.foodV1=float(hero.get("foodV1",0.0))+given
 			lines.append(TranslationServer.translate("%s was fed by friends in %s.") % [str(hero.name),str(city.name)])
-	if worn(hero):
+	if worn(hero) and not packed:
 		var material:=repair_material(state,city)
 		if float(store.get(material,0.0))>=1.0 and gold>=REPAIR_GOLD:
 			store[material]=float(store[material])-1.0;store.gold=float(store.get("gold",0.0))+REPAIR_GOLD
@@ -169,10 +195,18 @@ static func visit(state: Dictionary,hero: Dictionary,now: float) -> Array:
 		lines.append(TranslationServer.translate("%s's wounds were tended in %s.") % [str(hero.name),str(city.name)])
 	if not wounded(state,hero):hero.erase("caredV1")
 	hero.questGold=gold
+	if packed:hero.rpg.gold=gold
 	return lines
 
 ## The nearest town a hungry, worn or wounded hero should head for.
 static func needs_town(state: Dictionary,hero: Dictionary) -> bool:
+	if Pack.initialized(hero):
+		var city:=nearest_town(state,hero)
+		if city.is_empty():return false
+		if hungry(hero):
+			if friend(hero,city) and float(stock(city).get("bread",0.))>=1.:return true
+			if not Stores.offer(state,city,hero.rpg,Stores.Vendors.sites(city),"ration").is_empty():return true
+		return wants_gear(state,hero) or wants_mending(state,hero)
 	return hungry(hero) or wants_mending(state,hero) or wants_gear(state,hero)
 
 ## Worn gear sends a hero to town only when that town can mend it: he has
@@ -180,15 +214,18 @@ static func needs_town(state: Dictionary,hero: Dictionary) -> bool:
 ## working with worn gear (one fewer goblin he can slip past) instead of
 ## waiting in a town that has nothing to mend it with.
 static func wants_mending(state: Dictionary,hero: Dictionary) -> bool:
-	if not worn(hero) or int(hero.get("questGold",0))<REPAIR_GOLD:return false
+	if not worn(hero):return false
 	var shop:=nearest_town(state,hero)
 	if shop.is_empty():return false
+	if Pack.initialized(hero):
+		return int(hero.rpg.gold)>0 and not Stores.repair_offer(state,shop,hero.rpg,Stores.Vendors.sites(shop)).is_empty()
+	if int(hero.get("questGold",0))<REPAIR_GOLD:return false
 	return float(stock(shop).get(repair_material(state,shop),0.0))>=1.0
 
 ## True when the nearest town has something this hero can buy: the next
 ## weapon or armour tier his level allows, or a travelling cloak.
 static func wants_gear(state: Dictionary,hero: Dictionary) -> bool:
-	var gold:=int(hero.get("questGold",0))
+	var gold:=int(hero.get("rpg",{}).get("gold",hero.get("questGold",0)))
 	if gold<mini(Arms.price("weapon",2),int(Fine.HERO_PRICE.travel_cloak)):return false
 	var store:=stock(nearest_town(state,hero))
 	if store.is_empty():return false
@@ -203,6 +240,7 @@ static func nearest_town(state: Dictionary,hero: Dictionary) -> Dictionary:
 	var best_d:=INF
 	for city: Dictionary in state.get("cities",[]):
 		if city.get("districtOf")!=null:continue
+		if hero.has("rpg") and not Stores.accessible(state,hero,city):continue
 		var d:=float(maxi(absi(int(city.c)-int(hero.c)),absi(int(city.r)-int(hero.r))))-(0.5 if friend(hero,city) else 0.0)
 		if d<best_d:best_d=d;best=city
 	return best
@@ -227,6 +265,7 @@ static func tale(state: Dictionary,city_id: int,text: String,now: float) -> void
 ## A long career ends in the friendliest town; a successor takes the road.
 ## Returns the successor, or {} when the hero keeps going.
 static func retire_if_due(state: Dictionary,sys: Dictionary,hero: Dictionary,now: float) -> Dictionary:
+	if hero.has("passage") or int(hero.get("party",-1))>=0:return {}
 	if now-float(hero.get("careerStartV1",now))<CAREER_SECONDS:return {}
 	if str(hero.get("phase",""))!="roam" or not hero.get("path",[]).is_empty() or wounded(state,hero):return {}
 	var settle: Dictionary={}

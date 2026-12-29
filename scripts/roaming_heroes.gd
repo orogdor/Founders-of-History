@@ -7,6 +7,9 @@ const Notices = preload("res://scripts/town_notice_board.gd")
 const Movement = preload("res://scripts/world_movement.gd")
 const CartThefts = preload("res://scripts/cart_thefts.gd")
 const HeroLife = preload("res://scripts/hero_life.gd")
+const Pack=preload("res://scripts/hero_loadout.gd")
+const Stores=preload("res://scripts/hero_stores.gd")
+const Itinerary=preload("res://scripts/hero_itinerary.gd")
 const FOOD := 4
 const SPEED := 4.5
 const MAX_RANGE := 8
@@ -205,7 +208,8 @@ static func take_job(state: Dictionary, hero: Dictionary, pathfinder: Callable, 
 	return true
 
 static func scout(hero: Dictionary, state: Dictionary, pathfinder: Callable) -> void:
-	var anchor := town(state,int(hero.home))
+	var anchor := town(state,int(hero.get("waystation",hero.home)))
+	if anchor.is_empty():anchor=town(state,int(hero.home))
 	if anchor.is_empty():
 		return
 	var offsets := [Vector2i(1,0),Vector2i(0,1),Vector2i(-1,0),Vector2i(0,-1),Vector2i.ZERO]
@@ -254,7 +258,7 @@ static func run_frontier(state:Dictionary,hero:Dictionary,delta:float,valid_step
 	hero.ready=now+12.
 	set_route(hero,[])
 
-static func run_commission(state: Dictionary,hero: Dictionary,delta: float,pathfinder: Callable,valid_step: Callable,now: float)->void:
+static func run_commission(state: Dictionary,hero: Dictionary,delta: float,pathfinder: Callable,valid_step: Callable,now: float,grid:Array=[],depths:=PackedInt32Array())->void:
 	var q:=Quests.quest(state,int(hero.get("questId",-1)))
 	if q.is_empty():
 		Quests.release(hero,now);return
@@ -273,6 +277,9 @@ static func run_commission(state: Dictionary,hero: Dictionary,delta: float,pathf
 	if hero.path.is_empty() and not Quests.at(hero,goal):
 		var path: Variant=Quests.route(hero,goal,int(city.team),pathfinder)
 		if not path is Array:
+			if Itinerary.book(state,hero,goal,pathfinder,grid,depths,float(q.expires)):
+				q.erase("blockedAt")
+				return
 			if not q.has("blockedAt"):q.blockedAt=now
 			if now-float(q.blockedAt)>80.0:Quests.fail(q,hero,now,"The road became impassable.")
 			return
@@ -284,7 +291,7 @@ static func run_commission(state: Dictionary,hero: Dictionary,delta: float,pathf
 		Quests.arrive(state,q,hero,city,now)
 
 ## A hero answering a merchant's private call after a goblin stole from a cart.
-static func run_recovery(state: Dictionary,hero: Dictionary,delta: float,pathfinder: Callable,valid_step: Callable,now: float) -> void:
+static func run_recovery(state: Dictionary,hero: Dictionary,delta: float,pathfinder: Callable,valid_step: Callable,now: float,grid:Array=[],depths:=PackedInt32Array()) -> void:
 	var item:=CartThefts.incident(state,int(hero.get("recoverId",-1)))
 	if item.is_empty() or item.status in ["lost","returned"] or int(item.hero)!=int(hero.id):
 		finish_recovery(hero,now);return
@@ -314,6 +321,10 @@ static func run_recovery(state: Dictionary,hero: Dictionary,delta: float,pathfin
 	if hero.path.is_empty() or CartThefts.tile(last)!=CartThefts.tile(goal):
 		var path: Variant=pathfinder.call(hero,goal,int(item.owner.get("team",0)))
 		if not path is Array or path.is_empty():
+			var deadline:=INF if item.status=="carried" else float(item.get("searchUntil",INF))
+			if Itinerary.book(state,hero,goal,pathfinder,grid,depths,deadline):
+				item.erase("blockedAt")
+				return
 			if not item.has("blockedAt"):item.blockedAt=now
 			if now-float(item.blockedAt)>80.0:
 				CartThefts.remember(state,item,CartThefts.give_up(state,item,hero,"the road became impassable."),now)
@@ -335,7 +346,7 @@ static func run_assist(state: Dictionary,hero: Dictionary,delta: float,valid_ste
 static func finish_recovery(hero: Dictionary,now: float) -> void:
 	hero.erase("recoverId");hero.phase="roam";set_route(hero,[]);hero.ready=now+12.
 
-static func tick(state: Dictionary, delta: float, peace: bool, pathfinder: Callable, valid_step: Callable, grid: Array=[], width: int=0) -> void:
+static func tick(state: Dictionary, delta: float, peace: bool, pathfinder: Callable, valid_step: Callable, grid: Array=[], width: int=0,distances:=PackedInt32Array()) -> void:
 	if not state.has("roamingHeroesV1"):
 		state.roamingHeroesV1 = {"heroes":[],"origins":[]}
 	var sys: Dictionary = state.roamingHeroesV1
@@ -356,28 +367,35 @@ static func tick(state: Dictionary, delta: float, peace: bool, pathfinder: Calla
 			HeroCampaign.ensure(state,successor)
 			sys.heroes[i]=successor
 	for hero: Dictionary in sys.heroes:
+		# Normalise once after loading JSON, not once per simulation frame.
+		if not Pack.initialized(hero) or not hero.rpg.get("kitVersion") is int:
+			HeroCampaign.ensure(state,hero)
 		HeroLife.eat(hero,delta,now)
-		if scan:
+		if hero.has("passage"):
+			Itinerary.travel(state,hero,grid,distances,delta)
+			continue
+		var stop:=HeroLife.town_at(state,hero) if scan else {}
+		if scan and int(hero.get("party",-1))<0 and Stores.can_visit(state,hero,stop):
 			var visit:=HeroLife.visit(state,hero,now)
 			if not visit.is_empty():hero.lastVisitV1=visit
+			hero.waystation=int(stop.id)
 		if HeroCampaign.recover(state,hero) or HeroCampaign.follow(state,hero):continue
 		if scan and hero.phase=="roam":
 			# Update the travelling kit only on a real visit, never mid-fight.
-			var stop:=HeroLife.town_at(state,hero)
 			if not stop.is_empty() and Quests.town_age(state,stop)>int(hero.get("age",0)):
 				var origin:=town(state,int(hero.home))
 				if not origin.is_empty() and int(origin.team)==int(stop.team):
 					hero.age=Quests.town_age(state,stop)
 					HeroCampaign.ensure(state,hero)
-		if scan and not hero.has("kind"):HeroCampaign.ensure(state,hero)
+		if scan:Stores.stop(state,hero,stop,now)
 		if hero.phase=="frontier":
 			run_frontier(state,hero,delta,valid_step,now)
 			continue
 		if hero.phase=="commission":
-			run_commission(state,hero,delta,pathfinder,valid_step,now)
+			run_commission(state,hero,delta,pathfinder,valid_step,now,grid,distances)
 			continue
 		if hero.phase=="recover":
-			run_recovery(state,hero,delta,pathfinder,valid_step,now)
+			run_recovery(state,hero,delta,pathfinder,valid_step,now,grid,distances)
 			continue
 		if hero.phase=="assist":
 			run_assist(state,hero,delta,valid_step,now)
@@ -385,20 +403,21 @@ static func tick(state: Dictionary, delta: float, peace: bool, pathfinder: Calla
 		if hero.phase == "roam":
 			if scan and now >= float(hero.ready) and (hero.path.is_empty() or float(hero.progress) <= 0.1):
 				# Hungry or worn heroes see to themselves before taking work.
-				if HeroLife.needs_town(state,hero):
+				if hero.path.is_empty() and HeroLife.needs_town(state,hero):
 					var shop:=HeroLife.nearest_town(state,hero)
 					if not shop.is_empty() and HeroLife.town_at(state,hero).is_empty() and hero.path.is_empty():
 						var to_town: Variant=pathfinder.call(hero,shop,int(shop.team))
 						if to_town is Array and not to_town.is_empty():set_route(hero,to_town.duplicate(true))
-					advance(hero,delta,valid_step)
-					continue
+					if not hero.path.is_empty():
+						advance(hero,delta,valid_step)
+						continue
 				var greedy:=HeroLife.temper(hero)=="greedy"
 				var work:=Quests.offer(state,hero,pathfinder) if greedy else {}
 				var call:={"taken":true} if take_job(state,hero,pathfinder,peace) else ({} if not work.is_empty() else CartThefts.offer(state,hero,pathfinder))
 				if not call.is_empty() and not call.has("taken"):
 					CartThefts.start(hero,call.incident,now)
 					set_route(hero,call.path)
-					run_recovery(state,hero,delta,pathfinder,valid_step,now)
+					run_recovery(state,hero,delta,pathfinder,valid_step,now,grid,distances)
 					continue
 				if call.is_empty():
 					if not peace and work.is_empty() and answer_frontier(state,hero,pathfinder,now):
@@ -408,9 +427,11 @@ static func tick(state: Dictionary, delta: float, peace: bool, pathfinder: Calla
 					if not work.is_empty():
 						Quests.start(hero,work.q,now)
 						set_route(hero,work.path)
-						run_commission(state,hero,delta,pathfinder,valid_step,now)
+						run_commission(state,hero,delta,pathfinder,valid_step,now,grid,distances)
 						continue
 					if hero.path.is_empty():
+						if Itinerary.distant_job(state,hero,pathfinder,grid,distances):continue
+						if not hero.has("patrol") and Itinerary.visit(state,hero,pathfinder,grid,distances):continue
 						if preload("res://scripts/road_patrols.gd").watch(state,hero):continue
 						var patrol:Array=[] if peace else preload("res://scripts/road_patrols.gd").route(state,hero,pathfinder)
 						if not patrol.is_empty():set_route(hero,patrol)
@@ -450,10 +471,12 @@ static func tick(state: Dictionary, delta: float, peace: bool, pathfinder: Calla
 					continue
 				stock[good] = float(stock[good])-cost
 				if hero.answer == "supplies":
+					hero.foodV1=float(hero.get("foodV1",HeroLife.START_FOOD))+cost
 					var rank := mini(2,int(record_for(hero,int(city.id)).get("rank",0))+1)
 					hero.loyalty[str(int(city.id))] = {"rank":rank,"reason":"This city supplied the hero on a previous expedition."}
 					notify(state,hero,city,"supplied","hero_result",TranslationServer.translate("%s received the provisions. The next contract here will cost %d gold.") % [hero.name,fee(hero,int(city.id))])
 				else:
+					Pack.pay(hero,cost)
 					notify(state,hero,city,"hired","hero_result",TranslationServer.translate("%s received the agreed payment and set off.") % hero.name)
 			hero.phase = "intercept"
 			set_route(hero,hero.onward)
