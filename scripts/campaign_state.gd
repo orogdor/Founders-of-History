@@ -74,6 +74,10 @@ static func refresh_beacons(state:Dictionary)->void:
 
 static func visible_now(state: Dictionary,team: int,where: Dictionary) -> bool:
 	if not where.has("c") or not where.has("r"):return false
+	if team==0 and state.get("playerHero") is Dictionary:
+		var player:Dictionary=state.playerHero
+		var place:Variant=player.get("location")
+		if place is Dictionary and place.has("c") and place.has("r") and player.get("calling","")!="" and float(player.get("hp",0))>0. and in_range(place,where,0):return true
 	for beacon in state.get("harborLights",[]):
 		if int(beacon.team)==team and in_range(beacon,where,int(beacon.get("sight",4))):return true
 	for city in state.get("cities",[]):

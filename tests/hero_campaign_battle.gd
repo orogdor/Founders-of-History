@@ -232,6 +232,9 @@ func run() -> void:
 	var restored:=Campaign.hero_for(copy,int(hero.id))
 	check(not restored.is_empty() and Progress.stats(restored)==d,"hero level and gear survived real campaign JSON roundtrip")
 	var upgrade_case:=copy.duplicate(true)
+	# The battles exercise the current last age. This fixture explicitly
+	# measures Bronze to Iron and must not silently request modern weapons.
+	upgrade_case.ages[0]=2
 	var old_city: Dictionary=upgrade_case.cities[own]
 	var old_hero:=Campaign.hero_for(upgrade_case,int(hero.id))
 	old_hero.age=1;old_hero.c=old_city.c;old_hero.r=old_city.r
@@ -244,6 +247,11 @@ func run() -> void:
 	var after_refit:=Progress.stats(old_hero)
 	check(old_hero.age==2 and old_hero.kind=="infantry" and after_refit.level==before_refit.level and before_refit.gear==after_refit.gear and old_city.economy.realms[0].resources.iron==47.,"paid refit preserves rank and gear grades, never charges twice")
 	check(not Campaign.refit_for_age(upgrade_case,old_hero,old_city) and old_city.economy.realms[0].resources.iron==47.,"same age cannot refit or charge twice")
+	upgrade_case.ages[0]=Research.MAX_AGE
+	var stock:Dictionary=old_city.economy.realms[0].resources
+	stock.weapons=10.
+	check(Campaign.refit_for_age(upgrade_case,old_hero,old_city) and old_hero.age==Research.MAX_AGE,"the last age can refit the same veteran")
+	check(stock.weapons==7. and stock.iron==47. and not Campaign.refit_for_age(upgrade_case,old_hero,old_city),"the last age charges weapons only once")
 	hero.c=city.c;hero.r=city.r
 	scene.open_hero_ledger()
 	await photo("04-Kangelane-parast-lahinguid")

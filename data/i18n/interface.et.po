@@ -1433,3 +1433,2347 @@ msgstr "Sinu vägi ründab röövlilaagrit."
 
 msgid "Prepare for the next age"
 msgstr "Valmistu järgmiseks ajastuks"
+
+msgctxt "player_hero"
+msgid "%.2f kg"
+msgstr "%.2f kg"
+
+msgctxt "player_hero"
+msgid "%d damage  ·  %.1f m  ·  %.2f s"
+msgstr "%d kahju  ·  %.1f m  ·  %.2f s"
+
+msgctxt "player_hero"
+msgid "%d gold   +%d XP"
+msgstr "%d kulda   +%d XP"
+
+msgctxt "player_hero"
+msgid "%d m"
+msgstr "%d m"
+
+msgctxt "player_hero"
+msgid "%d shots"
+msgstr "%d lasku"
+
+msgctxt "player_hero"
+msgid "%d%% block"
+msgstr "%d%% tõrjet"
+
+msgctxt "player_hero"
+msgid "%s advanced to rank %d."
+msgstr "%s jõudis %d. astmele."
+
+msgctxt "player_hero"
+msgid "%s assigned to key %d."
+msgstr "%s on nüüd klahvil %d."
+
+msgctxt "player_hero"
+msgid "%s attacks!"
+msgstr "%s ründab!"
+
+msgctxt "player_hero"
+msgid "%s set out as a %s."
+msgstr "Teele asus %s (%s)."
+
+msgctxt "player_hero"
+msgid "%s · −%d health"
+msgstr "%s · −%d tervist"
+
+msgctxt "player_hero"
+msgid "+%d XP"
+msgstr "+%d XP"
+
+msgctxt "player_hero"
+msgid "+%d armour"
+msgstr "+%d soomust"
+
+msgctxt "player_hero"
+msgid "+%d gold"
+msgstr "+%d kulda"
+
+msgctxt "player_hero"
+msgid "+%d health"
+msgstr "+%d tervist"
+
+msgctxt "player_hero"
+msgid "+%d stamina"
+msgstr "+%d võhma"
+
+msgctxt "player_hero"
+msgid "+%d%% speed"
+msgstr "+%d%% kiirust"
+
+msgctxt "player_hero"
+msgid "+1 armour · +2% block"
+msgstr "+1 soomust · +2% tõrjet"
+
+msgctxt "player_hero"
+msgid "+10 max health · +5 max stamina"
+msgstr "+10 max tervist · +5 max võhma"
+
+msgctxt "player_hero"
+msgid "+2 melee damage · +3 kg capacity"
+msgstr "+2 lähivõitluskahju · +3 kg kandevõimet"
+
+msgctxt "player_hero"
+msgid "+20 research"
+msgstr "+20 teaduspunkti"
+
+msgctxt "player_hero"
+msgid "+20% healing and ration effect"
+msgstr "Ravi ja teemoona mõju +20%"
+
+msgctxt "player_hero"
+msgid "+3 ranged damage · −4% shot delay"
+msgstr "+3 kaugvõitluskahju · laskevahe −4%"
+
+msgctxt "player_hero"
+msgid "+3% speed · −1 stamina per attack"
+msgstr "+3% kiirust · −1 võhma rünnaku kohta"
+
+msgctxt "player_hero"
+msgid "+6 armour and +4 melee damage for 10 seconds."
+msgstr "10 sekundiks +6 soomust ja +4 lähivõitluskahju."
+
+msgctxt "player_hero"
+msgid "+8 ranged damage and 25% extra reach for 10 seconds."
+msgstr "10 sekundiks +8 laskekahju ja +25% laskeulatust."
+
+msgctxt "player_hero"
+msgid "55 s recharge"
+msgstr "Taastub 55 sekundiga"
+
+msgctxt "player_hero"
+msgid "A broad brim guards the face."
+msgstr "Lai äär kaitseb nägu."
+
+msgctxt "player_hero"
+msgid "A broad leaf blade with a solid grip."
+msgstr "Lai lehekujuline tera ja tugev käepide."
+
+msgctxt "player_hero"
+msgid "A cast tip with a socket for the shaft."
+msgstr "Odavars kinnitub valatud otsa putke."
+
+msgctxt "player_hero"
+msgid "A choice of trails"
+msgstr "Teelahkmel"
+
+msgctxt "player_hero"
+msgid "A compact shoulder arm. Uses shot."
+msgstr "Lühike õlalt lastav püss. Vajab laenguid."
+
+msgctxt "player_hero"
+msgid "A composite shell with a cushioned liner."
+msgstr "Pehme voodriga komposiitkiiver."
+
+msgctxt "player_hero"
+msgid "A curved blade for sweeping cuts."
+msgstr "Kõver tera laiade kaarlöökide jaoks."
+
+msgctxt "player_hero"
+msgid "A drawing of an old water system shows the river intake · %s"
+msgstr "Vana veesüsteemi joonisel on näha veevõtukoht jõe ääres · %s"
+
+msgctxt "player_hero"
+msgid "A fitted breastplate with reinforced shoulders."
+msgstr "Keha järgi vormitud rinnaplaat tugevdatud õlgadega."
+
+msgctxt "player_hero"
+msgid "A gift for serving the settlement. +12 maximum health."
+msgstr "Tänukink asula abistamise eest. +12 max tervist."
+
+msgctxt "player_hero"
+msgid "A ground edge bound to an ash haft."
+msgstr "Lihvitud kiviteraga kirves saarepuust varrel."
+
+msgctxt "player_hero"
+msgid "A guide on long journeys. +8 maximum stamina and +8% speed."
+msgstr "Teejuht pikaks rännakuks. +8 max võhma ja +8% kiirust."
+
+msgctxt "player_hero"
+msgid "A hammered bronze bowl with a padded rim."
+msgstr "Pronksist taotud kiiver polsterdatud servaga."
+
+msgctxt "player_hero"
+msgid "A healer's satchel"
+msgstr "Ravitseja paun"
+
+msgctxt "player_hero"
+msgid "A heavy head for a crushing blow."
+msgstr "Raske peaga vasar annab purustava hoobi."
+
+msgctxt "player_hero"
+msgid "A hero at the gates"
+msgstr "Kangelane linnaväravas"
+
+msgctxt "player_hero"
+msgid "A high comb stiffens the steel shell."
+msgstr "Kõrge hari tugevdab teraskiivrit."
+
+msgctxt "player_hero"
+msgid "A light felt cap with a leather peak."
+msgstr "Kerge vildist müts nahkse nokaga."
+
+msgctxt "player_hero"
+msgid "A light hoop faced with stretched hide."
+msgstr "Kergele võrule pingutatud loomanahk."
+
+msgctxt "player_hero"
+msgid "A lighter coat for a long march."
+msgstr "Kerge kuub pikaks rännakuks."
+
+msgctxt "player_hero"
+msgid "A local inscription describing life in the settlement was found."
+msgstr "Leiti raidkiri, mis kirjeldab elu selles asulas."
+
+msgctxt "player_hero"
+msgid "A long barrel for distant targets. Uses shot."
+msgstr "Pika rauaga püss kauglaskudeks. Vajab laenguid."
+
+msgctxt "player_hero"
+msgid "A long coat of riveted mail."
+msgstr "Pikk kuub needitud raudrõngastest."
+
+msgctxt "player_hero"
+msgid "A long cutting edge on a light head."
+msgstr "Kerge kirvepea ja pikk lõikeserv."
+
+msgctxt "player_hero"
+msgid "A long draw and a heavy shaft. Uses arrows."
+msgstr "Pika tõmbega vibu laseb raskeid nooli."
+
+msgctxt "player_hero"
+msgid "A mark carved in stone points to other ruins · %s"
+msgstr "Kivisse raiutud märk osutab teistele varemetele · %s"
+
+msgctxt "player_hero"
+msgid "A narrow forged point and a long shaft."
+msgstr "Pikk vars ja kitsas sepistatud teravik."
+
+msgctxt "player_hero"
+msgid "A powerful shot with a slow reload. Uses bolts."
+msgstr "Laseb võimsaid ammunooli. Laadimine võtab aega."
+
+msgctxt "player_hero"
+msgid "A promise kept"
+msgstr "Täidetud lubadus"
+
+msgctxt "player_hero"
+msgid "A raised iron boss guards the grip."
+msgstr "Kumer raudkupp kaitseb käepidet."
+
+msgctxt "player_hero"
+msgid "A short shaft for the crossbow."
+msgstr "Lühike nool ammust laskmiseks."
+
+msgctxt "player_hero"
+msgid "A short thrusting blade for close quarters."
+msgstr "Lühike tera lähivõitluses torkamiseks."
+
+msgctxt "player_hero"
+msgid "A single bent stave. Uses arrows."
+msgstr "Ühest puutükist painutatud vibu. Laseb nooli."
+
+msgctxt "player_hero"
+msgid "A slow muzzle loader. Uses shot."
+msgstr "Eestlaetav püss. Laengu lisamine võtab aega."
+
+msgctxt "player_hero"
+msgid "A straight double edge and cross guard."
+msgstr "Sirge kahe teraga mõõk ristkaitsega."
+
+msgctxt "player_hero"
+msgid "A strip of woven fibre for dressings or bow grips."
+msgstr "Kootud pael haava või vibu käepideme ümber."
+
+msgctxt "player_hero"
+msgid "A strong dressing for serious wounds."
+msgstr "Tõhus salv raskete haavade raviks."
+
+msgctxt "player_hero"
+msgid "A tapered shield with a reinforced rim."
+msgstr "Tugevdatud servaga kilp aheneb alt."
+
+msgctxt "player_hero"
+msgid "A token earned in the practice yard."
+msgstr "Harjutusplatsil teenitud märk."
+
+msgctxt "player_hero"
+msgid "A warm hood lined with hide."
+msgstr "Soe nahkvoodriga peakate."
+
+msgctxt "player_hero"
+msgid "A woven vest with hard armour inserts."
+msgstr "Kangast vest kõvade kaitseplaatidega."
+
+msgctxt "player_hero"
+msgid "Abandon"
+msgstr "Loobu"
+
+msgctxt "player_hero"
+msgid "Absorption"
+msgstr "Kahju vähendus"
+
+msgctxt "player_hero"
+msgid "Accept the Oak pin"
+msgstr "Võta Tammesõlg vastu"
+
+msgctxt "player_hero"
+msgid "Accept the Waystone"
+msgstr "Võta Teekivi vastu"
+
+msgctxt "player_hero"
+msgid "Accept this contract"
+msgstr "Võta ülesanne vastu"
+
+msgctxt "player_hero"
+msgid "Accepted %s in %s."
+msgstr "Võtsid vastu ülesande „%s“ (%s)."
+
+msgctxt "player_hero"
+msgid "Agility"
+msgstr "Osavus"
+
+msgctxt "player_hero"
+msgid "All"
+msgstr "Kõik"
+
+msgctxt "player_hero"
+msgid "Already at full health."
+msgstr "Tervis on juba taastunud."
+
+msgctxt "player_hero"
+msgid "Already at full stamina."
+msgstr "Võhm on juba taastunud."
+
+msgctxt "player_hero"
+msgid "An old passage leads below the fallen stones. Survey the entrance to see what the builders left behind."
+msgstr "Varisenud kivide alla viib vana käik. Uuri sissepääsu, et teada saada, mida ehitajad siia jätsid."
+
+msgctxt "player_hero"
+msgid "Antelope"
+msgstr "Antiloop"
+
+msgctxt "player_hero"
+msgid "Apply"
+msgstr "Kasuta"
+
+msgctxt "player_hero"
+msgid "Approach a doorway, stair or resource."
+msgstr "Mine uksele, trepile või kogumiskohale lähemale."
+
+msgctxt "player_hero"
+msgid "Approach the door of a town hall."
+msgstr "Mine peamaja ukse juurde."
+
+msgctxt "player_hero"
+msgid "Arming sword"
+msgstr "Ühekäemõõk"
+
+msgctxt "player_hero"
+msgid "Armour"
+msgstr "Soomus"
+
+msgctxt "player_hero"
+msgid "Arrow"
+msgstr "Nool"
+
+msgctxt "player_hero"
+msgid "Ash wood"
+msgstr "Saarepuit"
+
+msgctxt "player_hero"
+msgid "Ask for shelter at a hall or inn."
+msgstr "Küsi öömaja peamajast või võõrastemajast."
+
+msgctxt "player_hero"
+msgid "Ask the quartermaster for local work."
+msgstr "Küsi varustusülemalt tööd."
+
+msgctxt "player_hero"
+msgid "Ask the quartermaster for work at a town hall. Complete a contract to earn gold, experience and local standing."
+msgstr "Küsi peamajas varustusülemalt tööd. Ülesande täitmise eest saad kulda ja kogemusi ning su maine linnas paraneb."
+
+msgctxt "player_hero"
+msgid "Assign to belt"
+msgstr "Kinnita vööle"
+
+msgctxt "player_hero"
+msgid "Attack  %d     ·     Armour  %d     ·     Block  %d%%"
+msgstr "Rünnak  %d   ·   Soomus  %d   ·   Tõrje  %d%%"
+
+msgctxt "player_hero"
+msgid "Back to strategy"
+msgstr "Tagasi strateegiavaatesse"
+
+msgctxt "player_hero"
+msgid "Back to the field"
+msgstr "Tagasi retkele"
+
+msgctxt "player_hero"
+msgid "Back to the field (Esc)"
+msgstr "Tagasi retkele (Esc)"
+
+msgctxt "player_hero"
+msgid "Bandage"
+msgstr "Side"
+
+msgctxt "player_hero"
+msgid "Bandit outrider"
+msgstr "Röövlite luuraja"
+
+msgctxt "player_hero"
+msgid "Barracks"
+msgstr "Kasarm"
+
+msgctxt "player_hero"
+msgid "Base %d damage · %.1f m · %.2f s · %d stamina"
+msgstr "Baaskahju %d · %.1f m · %.2f s · %d võhma"
+
+msgctxt "player_hero"
+msgid "Bear"
+msgstr "Karu"
+
+msgctxt "player_hero"
+msgid "Bearded axe"
+msgstr "Habekirves"
+
+msgctxt "player_hero"
+msgid "Beast fang"
+msgstr "Metslooma kihv"
+
+msgctxt "player_hero"
+msgid "Bison"
+msgstr "Piison"
+
+msgctxt "player_hero"
+msgid "Block"
+msgstr "Tõrje"
+
+msgctxt "player_hero"
+msgid "Blocked"
+msgstr "Tõrjutud"
+
+msgctxt "player_hero"
+msgid "Blocked %s · −%d health"
+msgstr "Tõrje · %s · −%d tervist"
+
+msgctxt "player_hero"
+msgid "Boar"
+msgstr "Metssiga"
+
+msgctxt "player_hero"
+msgid "Body"
+msgstr "Keha"
+
+msgctxt "player_hero"
+msgid "Bog troll"
+msgstr "Sootroll"
+
+msgctxt "player_hero"
+msgid "Bolt"
+msgstr "Ammunool"
+
+msgctxt "player_hero"
+msgid "Boss shield"
+msgstr "Raudkupuga kilp"
+
+msgctxt "player_hero"
+msgid "Bought %s for %d gold."
+msgstr "Ostetud · %s · %d kulda."
+
+msgctxt "player_hero"
+msgid "Bring these materials to a workshop or the hall."
+msgstr "Vii need materjalid töökotta või peamajja."
+
+msgctxt "player_hero"
+msgid "Bring your road report to the hall for a Waystone."
+msgstr "Vii peamajja teade teede olukorrast, et saada Teekivi."
+
+msgctxt "player_hero"
+msgid "Broken. Repair at a workshop or hall."
+msgstr "Katki. Paranda töökojas või peamajas."
+
+msgctxt "player_hero"
+msgid "Bronze"
+msgstr "Pronks"
+
+msgctxt "player_hero"
+msgid "Bronze bar"
+msgstr "Pronksikang"
+
+msgctxt "player_hero"
+msgid "Bronze crescent axe"
+msgstr "Kaarjas pronkskirves"
+
+msgctxt "player_hero"
+msgid "Bronze cuirass"
+msgstr "Pronkskürass"
+
+msgctxt "player_hero"
+msgid "Bronze helmet"
+msgstr "Pronkskiiver"
+
+msgctxt "player_hero"
+msgid "Bronze leaf sword"
+msgstr "Lehtteraga pronksmõõk"
+
+msgctxt "player_hero"
+msgid "Bronze spear"
+msgstr "Pronksoda"
+
+msgctxt "player_hero"
+msgid "Buy"
+msgstr "Osta"
+
+msgctxt "player_hero"
+msgid "Buy   ·   %d gold"
+msgstr "Osta   ·   %d kulda"
+
+msgctxt "player_hero"
+msgid "Buy and sell"
+msgstr "Osta ja müü"
+
+msgctxt "player_hero"
+msgid "C   +%d skill"
+msgstr "C   +%d p"
+
+msgctxt "player_hero"
+msgid "Camel"
+msgstr "Kaamel"
+
+msgctxt "player_hero"
+msgid "Cannot sell this item."
+msgstr "Seda eset ei saa müüa."
+
+msgctxt "player_hero"
+msgid "Cannot split this stack."
+msgstr "Seda virna ei saa jagada."
+
+msgctxt "player_hero"
+msgid "Capital"
+msgstr "Pealinn"
+
+msgctxt "player_hero"
+msgid "Carbine"
+msgstr "Karabiin"
+
+msgctxt "player_hero"
+msgid "Carried from the field"
+msgstr "Sind kanti lahinguväljalt ära"
+
+msgctxt "player_hero"
+msgid "Carried home. Lost %d gold, kept all equipment."
+msgstr "Sind kanti koju. Kaotasid %d kulda, kogu varustus jäi alles."
+
+msgctxt "player_hero"
+msgid "Carrying %d"
+msgstr "Kaasas %d"
+
+msgctxt "player_hero"
+msgid "Cast into an axe or spearhead."
+msgstr "Vala sellest kirves või odaots."
+
+msgctxt "player_hero"
+msgid "Catch your breath before dodging."
+msgstr "Enne põiget tõmba hinge."
+
+msgctxt "player_hero"
+msgid "Catch your breath first."
+msgstr "Tõmba esmalt hinge."
+
+msgctxt "player_hero"
+msgid "Charm"
+msgstr "Amulett"
+
+msgctxt "player_hero"
+msgid "Check the materials, era and pack space."
+msgstr "Kontrolli materjale, ajastut ja vaba ruumi seljakotis."
+
+msgctxt "player_hero"
+msgid "Chest full. Merge or withdraw a stack first."
+msgstr "Kirst on täis. Ühenda virnad või võta üks välja."
+
+msgctxt "player_hero"
+msgid "Choose a calling for your hero."
+msgstr "Vali kangelasele kutsumus."
+
+msgctxt "player_hero"
+msgid "Choose an amount."
+msgstr "Vali kogus."
+
+msgctxt "player_hero"
+msgid "Choose two items in the same place."
+msgstr "Vali kaks eset samast kohast."
+
+msgctxt "player_hero"
+msgid "Choose your first two talents. You can learn any of the others as you travel."
+msgstr "Vali kaks algoskust. Ülejäänud oskusi saad õppida retke jooksul."
+
+msgctxt "player_hero"
+msgid "Clay"
+msgstr "Savi"
+
+msgctxt "player_hero"
+msgid "Clean cloth with crushed herbs."
+msgstr "Puhas riie purustatud ravimtaimedega."
+
+msgctxt "player_hero"
+msgid "Clear the road"
+msgstr "Vabasta tee"
+
+msgctxt "player_hero"
+msgid "Cloth"
+msgstr "Kangas"
+
+msgctxt "player_hero"
+msgid "Cloth strip"
+msgstr "Riideriba"
+
+msgctxt "player_hero"
+msgid "Collect a pair for a hunter's necklace."
+msgstr "Kogu jahimehe kaelakee jaoks kaks kihva."
+
+msgctxt "player_hero"
+msgid "Combat"
+msgstr "Võitlus"
+
+msgctxt "player_hero"
+msgid "Combat helmet"
+msgstr "Lahingukiiver"
+
+msgctxt "player_hero"
+msgid "Combine with metal for firearm ammunition."
+msgstr "Koos metalliga saad sellest püssilaenguid."
+
+msgctxt "player_hero"
+msgid "Compass"
+msgstr "Kompass"
+
+msgctxt "player_hero"
+msgid "Composite bow"
+msgstr "Liitvibu"
+
+msgctxt "player_hero"
+msgid "Condition %d%%"
+msgstr "Seisukord %d%%"
+
+msgctxt "player_hero"
+msgid "Confirm"
+msgstr "Kinnita"
+
+msgctxt "player_hero"
+msgid "Contract"
+msgstr "Ülesanne"
+
+msgctxt "player_hero"
+msgid "Contract fulfilled.  +4 local standing.  "
+msgstr "Ülesanne täidetud.  Kohalik maine +4.  "
+
+msgctxt "player_hero"
+msgid "Controls"
+msgstr "Juhtimine"
+
+msgctxt "player_hero"
+msgid "Copper"
+msgstr "Vask"
+
+msgctxt "player_hero"
+msgid "Craft"
+msgstr "Valmista"
+
+msgctxt "player_hero"
+msgid "Craft items"
+msgstr "Valmista esemeid"
+
+msgctxt "player_hero"
+msgid "Crafted %s ×%d."
+msgstr "Valminud · %s ×%d."
+
+msgctxt "player_hero"
+msgid "Crafting"
+msgstr "Valmistamine"
+
+msgctxt "player_hero"
+msgid "Crossbow"
+msgstr "Amb"
+
+msgctxt "player_hero"
+msgid "Cured hide"
+msgstr "Pargitud nahk"
+
+msgctxt "player_hero"
+msgid "Cut into bindings, straps and boot soles."
+msgstr "Lõika sellest rihmu, paelu ja saapataldu."
+
+msgctxt "player_hero"
+msgid "Cycle compass destinations"
+msgstr "Vaheta kompassi sihtkohta"
+
+msgctxt "player_hero"
+msgid "Damage"
+msgstr "Kahju"
+
+msgctxt "player_hero"
+msgid "Danger"
+msgstr "Oht"
+
+msgctxt "player_hero"
+msgid "Deer"
+msgstr "Hirv"
+
+msgctxt "player_hero"
+msgid "Defeat a hostile raider after accepting."
+msgstr "Pärast ülesande vastuvõtmist alista üks rüüstaja."
+
+msgctxt "player_hero"
+msgid "Defeated %s."
+msgstr "%s on alistatud."
+
+msgctxt "player_hero"
+msgid "Deliver"
+msgstr "Anna üle"
+
+msgctxt "player_hero"
+msgid "Deposit"
+msgstr "Hoiusta"
+
+msgctxt "player_hero"
+msgid "Deposit gold"
+msgstr "Pane kuld kirstu"
+
+msgctxt "player_hero"
+msgid "Discarded %s ×%d."
+msgstr "Ära visatud · %s ×%d."
+
+msgctxt "player_hero"
+msgid "District"
+msgstr "Linnaosa"
+
+msgctxt "player_hero"
+msgid "Dock"
+msgstr "Sadam"
+
+msgctxt "player_hero"
+msgid "Dodge in your movement direction"
+msgstr "Põikle liikumise suunas"
+
+msgctxt "player_hero"
+msgid "Dragon"
+msgstr "Lohe"
+
+msgctxt "player_hero"
+msgid "Dried meat and herbs for the road."
+msgstr "Kuivatatud liha ja ürdid teele kaasa."
+
+msgctxt "player_hero"
+msgid "Drop"
+msgstr "Viska ära"
+
+msgctxt "player_hero"
+msgid "Dropped gear"
+msgstr "Mahajäänud varustus"
+
+msgctxt "player_hero"
+msgid "Eagle eye"
+msgstr "Kotkasilm"
+
+msgctxt "player_hero"
+msgid "Earn a skill point by levelling up."
+msgstr "Saad uue tasemega oskuspunkti."
+
+msgctxt "player_hero"
+msgid "Easy to swing, even when tired."
+msgstr "Kerge vibutada ka väsinuna."
+
+msgctxt "player_hero"
+msgid "Eat"
+msgstr "Söö"
+
+msgctxt "player_hero"
+msgid "Elephant"
+msgstr "Elevant"
+
+msgctxt "player_hero"
+msgid "Empty"
+msgstr "Tühi"
+
+msgctxt "player_hero"
+msgid "Enemy"
+msgstr "Vaenlane"
+
+msgctxt "player_hero"
+msgid "Enter   Return to the capital     ·     Esc   Back to strategy"
+msgstr "Enter   Tagasi pealinna     ·     Esc   Strateegiavaatesse"
+
+msgctxt "player_hero"
+msgid "Equip"
+msgstr "Võta kasutusele"
+
+msgctxt "player_hero"
+msgid "Equipped"
+msgstr "Kasutusel"
+
+msgctxt "player_hero"
+msgid "Equipped %s."
+msgstr "Kasutusele võetud · %s."
+
+msgctxt "player_hero"
+msgid "Esc"
+msgstr "Esc"
+
+msgctxt "player_hero"
+msgid "Examine the find first."
+msgstr "Uuri kõigepealt leidu."
+
+msgctxt "player_hero"
+msgid "F    Pick up"
+msgstr "F    Korja üles"
+
+msgctxt "player_hero"
+msgid "F1"
+msgstr "F1"
+
+msgctxt "player_hero"
+msgid "F1  Controls    ·    Esc  Strategy"
+msgstr "F1  Juhtimine   ·   Esc  Strateegia"
+
+msgctxt "player_hero"
+msgid "Fang necklace"
+msgstr "Kihvakee"
+
+msgctxt "player_hero"
+msgid "Farm"
+msgstr "Talu"
+
+msgctxt "player_hero"
+msgid "Feet"
+msgstr "Jalad"
+
+msgctxt "player_hero"
+msgid "Field boots"
+msgstr "Välisaapad"
+
+msgctxt "player_hero"
+msgid "Field coat"
+msgstr "Välivormi kuub"
+
+msgctxt "player_hero"
+msgid "Field expedition"
+msgstr "Uurimisretk"
+
+msgctxt "player_hero"
+msgid "Field notes"
+msgstr "Retkemärkmed"
+
+msgctxt "player_hero"
+msgid "Find work at the hall and defend the roads. Your reputation belongs to each town."
+msgstr "Küsi peamajast tööd ja kaitse teid. Igas linnas on sul oma maine."
+
+msgctxt "player_hero"
+msgid "Finish the contract before collecting payment."
+msgstr "Tasu saamiseks täida esmalt ülesanne."
+
+msgctxt "player_hero"
+msgid "First light"
+msgstr "Koidukuma"
+
+msgctxt "player_hero"
+msgid "Fishing hut"
+msgstr "Kalurionn"
+
+msgctxt "player_hero"
+msgid "Fists"
+msgstr "Rusikad"
+
+msgctxt "player_hero"
+msgid "Fletched ammunition for bows."
+msgstr "Sulgedega nool vibust laskmiseks."
+
+msgctxt "player_hero"
+msgid "Flint"
+msgstr "Tulekivi"
+
+msgctxt "player_hero"
+msgid "Flint knife"
+msgstr "Tulekivinuga"
+
+msgctxt "player_hero"
+msgid "Flint spear"
+msgstr "Tulekiviotsaga oda"
+
+msgctxt "player_hero"
+msgid "Food"
+msgstr "Toit"
+
+msgctxt "player_hero"
+msgid "Food for the watch"
+msgstr "Toit valvuritele"
+
+msgctxt "player_hero"
+msgid "Footprints change in the rain. You can try the other trail if the first is too quiet."
+msgstr "Vihm uhub jäljed minema. Kui ühel rajal on liiga vaikne, proovi teist."
+
+msgctxt "player_hero"
+msgid "Forest spirit"
+msgstr "Metsavaim"
+
+msgctxt "player_hero"
+msgid "Found %s ×%d."
+msgstr "Leitud · %s ×%d."
+
+msgctxt "player_hero"
+msgid "Found a capital before setting out as a hero."
+msgstr "Enne kangelasena teele asumist raja pealinn."
+
+msgctxt "player_hero"
+msgid "Found your first town to play as a hero."
+msgstr "Kangelasena mängimiseks asuta oma esimene linn."
+
+msgctxt "player_hero"
+msgid "Fox"
+msgstr "Rebane"
+
+msgctxt "player_hero"
+msgid "Free lodging"
+msgstr "Tasuta öömaja"
+
+msgctxt "player_hero"
+msgid "Fur hood"
+msgstr "Karusnahkne kapuuts"
+
+msgctxt "player_hero"
+msgid "Game meat"
+msgstr "Ulukiliha"
+
+msgctxt "player_hero"
+msgid "Game paused   ·   Esc to resume"
+msgstr "Mäng pausil   ·   Jätkamiseks vajuta Esc"
+
+msgctxt "player_hero"
+msgid "Gather"
+msgstr "Kogu"
+
+msgctxt "player_hero"
+msgid "Gather at three different sources. Search near trees, berry bushes or stone.  %d / 3"
+msgstr "Kogu varusid kolmest eri kohast. Otsi puude, marjapõõsaste ja kivide juurest.  %d / 3"
+
+msgctxt "player_hero"
+msgid "Gather near trees, bushes or rocks"
+msgstr "Kogu puude, põõsaste või kivide juures"
+
+msgctxt "player_hero"
+msgid "Gather or recover dropped gear"
+msgstr "Kogu materjale või korja esemeid üles"
+
+msgctxt "player_hero"
+msgid "Gathered %d × %s."
+msgstr "Kogusid %d × %s."
+
+msgctxt "player_hero"
+msgid "Gathering"
+msgstr "Korilus"
+
+msgctxt "player_hero"
+msgid "Gear"
+msgstr "Varustus"
+
+msgctxt "player_hero"
+msgid "Go back to the town that offered the work."
+msgstr "Naase linna, kus sulle tööd pakuti."
+
+msgctxt "player_hero"
+msgid "Goblin"
+msgstr "Goblin"
+
+msgctxt "player_hero"
+msgid "Gold"
+msgstr "Kuld"
+
+msgctxt "player_hero"
+msgid "Griffin"
+msgstr "Grifoon"
+
+msgctxt "player_hero"
+msgid "Guard"
+msgstr "Kaitse"
+
+msgctxt "player_hero"
+msgid "Guard, parry or aim"
+msgstr "Kaitse, pareeri või sihi"
+
+msgctxt "player_hero"
+msgid "Guildhall"
+msgstr "Gildimaja"
+
+msgctxt "player_hero"
+msgid "Hand over %d × %s  (%d carried)"
+msgstr "Anna üle %d × %s  (kaasas %d)"
+
+msgctxt "player_hero"
+msgid "Hare"
+msgstr "Jänes"
+
+msgctxt "player_hero"
+msgid "Harpy"
+msgstr "Harpüia"
+
+msgctxt "player_hero"
+msgid "Head"
+msgstr "Pea"
+
+msgctxt "player_hero"
+msgid "Healing herbs"
+msgstr "Ravimtaimed"
+
+msgctxt "player_hero"
+msgid "Health"
+msgstr "Tervis"
+
+msgctxt "player_hero"
+msgid "Health   %d / %d"
+msgstr "Tervis   %d / %d"
+
+msgctxt "player_hero"
+msgid "Heater shield"
+msgstr "Kolmnurkkilp"
+
+msgctxt "player_hero"
+msgid "Herbal salve"
+msgstr "Taimesalv"
+
+msgctxt "player_hero"
+msgid "Hero"
+msgstr "Kangelane"
+
+msgctxt "player_hero"
+msgid "Hero journey"
+msgstr "Kangelase teekond"
+
+msgctxt "player_hero"
+msgid "Hero name"
+msgstr "Kangelase nimi"
+
+msgctxt "player_hero"
+msgid "Hide boots"
+msgstr "Nahksaapad"
+
+msgctxt "player_hero"
+msgid "Hide coat"
+msgstr "Nahkkuub"
+
+msgctxt "player_hero"
+msgid "Hide shield"
+msgstr "Nahkkilp"
+
+msgctxt "player_hero"
+msgid "Hold fast"
+msgstr "Seisa kindlalt"
+
+msgctxt "player_hero"
+msgid "Hold the line at close range. Start with Might and Guard."
+msgstr "Pea vastu lähivõitluses. Algoskused on Jõud ja Kaitse."
+
+msgctxt "player_hero"
+msgid "Homecoming"
+msgstr "Kojutulek"
+
+msgctxt "player_hero"
+msgid "Horn, sinew and wood. Uses arrows."
+msgstr "Sarvest, kõõlustest ja puidust. Laseb nooli."
+
+msgctxt "player_hero"
+msgid "Horse"
+msgstr "Hobune"
+
+msgctxt "player_hero"
+msgid "Hunt from a distance. Start with Marksman and Agility."
+msgstr "Küti kaugelt. Algoskused on Täpsus ja Osavus."
+
+msgctxt "player_hero"
+msgid "Hunt one wild animal, or defeat an attacker. Return to a hall to change paths."
+msgstr "Küti üks metsloom või alista ründaja. Raja vahetamiseks naase peamajja."
+
+msgctxt "player_hero"
+msgid "Hunter's lodge"
+msgstr "Jahimaja"
+
+msgctxt "player_hero"
+msgid "Hunts  %d    ·    Foes  %d    ·    Contracts  %d"
+msgstr "Jahid  %d   ·   Vaenlased  %d   ·   Ülesanded  %d"
+
+msgctxt "player_hero"
+msgid "I  Pack    ·    C  Skills    ·    J  Journal"
+msgstr "I  Seljakott   ·   C  Oskused   ·   J  Päevik"
+
+msgctxt "player_hero"
+msgid "Inn"
+msgstr "Võõrastemaja"
+
+msgctxt "player_hero"
+msgid "Inspect"
+msgstr "Uuri"
+
+msgctxt "player_hero"
+msgid "Interlocking iron rings over a woven lining."
+msgstr "Põimitud raudrõngad kangast voodril."
+
+msgctxt "player_hero"
+msgid "Inventory"
+msgstr "Esemed"
+
+msgctxt "player_hero"
+msgid "Iron"
+msgstr "Raud"
+
+msgctxt "player_hero"
+msgid "Iron bar"
+msgstr "Rauakang"
+
+msgctxt "player_hero"
+msgid "Iron spear"
+msgstr "Raudoda"
+
+msgctxt "player_hero"
+msgid "Item unavailable."
+msgstr "Ese pole saadaval."
+
+msgctxt "player_hero"
+msgid "Journal"
+msgstr "Päevik"
+
+msgctxt "player_hero"
+msgid "Jump"
+msgstr "Hüppa"
+
+msgctxt "player_hero"
+msgid "Keep a charging animal at a distance."
+msgstr "Hoia ründav loom endast eemal."
+
+msgctxt "player_hero"
+msgid "Keep this memento with you."
+msgstr "Kanna seda mälestuseset kaasas."
+
+msgctxt "player_hero"
+msgid "Keep this memento."
+msgstr "Hoia see mälestusese alles."
+
+msgctxt "player_hero"
+msgid "Kettle hat"
+msgstr "Raudkübar"
+
+msgctxt "player_hero"
+msgid "Knapped into points and blades."
+msgstr "Sellest saab lüüa teravikke ja lõiketeri."
+
+msgctxt "player_hero"
+msgid "Knotted club"
+msgstr "Okslik nui"
+
+msgctxt "player_hero"
+msgid "Known ruins"
+msgstr "Teadaolevad varemed"
+
+msgctxt "player_hero"
+msgid "Layers of wood bound with hide."
+msgstr "Nahaga kokku seotud puidukihid."
+
+msgctxt "player_hero"
+msgid "Leave one item on the ground."
+msgstr "Jäta üks ese maha."
+
+msgctxt "player_hero"
+msgid "Leave this item here? It will stay for 15 minutes."
+msgstr "Kas jätad selle eseme maha? See püsib siin 15 minutit."
+
+msgctxt "player_hero"
+msgid "Left  Shoot    ·    Right  Aim"
+msgstr "Vasak  Lase   ·   Parem  Sihi"
+
+msgctxt "player_hero"
+msgid "Left  Strike    ·    Right  Guard"
+msgstr "Vasak  Löö   ·   Parem  Kaitse"
+
+msgctxt "player_hero"
+msgid "Left %s on the ground."
+msgstr "Jätsid maha eseme %s."
+
+msgctxt "player_hero"
+msgid "Left mouse"
+msgstr "Vasak nupp"
+
+msgctxt "player_hero"
+msgid "Level %d"
+msgstr "Tase %d"
+
+msgctxt "player_hero"
+msgid "Level %d! Spend a point with C."
+msgstr "Tase %d! Vajuta C ja kasuta oskuspunkti."
+
+msgctxt "player_hero"
+msgid "Listen at two different places of work or travel to the next stretch of land. Come back with news."
+msgstr "Kuula maad kahes eri tööpaigas või mine naaberruudule. Tule uudistega tagasi."
+
+msgctxt "player_hero"
+msgid "Lizard"
+msgstr "Sisalik"
+
+msgctxt "player_hero"
+msgid "Load   %.1f / %.1f kg"
+msgstr "Koorem   %.1f / %.1f kg"
+
+msgctxt "player_hero"
+msgid "Loading nearby woods…"
+msgstr "Lähimetsa laadimine…"
+
+msgctxt "player_hero"
+msgid "Local contracts"
+msgstr "Kohalikud ülesanded"
+
+msgctxt "player_hero"
+msgid "Local news"
+msgstr "Kohalikud uudised"
+
+msgctxt "player_hero"
+msgid "Local outfitters carry gear from the current age. Old weapons can still be repaired."
+msgstr "Siinsed kaupmehed müüvad praeguse ajastu varustust. Ka vanu relvi saab endiselt parandada."
+
+msgctxt "player_hero"
+msgid "Local standing   %d / 100"
+msgstr "Kohalik maine   %d / 100"
+
+msgctxt "player_hero"
+msgid "Longbow"
+msgstr "Pikkvibu"
+
+msgctxt "player_hero"
+msgid "Look for game beyond the last houses. Mark wild game on your compass with Tab."
+msgstr "Otsi ulukeid viimaste majade tagant. Vajuta Tab, et märkida ulukid kompassile."
+
+msgctxt "player_hero"
+msgid "Mail hauberk"
+msgstr "Pikk rõngassärk"
+
+msgctxt "player_hero"
+msgid "Mail shirt"
+msgstr "Rõngassärk"
+
+msgctxt "player_hero"
+msgid "Make room for %s first."
+msgstr "Tee esmalt seljakotis ruumi esemele %s."
+
+msgctxt "player_hero"
+msgid "Make room in your pack."
+msgstr "Tee seljakotis ruumi."
+
+msgctxt "player_hero"
+msgid "Makes %d"
+msgstr "Valmib %d tk"
+
+msgctxt "player_hero"
+msgid "Map square  %d, %d"
+msgstr "Kaardiruut  %d, %d"
+
+msgctxt "player_hero"
+msgid "Marching boots"
+msgstr "Rännakusaapad"
+
+msgctxt "player_hero"
+msgid "Mark the capital"
+msgstr "Märgi pealinn"
+
+msgctxt "player_hero"
+msgid "Market"
+msgstr "Turg"
+
+msgctxt "player_hero"
+msgid "Marksmanship"
+msgstr "Täpsus"
+
+msgctxt "player_hero"
+msgid "Materials"
+msgstr "Materjalid"
+
+msgctxt "player_hero"
+msgid "Materials for the yard"
+msgstr "Materjalid ehitusõuele"
+
+msgctxt "player_hero"
+msgid "Merchant house"
+msgstr "Kaupmehemaja"
+
+msgctxt "player_hero"
+msgid "Might"
+msgstr "Jõud"
+
+msgctxt "player_hero"
+msgid "Monkey"
+msgstr "Ahv"
+
+msgctxt "player_hero"
+msgid "Moose"
+msgstr "Põder"
+
+msgctxt "player_hero"
+msgid "More work in %d s."
+msgstr "Uued ülesanded %d s pärast."
+
+msgctxt "player_hero"
+msgid "Morion"
+msgstr "Morion"
+
+msgctxt "player_hero"
+msgid "Move"
+msgstr "Liigu"
+
+msgctxt "player_hero"
+msgid "Move closer"
+msgstr "Mine lähemale"
+
+msgctxt "player_hero"
+msgid "Move closer to a tree, berry bush or stone outcrop."
+msgstr "Mine puule, marjapõõsale või kivipaljandile lähemale."
+
+msgctxt "player_hero"
+msgid "Move closer to the entrance."
+msgstr "Mine sissepääsule lähemale."
+
+msgctxt "player_hero"
+msgid "Moved %d × %s."
+msgstr "Tõstsid ümber %d × %s."
+
+msgctxt "player_hero"
+msgid "Movement"
+msgstr "Liikumiskiirus"
+
+msgctxt "player_hero"
+msgid "Musket"
+msgstr "Musket"
+
+msgctxt "player_hero"
+msgid "New adventurer"
+msgstr "Uus seikleja"
+
+msgctxt "player_hero"
+msgid "Newer entries"
+msgstr "Uuemad sissekanded"
+
+msgctxt "player_hero"
+msgid "Next page"
+msgstr "Järgmine leht"
+
+msgctxt "player_hero"
+msgid "No active contract"
+msgstr "Ülesanne puudub"
+
+msgctxt "player_hero"
+msgid "No item in this slot. Assign one in the pack."
+msgstr "See koht on tühi. Vali seljakotist ese."
+
+msgctxt "player_hero"
+msgid "No repairs needed."
+msgstr "Parandamist pole vaja."
+
+msgctxt "player_hero"
+msgid "No sign nearby"
+msgstr "Läheduses pole jälgi"
+
+msgctxt "player_hero"
+msgid "No space for %s."
+msgstr "%s ei mahu seljakotti."
+
+msgctxt "player_hero"
+msgid "Not enough gold in the chest."
+msgstr "Kirstus pole piisavalt kulda."
+
+msgctxt "player_hero"
+msgid "Not enough gold."
+msgstr "Kulda ei jätku."
+
+msgctxt "player_hero"
+msgid "Not enough pack space."
+msgstr "Seljakotis pole piisavalt ruumi."
+
+msgctxt "player_hero"
+msgid "Not enough stamina."
+msgstr "Võhma ei jätku."
+
+msgctxt "player_hero"
+msgid "Not for sale."
+msgstr "Ei ole müügiks."
+
+msgctxt "player_hero"
+msgid "Not stocked here."
+msgstr "Seda siin ei müüda."
+
+msgctxt "player_hero"
+msgid "Nothing in this category"
+msgstr "Selles rühmas pole esemeid"
+
+msgctxt "player_hero"
+msgid "Oak pin"
+msgstr "Tammesõlg"
+
+msgctxt "player_hero"
+msgid "Objective complete. Return to the hall."
+msgstr "Ülesanne täidetud. Naase peamajja."
+
+msgctxt "player_hero"
+msgid "Off"
+msgstr "Väljas"
+
+msgctxt "player_hero"
+msgid "Older entries"
+msgstr "Vanemad sissekanded"
+
+msgctxt "player_hero"
+msgid "One charge and projectile for a firearm."
+msgstr "Püssirohi ja kuul üheks lasuks."
+
+msgctxt "player_hero"
+msgid "Only gear and consumables go on the belt."
+msgstr "Vööle saab panna ainult varustust ja tarvitatavaid esemeid."
+
+msgctxt "player_hero"
+msgid "Open the entrance"
+msgstr "Ava sissepääs"
+
+msgctxt "player_hero"
+msgid "Orc"
+msgstr "Ork"
+
+msgctxt "player_hero"
+msgid "Out of ammunition."
+msgstr "Laskemoon on otsas."
+
+msgctxt "player_hero"
+msgid "Out of reach."
+msgstr "Liiga kaugel."
+
+msgctxt "player_hero"
+msgid "Outrider down. The raid is weaker."
+msgstr "Luuraja langes. Rüüstajad on nõrgemad."
+
+msgctxt "player_hero"
+msgid "Outside the gates"
+msgstr "Väljaspool väravaid"
+
+msgctxt "player_hero"
+msgid "Pack"
+msgstr "Seljakott"
+
+msgctxt "player_hero"
+msgid "Pack   ·   Drag to equip or merge. Enter or right-click to use. Press 1–4 to assign to the belt."
+msgstr "Kott   ·   Lohista ese varustusse või virna. Kasuta eset Enteri või paremklõpsuga. 1–4 kinnitab vööle."
+
+msgctxt "player_hero"
+msgid "Pack full."
+msgstr "Seljakott on täis."
+
+msgctxt "player_hero"
+msgid "Pack full. %s is at your feet for 15 minutes."
+msgstr "Seljakott on täis. %s jääb 15 minutiks su jalge ette."
+
+msgctxt "player_hero"
+msgid "Pack full. Merge or store a stack first."
+msgstr "Seljakott on täis. Ühenda virnad või pane üks kirstu."
+
+msgctxt "player_hero"
+msgid "Pack sorted."
+msgstr "Seljakott on korrastatud."
+
+msgctxt "player_hero"
+msgid "Pack, equipment and repairs"
+msgstr "Seljakott, varustus ja parandamine"
+
+msgctxt "player_hero"
+msgid "Parried"
+msgstr "Pareeritud"
+
+msgctxt "player_hero"
+msgid "Parried. Strike now!"
+msgstr "Löök pareeritud. Nüüd ründa!"
+
+msgctxt "player_hero"
+msgid "Pause or resume the game"
+msgstr "Peata mäng või jätka"
+
+msgctxt "player_hero"
+msgid "Paused   ·   P to resume"
+msgstr "Paus   ·   Jätkamiseks vajuta P"
+
+msgctxt "player_hero"
+msgid "People in %s remember your deeds. There is always work for a steady hand."
+msgstr "Su tegusid mäletab kogu %s. Kindlale käele leidub alati tööd."
+
+msgctxt "player_hero"
+msgid "Personal chest"
+msgstr "Isiklik kirst"
+
+msgctxt "player_hero"
+msgid "Pick up"
+msgstr "Korja üles"
+
+msgctxt "player_hero"
+msgid "Pick up fallen wood, herbs and flint with F. Open the craft page to see what you can make."
+msgstr "Vajuta F, et korjata oksi, ravimtaimi ja tulekivi. Vahekaardil „Valmista“ näed, mida neist teha saab."
+
+msgctxt "player_hero"
+msgid "Picked up %s ×%d."
+msgstr "Korjasid üles %s ×%d."
+
+msgctxt "player_hero"
+msgid "Plate carrier"
+msgstr "Kuulivest"
+
+msgctxt "player_hero"
+msgid "Plate cuirass"
+msgstr "Plaatkürass"
+
+msgctxt "player_hero"
+msgid "Play as your hero (H)"
+msgstr "Mängi kangelasena (H)"
+
+msgctxt "player_hero"
+msgid "Play as your hero (H). Start at the capital or resume your journey."
+msgstr "Mängi kangelasena (H). Alusta pealinna juurest või jätka oma teekonda."
+
+msgctxt "player_hero"
+msgid "Polar Bear"
+msgstr "Jääkaru"
+
+msgctxt "player_hero"
+msgid "Pottery"
+msgstr "Keraamika"
+
+msgctxt "player_hero"
+msgid "Powder"
+msgstr "Püssirohi"
+
+msgctxt "player_hero"
+msgid "Practice"
+msgstr "Harjutamine"
+
+msgctxt "player_hero"
+msgid "Practice complete."
+msgstr "Harjutus tehtud."
+
+msgctxt "player_hero"
+msgid "Practice complete. More experience tomorrow."
+msgstr "Harjutus tehtud. Kogemusi saad taas homme."
+
+msgctxt "player_hero"
+msgid "Precise shot · %d damage"
+msgstr "Täpne lask · %d kahju"
+
+msgctxt "player_hero"
+msgid "Prepare with herbs for the road."
+msgstr "Valmista ürtidega teele kaasa."
+
+msgctxt "player_hero"
+msgid "Preserve intact"
+msgstr "Jäta puutumata"
+
+msgctxt "player_hero"
+msgid "Preserving the site lets you confirm its record at the next location for 12 more research points."
+msgstr "Kui jätad paiga puutumata, saad järgmises paigas kirjapandut kontrollida ja teenida veel 12 teaduspunkti."
+
+msgctxt "player_hero"
+msgid "Previous page"
+msgstr "Eelmine leht"
+
+msgctxt "player_hero"
+msgid "Purse full."
+msgstr "Kukkur on täis."
+
+msgctxt "player_hero"
+msgid "Q  Dodge    ·    Tab  Compass"
+msgstr "Q  Põikle   ·   Tab  Kompass"
+
+msgctxt "player_hero"
+msgid "Quarry"
+msgstr "Kivimurd"
+
+msgctxt "player_hero"
+msgid "Quartermaster"
+msgstr "Varustusülem"
+
+msgctxt "player_hero"
+msgid "Quick cuts within arm's reach."
+msgstr "Kiireteks lõigeteks käeulatuses."
+
+msgctxt "player_hero"
+msgid "Raise your guard just before a blow to parry. Repair worn equipment in your pack here."
+msgstr "Löögi pareerimiseks tõsta kaitse vahetult enne tabamust. Siin saad seljakotis kulunud varustust parandada."
+
+msgctxt "player_hero"
+msgid "Ranger"
+msgstr "Kütt"
+
+msgctxt "player_hero"
+msgid "Reach"
+msgstr "Ulatus"
+
+msgctxt "player_hero"
+msgid "Read the inscription"
+msgstr "Loe raidkirja"
+
+msgctxt "player_hero"
+msgid "Read the journal"
+msgstr "Loe päevikut"
+
+msgctxt "player_hero"
+msgid "Received the Oak pin."
+msgstr "Said Tammesõle."
+
+msgctxt "player_hero"
+msgid "Received the Waystone."
+msgstr "Said Teekivi."
+
+msgctxt "player_hero"
+msgid "Recover 25 health and run 25% faster for 10 seconds."
+msgstr "Taasta 25 tervist ja jookse 10 sekundit 25% kiiremini."
+
+msgctxt "player_hero"
+msgid "Recover at the capital with 60% health. You keep all equipment and experience."
+msgstr "Ärkad pealinnas 60% tervisega. Varustus ja kogemused säilivad."
+
+msgctxt "player_hero"
+msgid "Recover before using items."
+msgstr "Enne esemete kasutamist pead taastuma."
+
+msgctxt "player_hero"
+msgid "Recovering for %d s."
+msgstr "Võime taastub %d s pärast."
+
+msgctxt "player_hero"
+msgid "Recovery"
+msgstr "Taastumisaeg"
+
+msgctxt "player_hero"
+msgid "Recovery costs %d of your %d gold."
+msgstr "Taastumine maksab %d kulda. Sul on %d kulda."
+
+msgctxt "player_hero"
+msgid "Reindeer"
+msgstr "Põhjapõder"
+
+msgctxt "player_hero"
+msgid "Repair"
+msgstr "Paranda"
+
+msgctxt "player_hero"
+msgid "Repair   ·   %d gold"
+msgstr "Paranda   ·   %d kulda"
+
+msgctxt "player_hero"
+msgid "Repair damaged items in the pack."
+msgstr "Paranda seljakotis kulunud esemeid."
+
+msgctxt "player_hero"
+msgid "Repair this item first."
+msgstr "Paranda see ese kõigepealt ära."
+
+msgctxt "player_hero"
+msgid "Repaired %s for %d gold."
+msgstr "Parandatud · %s · %d kulda."
+
+msgctxt "player_hero"
+msgid "Report to a town hall to receive the Oak pin."
+msgstr "Anna peamajas oma tööst aru, et saada Tammesõlg."
+
+msgctxt "player_hero"
+msgid "Requires a workshop or the town hall."
+msgstr "Selleks pead olema töökoja või peamaja juures."
+
+msgctxt "player_hero"
+msgid "Research"
+msgstr "Teadus"
+
+msgctxt "player_hero"
+msgid "Resolve this site for 35 XP. Research and recovered goods go to your realm."
+msgstr "Paiga uurimise eest saad 35 kogemuspunkti. Teaduspunktid ja leiud saab sinu riik."
+
+msgctxt "player_hero"
+msgid "Rest   ·   %d gold"
+msgstr "Puhka   ·   %d kulda"
+
+msgctxt "player_hero"
+msgid "Rest again in %d s."
+msgstr "Saad taas puhata %d s pärast."
+
+msgctxt "player_hero"
+msgid "Rested and recovered.  −%d gold"
+msgstr "Puhkasid ja taastasid jõuvarud.  −%d kulda"
+
+msgctxt "player_hero"
+msgid "Return to %s."
+msgstr "Mine tagasi linna %s."
+
+msgctxt "player_hero"
+msgid "Return to the capital"
+msgstr "Tagasi pealinna"
+
+msgctxt "player_hero"
+msgid "Return to the hall."
+msgstr "Naase peamajja."
+
+msgctxt "player_hero"
+msgid "Rifle"
+msgstr "Vintpüss"
+
+msgctxt "player_hero"
+msgid "Right mouse"
+msgstr "Parem nupp"
+
+msgctxt "player_hero"
+msgid "Riveted helmet"
+msgstr "Needitud kiiver"
+
+msgctxt "player_hero"
+msgid "Riveted iron plates with a cheek guard."
+msgstr "Needitud raudplaatide ja põsekaitsmetega kiiver."
+
+msgctxt "player_hero"
+msgid "Road survey complete. Return to the hall."
+msgstr "Teed on üle vaadatud. Naase peamajja."
+
+msgctxt "player_hero"
+msgid "Round shield"
+msgstr "Ümarkilp"
+
+msgctxt "player_hero"
+msgid "Ruins"
+msgstr "Varemed"
+
+msgctxt "player_hero"
+msgid "Sabre"
+msgstr "Saabel"
+
+msgctxt "player_hero"
+msgid "Salt"
+msgstr "Sool"
+
+msgctxt "player_hero"
+msgid "School"
+msgstr "Kool"
+
+msgctxt "player_hero"
+msgid "Scout three sources"
+msgstr "Leia kolm kogumiskohta"
+
+msgctxt "player_hero"
+msgid "Seal"
+msgstr "Hüljes"
+
+msgctxt "player_hero"
+msgid "Second wind"
+msgstr "Teine hingamine"
+
+msgctxt "player_hero"
+msgid "Securing the passage   ·   %d s"
+msgstr "Käigu kindlustamine   ·   %d s"
+
+msgctxt "player_hero"
+msgid "Self bow"
+msgstr "Lihtvibu"
+
+msgctxt "player_hero"
+msgid "Sell"
+msgstr "Müü"
+
+msgctxt "player_hero"
+msgid "Sell one   ·   %d gold"
+msgstr "Müü üks   ·   %d kulda"
+
+msgctxt "player_hero"
+msgid "Send to the settlement"
+msgstr "Saada asulasse"
+
+msgctxt "player_hero"
+msgid "Set out from %s"
+msgstr "Alusta retke linnast %s"
+
+msgctxt "player_hero"
+msgid "Shako"
+msgstr "Tšakoo"
+
+msgctxt "player_hero"
+msgid "Shaped breast and back plates."
+msgstr "Keha järgi vormitud rinna- ja seljaplaadid."
+
+msgctxt "player_hero"
+msgid "Shield"
+msgstr "Kilp"
+
+msgctxt "player_hero"
+msgid "Shield stowed until you switch to melee."
+msgstr "Kilp läheb käiku lähivõitluses."
+
+msgctxt "player_hero"
+msgid "Shift"
+msgstr "Shift"
+
+msgctxt "player_hero"
+msgid "Short sword"
+msgstr "Lühimõõk"
+
+msgctxt "player_hero"
+msgid "Shot"
+msgstr "Laeng"
+
+msgctxt "player_hero"
+msgid "Silver"
+msgstr "Hõbe"
+
+msgctxt "player_hero"
+msgid "Skill mastered."
+msgstr "Oskus on juba kõrgeimal astmel."
+
+msgctxt "player_hero"
+msgid "Skills"
+msgstr "Oskused"
+
+msgctxt "player_hero"
+msgid "Smithy"
+msgstr "Sepikoda"
+
+msgctxt "player_hero"
+msgid "Snake"
+msgstr "Madu"
+
+msgctxt "player_hero"
+msgid "Soft soles for a quicker step."
+msgstr "Pehme tald teeb sammu kiiremaks."
+
+msgctxt "player_hero"
+msgid "Sold %s for %d gold."
+msgstr "Müüdud · %s · %d kulda."
+
+msgctxt "player_hero"
+msgid "Sort"
+msgstr "Sordi"
+
+msgctxt "player_hero"
+msgid "Space"
+msgstr "Tühik"
+
+msgctxt "player_hero"
+msgid "Speak to the quartermaster at a town hall and choose a trail."
+msgstr "Räägi peamajas varustusülemaga ja vali oma rada."
+
+msgctxt "player_hero"
+msgid "Spend skill points"
+msgstr "Jaga oskuspunkte"
+
+msgctxt "player_hero"
+msgid "Split %s into two stacks."
+msgstr "%s on nüüd kahes virnas."
+
+msgctxt "player_hero"
+msgid "Split stack"
+msgstr "Jaga virn"
+
+msgctxt "player_hero"
+msgid "Sprint"
+msgstr "Spurdi"
+
+msgctxt "player_hero"
+msgid "Stack full."
+msgstr "Virn on täis."
+
+msgctxt "player_hero"
+msgid "Stamina"
+msgstr "Võhm"
+
+msgctxt "player_hero"
+msgid "Stamina   %d / %d"
+msgstr "Võhm   %d / %d"
+
+msgctxt "player_hero"
+msgid "Stand near a public entrance."
+msgstr "Mine avaliku hoone sissepääsu juurde."
+
+msgctxt "player_hero"
+msgid "Stand on solid ground to leave an item."
+msgstr "Eseme mahapanekuks seisa kindlal pinnal."
+
+msgctxt "player_hero"
+msgid "Stay close to the chest."
+msgstr "Püsi kirstu lähedal."
+
+msgctxt "player_hero"
+msgid "Stitched hides protect the torso."
+msgstr "Kokku õmmeldud nahad kaitsevad ülakeha."
+
+msgctxt "player_hero"
+msgid "Stone"
+msgstr "Kivi"
+
+msgctxt "player_hero"
+msgid "Stone axe"
+msgstr "Kivikirves"
+
+msgctxt "player_hero"
+msgid "Stone gargoyle"
+msgstr "Kivikaitsja"
+
+msgctxt "player_hero"
+msgid "Store stack"
+msgstr "Pane virn kirstu"
+
+msgctxt "player_hero"
+msgid "Stored  %d / %d"
+msgstr "Kirstus  %d / %d"
+
+msgctxt "player_hero"
+msgid "Stored %d gold."
+msgstr "Panid kirstu %d kulda."
+
+msgctxt "player_hero"
+msgid "Stored %s."
+msgstr "Kirstu pandud · %s."
+
+msgctxt "player_hero"
+msgid "Stored gold   %d"
+msgstr "Kulda kirstus   %d"
+
+msgctxt "player_hero"
+msgid "Stowed while using a ranged weapon."
+msgstr "Kaugrelva kasutades jääb kilp kõrvale."
+
+msgctxt "player_hero"
+msgid "Straight grain for handles and shafts."
+msgstr "Sirge süüga puit käepidemete ja varte jaoks."
+
+msgctxt "player_hero"
+msgid "Straw guard"
+msgstr "Õlenukk"
+
+msgctxt "player_hero"
+msgid "Strike cost"
+msgstr "Löögi võhmakulu"
+
+msgctxt "player_hero"
+msgid "Strike or fire"
+msgstr "Löö või tulista"
+
+msgctxt "player_hero"
+msgid "Strike the straw guard until it falls, or ask at the hall for field work."
+msgstr "Löö õlenukk pikali või küsi peamajast tööd väljaspool linna."
+
+msgctxt "player_hero"
+msgid "Supplies"
+msgstr "Varud"
+
+msgctxt "player_hero"
+msgid "Survival"
+msgstr "Ellujäämine"
+
+msgctxt "player_hero"
+msgid "Swapped items."
+msgstr "Vahetasid esemete kohad."
+
+msgctxt "player_hero"
+msgid "Switch to hunting"
+msgstr "Mine jahile"
+
+msgctxt "player_hero"
+msgid "Switch to scouting"
+msgstr "Asu luurele"
+
+msgctxt "player_hero"
+msgid "Tab"
+msgstr "Tab"
+
+msgctxt "player_hero"
+msgid "Tab or Esc closes the book. Esc returns to strategy. H resumes your journey."
+msgstr "Tab või Esc sulgeb raamatu. Esc viib strateegiavaatesse. H jätkab teekonda."
+
+msgctxt "player_hero"
+msgid "Take %d of %d"
+msgstr "Võta %d / %d"
+
+msgctxt "player_hero"
+msgid "Take gold"
+msgstr "Võta kulda"
+
+msgctxt "player_hero"
+msgid "Take stack"
+msgstr "Võta virn kirstust"
+
+msgctxt "player_hero"
+msgid "Talents   ·   %d points"
+msgstr "Oskused   ·   Punkte %d"
+
+msgctxt "player_hero"
+msgid "Talk, trade, climb, survey or gather"
+msgstr "Räägi, kauple, roni, uuri või kogu"
+
+msgctxt "player_hero"
+msgid "Tavern"
+msgstr "Kõrts"
+
+msgctxt "player_hero"
+msgid "Temple"
+msgstr "Tempel"
+
+msgctxt "player_hero"
+msgid "The chest cannot hold that much gold."
+msgstr "Nii palju kulda kirstu ei mahu."
+
+msgctxt "player_hero"
+msgid "The entrance is open. Leave the book to let time pass, then return to examine the markings."
+msgstr "Sissepääs on avatud. Sulge raamat, et aeg edasi liiguks, ja tule siis märke uurima."
+
+msgctxt "player_hero"
+msgid "The find has been sent to the settlement."
+msgstr "Leid saadeti asulasse."
+
+msgctxt "player_hero"
+msgid "The gatherers need a path through the woods. Will you mark the useful plants or bring down game?"
+msgstr "Korilastel on vaja rada läbi metsa. Kas märgid üles kasulikud taimed või lähed jahile?"
+
+msgctxt "player_hero"
+msgid "The ground is blocked. Clear space near the town hall."
+msgstr "Vaba kohta pole. Tee peamaja lähedal ruumi."
+
+msgctxt "player_hero"
+msgid "The heavy crescent lands a deep cut."
+msgstr "Raske kaarjas tera lõikab sügavale."
+
+msgctxt "player_hero"
+msgid "The hero"
+msgstr "Kangelane"
+
+msgctxt "player_hero"
+msgid "The household gave you shelter."
+msgstr "Pere pakkus sulle öömaja."
+
+msgctxt "player_hero"
+msgid "The long road"
+msgstr "Pikk tee"
+
+msgctxt "player_hero"
+msgid "The old path is blocked. You returned to the capital."
+msgstr "Vana tee on suletud. Naasid pealinna."
+
+msgctxt "player_hero"
+msgid "The passage still needs shoring up."
+msgstr "Käiku tuleb veel toestada."
+
+msgctxt "player_hero"
+msgid "The quartermaster works at the town hall."
+msgstr "Varustusülem töötab peamajas."
+
+msgctxt "player_hero"
+msgid "The site is not accessible."
+msgstr "Sinna ei pääse ligi."
+
+msgctxt "player_hero"
+msgid "The straw guard"
+msgstr "Õlenukk"
+
+msgctxt "player_hero"
+msgid "The supplies are missing."
+msgstr "Vajalikud varud puuduvad."
+
+msgctxt "player_hero"
+msgid "The town has fallen. See the journal for options."
+msgstr "Linn on vallutatud. Vaata päevikut."
+
+msgctxt "player_hero"
+msgid "The yard is yours, %s. Try a bow or close with the straw guard. We also need hands in the field."
+msgstr "Õu on sinu päralt, %s. Proovi vibu või astu õlenukuga lähivõitlusse. Ka linnast väljas on abi vaja."
+
+msgctxt "player_hero"
+msgid "Thick soles and sturdy laces."
+msgstr "Paksud tallad ja tugevad paelad."
+
+msgctxt "player_hero"
+msgid "This decision is permanent."
+msgstr "Seda otsust ei saa hiljem muuta."
+
+msgctxt "player_hero"
+msgid "This site has already been explored."
+msgstr "Seda paika on juba uuritud."
+
+msgctxt "player_hero"
+msgid "This town is no longer yours. Recapture it to deliver the order or abandon the contract."
+msgstr "Linn pole enam sinu käes. Tellimuse täitmiseks valluta linn tagasi või loobu tellimusest."
+
+msgctxt "player_hero"
+msgid "Tiger"
+msgstr "Tiiger"
+
+msgctxt "player_hero"
+msgid "Timber camp"
+msgstr "Metsalaager"
+
+msgctxt "player_hero"
+msgid "Too heavy for your pack."
+msgstr "See on seljakoti jaoks liiga raske."
+
+msgctxt "player_hero"
+msgid "Too many items on the ground. Pick some up first."
+msgstr "Maas on liiga palju esemeid. Korja mõni enne üles."
+
+msgctxt "player_hero"
+msgid "Tools"
+msgstr "Tööriistad"
+
+msgctxt "player_hero"
+msgid "Town"
+msgstr "Linn"
+
+msgctxt "player_hero"
+msgid "Town hall"
+msgstr "Peamaja"
+
+msgctxt "player_hero"
+msgid "Track capital"
+msgstr "Näita teed pealinna"
+
+msgctxt "player_hero"
+msgid "Track known ruins"
+msgstr "Jälgi teadaolevaid varemeid"
+
+msgctxt "player_hero"
+msgid "Track order"
+msgstr "Jälgi ülesannet"
+
+msgctxt "player_hero"
+msgid "Track story"
+msgstr "Jälgi põhiülesannet"
+
+msgctxt "player_hero"
+msgid "Track wild game"
+msgstr "Aja ulukite jälgi"
+
+msgctxt "player_hero"
+msgid "Trade"
+msgstr "Kaubandus"
+
+msgctxt "player_hero"
+msgid "Trade marks lead to a village that survived the ages · %s"
+msgstr "Kaubatee märgid juhatavad ajale vastu pidanud külani · %s"
+
+msgctxt "player_hero"
+msgid "Trading post"
+msgstr "Kaubapunkt"
+
+msgctxt "player_hero"
+msgid "Trail ration"
+msgstr "Teemoon"
+
+msgctxt "player_hero"
+msgid "Training token"
+msgstr "Harjutusmärk"
+
+msgctxt "player_hero"
+msgid "Travel light and live off the land. Start with Survival and Vigor."
+msgstr "Ela looduse andidest. Alusta ellujäämise ja sitkusega."
+
+msgctxt "player_hero"
+msgid "Treaded soles for rugged ground."
+msgstr "Mustriga tallad annavad konarlikul maal hea pidamise."
+
+msgctxt "player_hero"
+msgid "Troll"
+msgstr "Troll"
+
+msgctxt "player_hero"
+msgid "Turn left"
+msgstr "Pööra vasakule"
+
+msgctxt "player_hero"
+msgid "Turn right"
+msgstr "Pööra paremale"
+
+msgctxt "player_hero"
+msgid "Two fangs strung on a hide cord. +2 melee damage."
+msgstr "Kaks kihva nahkpaelal. +2 lähivõitluskahju."
+
+msgctxt "player_hero"
+msgid "Unequip"
+msgstr "Võta ära"
+
+msgctxt "player_hero"
+msgid "Unequip it first."
+msgstr "Võta ese esmalt ära."
+
+msgctxt "player_hero"
+msgid "Unequip this item first."
+msgstr "Võta ese esmalt kasutuselt ära."
+
+msgctxt "player_hero"
+msgid "Unequipped %s."
+msgstr "Ära võetud · %s."
+
+msgctxt "player_hero"
+msgid "Unicorn"
+msgstr "Ükssarvik"
+
+msgctxt "player_hero"
+msgid "Unknown skill."
+msgstr "Tundmatu oskus."
+
+msgctxt "player_hero"
+msgid "Use belt slots"
+msgstr "Kasuta vööl olevaid esemeid"
+
+msgctxt "player_hero"
+msgid "Use in dressings or trail rations."
+msgstr "Sobivad sidemete ja teemoona valmistamiseks."
+
+msgctxt "player_hero"
+msgid "Used %s."
+msgstr "Kasutatud · %s."
+
+msgctxt "player_hero"
+msgid "View recipes"
+msgstr "Vaata retsepte"
+
+msgctxt "player_hero"
+msgid "Vigor"
+msgstr "Sitkus"
+
+msgctxt "player_hero"
+msgid "Visit a neighbouring tile on foot or meet workers at two different types of buildings.  %d / 2"
+msgstr "Mine jalgsi naaberruudule või kohtu töölistega kahe eri liiki hoone juures.  %d / 2"
+
+msgctxt "player_hero"
+msgid "Visit a smithy or the hall for repairs."
+msgstr "Parandamiseks mine sepikotta või peamajja."
+
+msgctxt "player_hero"
+msgid "Visit a trader or the town hall."
+msgstr "Mine kaupmehe juurde või peamajja."
+
+msgctxt "player_hero"
+msgid "Visit the hall or a workshop."
+msgstr "Mine peamajja või töökotta."
+
+msgctxt "player_hero"
+msgid "WASD  Move     ·     Left  Attack     ·     Right  Guard or aim     ·     E  Interact     ·     I  Pack     ·     F1  Controls"
+msgstr "WASD  Liigu   ·   Vasak  Ründa   ·   Parem  Kaitse või sihi   ·   E  Tegutse   ·   I  Seljakott   ·   F1  Juhtimine"
+
+msgctxt "player_hero"
+msgid "Walrus"
+msgstr "Morsk"
+
+msgctxt "player_hero"
+msgid "War hammer"
+msgstr "Sõjavasar"
+
+msgctxt "player_hero"
+msgid "Warden"
+msgstr "Kaitsja"
+
+msgctxt "player_hero"
+msgid "Warden of the roads"
+msgstr "Teede kaitsja"
+
+msgctxt "player_hero"
+msgid "Wayfarer"
+msgstr "Rändur"
+
+msgctxt "player_hero"
+msgid "Waystone"
+msgstr "Teekivi"
+
+msgctxt "player_hero"
+msgid "We keep a bed for the wounded. Those who have earned twelve standing stay at no charge."
+msgstr "Meil on haavatutele alati voodi varuks. Kui sul on siin vähemalt 12 mainepunkti, saad tasuta öömaja."
+
+msgctxt "player_hero"
+msgid "Weapon"
+msgstr "Relv"
+
+msgctxt "player_hero"
+msgid "Welcome back, %s."
+msgstr "Tere tulemast tagasi, %s."
+
+msgctxt "player_hero"
+msgid "Well"
+msgstr "Kaev"
+
+msgctxt "player_hero"
+msgid "Wild game"
+msgstr "Ulukid"
+
+msgctxt "player_hero"
+msgid "Withdraw"
+msgstr "Võta välja"
+
+msgctxt "player_hero"
+msgid "Withdrew %d gold."
+msgstr "Võtsid kirstust %d kulda."
+
+msgctxt "player_hero"
+msgid "Withdrew %s."
+msgstr "Kirstust võetud · %s."
+
+msgctxt "player_hero"
+msgid "Wolf"
+msgstr "Hunt"
+
+msgctxt "player_hero"
+msgid "Wood"
+msgstr "Puit"
+
+msgctxt "player_hero"
+msgid "Work into a weapon head or ammunition."
+msgstr "Valmista sellest relvaterasid või laskemoona."
+
+msgctxt "player_hero"
+msgid "Workshop"
+msgstr "Töökoda"
+
+msgctxt "player_hero"
+msgid "XP   %d / %d"
+msgstr "Kogemus   %d / %d"
+
+msgctxt "player_hero"
+msgid "You are already rested."
+msgstr "Oled juba välja puhanud."
+
+msgctxt "player_hero"
+msgid "You can pick it up here for 15 minutes."
+msgstr "Saad selle 15 minuti jooksul siit üles korjata."
+
+msgctxt "player_hero"
+msgid "You gave up the contract."
+msgstr "Loobusid ülesandest."
+
+msgctxt "player_hero"
+msgid "You have earned this stone. Carry it on the road and remember where your journey began."
+msgstr "Oled selle kivi välja teeninud. Kanna seda teel kaasas ja pea meeles, kust su rännak algas."
+
+msgctxt "player_hero"
+msgid "You left the site intact."
+msgstr "Jätsid paiga puutumata."
+
+msgctxt "player_hero"
+msgid "You need 3 gold in your pack. Check your chest at the capital."
+msgstr "Sul peab kaasas olema 3 kulda. Vaata pealinnas oma kirstu."
+
+msgctxt "player_hero"
+msgid "Your capital keeps equipment and gold safe, even after a defeat."
+msgstr "Pealinna kirstus on varustus ja kuld kaitstud ka kaotuse korral."
+
+msgctxt "player_hero"
+msgid "Your chest is kept at the capital hall."
+msgstr "Sinu kirst asub pealinna peamajas."
+
+msgctxt "player_hero"
+msgid "Your realm needs a capital."
+msgstr "Su riik vajab pealinna."
+
+msgctxt "player_hero"
+msgid "Your work is already helping the families. Wear this oak pin and carry word beyond the hall."
+msgstr "Sinu tööst on peredele juba abi. Kinnita see tammesõlg rinda ja vii sõna edasi."
+
+msgctxt "player_hero"
+msgid "← / →   Choose calling     ·     Tab   Name     ·     Enter   Set out     ·     F1   Controls in the field"
+msgstr "← / →   Vali kutsumus     ·     Tab   Nimi     ·     Enter   Alusta     ·     F1   Juhtimine retkel"

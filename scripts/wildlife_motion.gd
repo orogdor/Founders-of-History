@@ -23,6 +23,7 @@ class DryGround:
 	func is_open(x:float,z:float)->bool:return absf(x)<112.0 and absf(z)<97.0 and float(view.display_height(x,z))>.2
 	func herd_open(x:float,z:float)->bool:return is_open(x,z)
 
+const HERO_FALL_SECONDS:=1.55
 const CORRIDOR_STEP:=3.0
 const MARK_INTERVAL:=3.6
 const MARK_LIFE:=110.0
@@ -150,6 +151,22 @@ func update(resource: Dictionary,time: float,dt: float,people: Array,hunters: Di
 		if float(a.shot)<0:a.shot=time
 		lying=time-float(a.shot)>1.1
 	elif hunter is Dictionary and hunter.get("phase","")=="return":lying=true
+	# These two short-lived cues belong to the rendered herd, never the
+	# saved resource. Ordinary hunters keep priority and a vanished player
+	# cannot leave an animal stuck at the edge of a map.
+	elif time<float(a.get("fallUntil",0.)):
+		lying=true
+	elif time<float(a.get("pursueUntil",0.)):
+		var origin:=Vector2(a.x,a.z)
+		var goal:Vector2=a.heroGoal
+		var distance:=origin.distance_to(goal)
+		if distance>.001:a.heading=atan2(goal.x-origin.x,goal.y-origin.y)
+		if distance>float(a.stopAt):
+			var stop:=goal.move_toward(origin,float(a.stopAt))
+			moving=move(a,stop,4.4,minf(dt,.10),nav)
+			running=moving
+		a.mode="return"
+		return {"x":a.x,"z":a.z,"heading":a.heading,"moving":moving,"running":running,"lying":false,"grazing":false}
 	else:
 		if float(a.shot)>=0 and hunter==null:a.x=float(resource.x)+1.5;a.z=float(resource.z)-1;a.mode="graze"
 		a.shot=-1.0

@@ -2354,6 +2354,16 @@ func update_herd_followers(resource: Dictionary,animal: Node3D,nav: Variant,time
 	var camera:=get_viewport().get_camera_3d()
 	var nearby: bool=camera!=null and animal.global_position.distance_to(camera.global_position)<125.0
 	var followers: Array=herd_followers.get(resource.id,[])
+	var scatter:=0.
+	if clip=="death":
+		# A hero harvests one member. The two visible followers run clear
+		# during its fall, instead of all three falling from the same hit.
+		var body:Dictionary=wildlife_motion.animals.get(int(resource.id),{})
+		var remaining:=float(body.get("fallUntil",0.))-time
+		if remaining>0. and float(body.get("shot",-1.))<0.:
+			if followers.is_empty():return
+			scatter=maxf(.01,WildlifeMotion.HERO_FALL_SECONDS-remaining)*5.2
+			clip="run"
 	var kind:=str(resource.get("species","deer"))
 	if moving and nearby and followers.is_empty() and (kind=="deer" or kind in Fauna.HERDS):
 		for i in 2:
@@ -2367,10 +2377,17 @@ func update_herd_followers(resource: Dictionary,animal: Node3D,nav: Variant,time
 	for i in followers.size():
 		var model: Node3D=followers[i]
 		var point:=at-direction*(1.8+i*1.6)+side*(1.2 if i==0 else -1.32)
+		var heading:=animal.rotation.y
+		if scatter>0.:
+			if not model.visible:continue
+			var escape:=(-direction*.55+side*(.83 if i==0 else -.83)).normalized()
+			var turning:=smoothstep(0.,1.1,scatter)
+			point+=escape*scatter*turning
+			heading=lerp_angle(heading,atan2(escape.x,escape.y),turning)
 		model.visible=moving and nearby and animal.visible and (nav==null or nav.herd_open(point.x,point.y))
 		if model.visible:
 			model.position=Vector3(point.x,display_height(point.x,point.y),point.y)
-			model.rotation.y=animal.rotation.y
+			model.rotation.y=heading
 			Fauna.pose(model,clip,time,float(resource.id)+i*.51)
 
 func add_feeding_bird(resource:Dictionary,sea:bool)->void:

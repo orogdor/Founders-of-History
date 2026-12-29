@@ -391,12 +391,12 @@ static func site_clue(state: Dictionary,grid: Array,site: Dictionary) -> Diction
 	return options[floori(text_hash(str(site.id)+":survey")*options.size())] if not options.is_empty() else {}
 
 static func clue_text(clue: Dictionary) -> String:
-	if clue.is_empty():return "A local inscription describing life in the settlement was found."
+	if clue.is_empty():return TranslationServer.translate("A local inscription describing life in the settlement was found.","player_hero")
 	var where:="%d:%d" % [int(clue.c)+1,int(clue.r)+1]
 	match str(clue.kind):
-		"ruins":return "A mark carved in stone points to other ruins · "+where
-		"water":return "A drawing of an old water system shows the river intake · "+where
-		"trade":return "Trade marks lead to a village that survived the ages · "+where
+		"ruins":return TranslationServer.translate("A mark carved in stone points to other ruins · %s","player_hero")%where
+		"water":return TranslationServer.translate("A drawing of an old water system shows the river intake · %s","player_hero")%where
+		"trade":return TranslationServer.translate("Trade marks lead to a village that survived the ages · %s","player_hero")%where
 	return ""
 
 # A preserved record can be verified at the place it actually named.
@@ -417,10 +417,24 @@ static func complete_link(state:Dictionary,site:Dictionary,earned:Array[String])
 	earned.append(TranslationServer.translate("Earlier inscription confirmed at this site"))
 	earned.append_array(award(state,0,site,{"science":12}))
 
-static func survey(state: Dictionary,grid: Array,site: Dictionary,action: String) -> Dictionary:
+## The entrance is the same detail-map landmark as the strategy click.
+## The marker is supplied only by the active scene, never read from a save.
+const ENTRANCE_RADIUS:=10.5
+static func adventurer_at(state:Dictionary,site:Dictionary,entrance:Variant)->bool:
+	if not entrance is Vector2 or site.get("kind")!="ruins":return false
+	var p:Variant=state.get("playerHero")
+	if not p is Dictionary or p.get("calling","")=="" or float(p.get("hp",0.))<=0.:return false
+	var at:Variant=p.get("location")
+	if not at is Dictionary or not at.has("x") or not at.has("z"):return false
+	if int(at.get("c",-1))!=int(site.c) or int(at.get("r",-1))!=int(site.r):return false
+	return Vector2(float(at.x),float(at.z)).distance_to(entrance)<=ENTRANCE_RADIUS
+
+static func survey(state: Dictionary,grid: Array,site: Dictionary,action: String,entrance:Variant=null) -> Dictionary:
 	Aside.breathe()
 	if site.get("kind")!="ruins" or site.get("claimedBy")!=null:return {"error":"This site has already been explored."}
-	if not party_at(state,site):return {"error":"Bring an explorer or settler to the ruins."}
+	if entrance!=null:
+		if not adventurer_at(state,site,entrance):return {"error":"Move closer to the entrance."}
+	elif not party_at(state,site):return {"error":"Bring an explorer or settler to the ruins."}
 	var stage:=int(site.get("surveyStage",0))
 	if stage==0 and action=="survey":return collect(state,0,site)
 	if action=="survey" and stage==1:

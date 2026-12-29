@@ -27,6 +27,7 @@ func run()->void:
 	ring()
 	watch()
 	yards()
+	preload("res://scripts/gate_leaves.gd").release_templates()
 	print("WALL_UPKEEP failures=",failures);quit(1 if failures else 0)
 
 func repair()->void:
@@ -133,12 +134,17 @@ func yards()->void:
 		check(triangles>120 and triangles<9000,"%s fence has %d triangles"%[style[0],triangles])
 		check(box.position.x>-.4 and box.end.x<9.4 and box.end.y<3.2 and absf(box.get_center().z)<1.,"%s fence leaves its line: %s"%[style[0],box])
 		plot.free()
-	check(not Yard.build(Plot.new(),{"id":"yard"},spans,spans.map(func(_f):return {"body":"boardConcrete","timber":false,"roll":0}),6,1),"A concrete wall is drawn as an old one")
+	var concrete:=Plot.new()
+	check(not Yard.build(concrete,{"id":"yard"},spans,spans.map(func(_f):return {"body":"boardConcrete","timber":false,"roll":0}),6,1),"A concrete wall is drawn as an old one")
+	concrete.free()
 	for kind in ["apple","olive","plum","urn","jars","border","kitchen","beans","vine"]:
 		var plant:=Garden.mesh_for(kind)
-		check(plant!=null and plant.mesh==Garden.mesh_for(kind).mesh,"%s is not shared"%kind)
+		var second:=Garden.mesh_for(kind)
+		check(plant!=null and plant.mesh==second.mesh,"%s is not shared"%kind)
+		second.free()
 		var box:=plant.get_aabb()
 		check(box.position.y>-.2 and box.end.y<3.6 and maxf(box.size.x,box.size.z)<3.4,"%s outgrows its bed: %s"%[kind,box])
 		for s in plant.mesh.get_surface_count():
 			for n in plant.mesh.surface_get_arrays(s)[Mesh.ARRAY_NORMAL]:
 				if not n.is_finite():check(false,"%s has a broken normal"%kind);break
+		plant.free()

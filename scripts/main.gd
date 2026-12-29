@@ -1351,9 +1351,15 @@ func collect_discovery(team: int,position: Dictionary) -> void:
 		landmark_stamp=""
 		if result.landmark.kind=="village":refresh_city_territory()
 		if team==0:update_status(result.text,false)
-func act_on_ruins(id: String,action: String) -> Dictionary:
+func act_on_ruins(id: String,action: String,on_foot:=false) -> Dictionary:
 	var site:=Discoveries.find_site(game,id)
-	var result:=Discoveries.survey(game,grid,site,action)
+	var entrance:Variant=null
+	if on_foot:
+		if not is_instance_valid(fpv_walker) or not fpv_walker.active or not is_instance_valid(detail_root) or str(detail_root.get_meta("ruin_id",""))!=id:
+			return {"error":"Move closer to the entrance."}
+		entrance=detail_root.get_meta("relic_center",Vector2.ZERO)
+	var result:=Discoveries.survey(game,grid,site,action,entrance)
+	if result.is_empty():return {"error":"The site is not accessible."}
 	if result.has("error"):return result
 	var clue: Dictionary=result.get("clue",{})
 	if not clue.is_empty():
@@ -2186,6 +2192,7 @@ func update_hero_commission_views() -> void:
 
 func update_hero_markers() -> void:
 	var visible_heroes: Dictionary={}
+	preload("res://scripts/player_map.gd").show(self,visible_heroes)
 	for hero: Dictionary in Heroes.heroes(game):
 		var tile := Vector2i(int(hero.c),int(hero.r))
 		var moving: bool = not hero.path.is_empty()
@@ -2803,6 +2810,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				elif selected_entity=="army":stop_selected_army()
 				elif selected_entity=="ship":stop_selected_ship()
 				elif selected_entity=="settler":stop_selected_settler()
+			KEY_H:
+				if not get_viewport().gui_get_focus_owner() is LineEdit:
+					fpv_walker.start()
+					get_viewport().set_input_as_handled()
+					return
 			KEY_F:focus_selected_entity()
 			KEY_G:toggle_detail()
 			KEY_ENTER:
@@ -4266,8 +4278,10 @@ func process_game(delta: float) -> void:
 			var neighbors:=detail_root.get_node_or_null("NeighborTiles")
 			var waiting: bool=not detail_root.initial_trees_ready() or (neighbors!=null and not neighbors.initial_trees_ready())
 			detail_loading_seconds+=delta
-			detail_loading_overlay.visible=waiting and detail_loading_seconds<15.0
-			if not detail_loading_overlay.visible:detail_loading_initial=false
+			detail_loading_initial=waiting and detail_loading_seconds<15.0
+			# The hero has a compact loading cue of their own. Keep streaming
+			# work independent of the visibility of the strategy overlay.
+			detail_loading_overlay.visible=detail_loading_initial and not (is_instance_valid(fpv_walker) and fpv_walker.active)
 		else:detail_loading_overlay.visible=false
 	if map_change_time>0.0 and not menu_open and not detail_loading_initial:
 		map_change_time=maxf(0.0,map_change_time-delta)
@@ -4281,7 +4295,7 @@ func process_game(delta: float) -> void:
 	if not is_instance_valid(fpv_walker) or not fpv_walker.active:
 		update_camera_keys(delta)
 		follow_detail_camera()
-	var stopped:=settler.is_empty() or paused or simulation_paused or menu_open or (game.get("winner")!=null and game.get("battle")==null)
+	var stopped:bool=settler.is_empty() or (is_instance_valid(fpv_walker) and fpv_walker.holds_clock()) or paused or simulation_paused or menu_open or (game.get("winner")!=null and game.get("battle")==null)
 	if not stopped:
 		elapsed+=delta
 		game.time=elapsed
@@ -4544,6 +4558,7 @@ func choose_uduoru(plan:String) -> bool:
 	return true
 
 func begin_world_generation(world_seed: int,saved_world: Dictionary={}) -> void:
+	if is_instance_valid(fpv_walker):fpv_walker.reset_campaign()
 	aside.forget()
 	campaign_pick.clear()
 	if generation_thread!=null:return
@@ -5379,7 +5394,7 @@ func select_detail_position(screen: Vector2,force_move:=false,touch_preview:=fal
 	if not force_move and not build_placement_mode:
 		var ruin_id: String=detail_root.get_meta("ruin_id","")
 		var relic_center:Vector2=detail_root.get_meta("relic_center",Vector2.ZERO)
-		if not ruin_id.is_empty() and Vector2(hit.x,hit.z).distance_to(relic_center)<=10.5:
+		if not ruin_id.is_empty() and Vector2(hit.x,hit.z).distance_to(relic_center)<=Discoveries.ENTRANCE_RADIUS:
 			game_hud.dock_menu.open_ruins(ruin_id);return
 		var trail: Dictionary=detail_root.trail_at(Vector2(hit.x,hit.z),elapsed)
 		if not trail.is_empty():

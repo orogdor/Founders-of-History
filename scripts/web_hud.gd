@@ -109,7 +109,7 @@ func _ready() -> void:
 	for group:Array in [
 		["Choose",[2,"Choose a settler","settler"],[7,"Choose your army","guard"],[6,"Towns overview","house"]],
 		["Order",[4,"Choose the army's target","army"],[8,"Automatic exploration","reroll"]],
-		["Open",[3,"Open a town or settler","city"],[5,"Open the chosen tile's detail map","map"],[9,"View the opponent's settlement","relations"],[10,"Walk on the detail map","walk"]],
+		["Open",[3,"Open a town or settler","city"],[5,"Open the chosen tile's detail map","map"],[9,"View the opponent's settlement","relations"],[10,tr("Play as your hero (H)","player_hero"),"walk"]],
 		["Show",[0,"Show or hide resources","wood"],[1,"Show or hide unexplored areas","layers"]]]:
 		map_actions.add_separator(tr(group[0]))
 		for entry:Array in group.slice(1):
@@ -450,7 +450,7 @@ func build_hud() -> void:
 	image_button("resource_layer","ui-art-v291_map_show","Show or hide deposits",toggle_resource_layer)
 	image_button("map_switch","ui-art-v263_cmd_map","Switch map view",func():host.toggle_detail())
 	for sign_:Array in [["zoom_in","plus"],["zoom_out","minus"],["center","target"],["layers","list"],["resource_layer","eye"]]:round_sign(sign_[0],sign_[1])
-	var walk:=Button.new();walk.text="Walk";walk.tooltip_text="Walk on the detail map in first-person view";walk.pressed.connect(func():host.fpv_walker.start());walk.theme=UiTheme.shared()
+	var walk:=Button.new();walk.text=tr("Hero","player_hero");walk.tooltip_text=tr("Play as your hero (H). Start at the capital or resume your journey.","player_hero");walk.pressed.connect(func():host.fpv_walker.start());walk.theme=UiTheme.shared()
 	walk.add_theme_font_size_override("font_size",15)
 	add_child(walk);elements.walk=walk;ActionArt.decorate(walk,"walk",20)
 	var wall_shape:=Button.new();wall_shape.tooltip_text="Straight or curved wall (C)";wall_shape.pressed.connect(host.toggle_wall_shape);wall_shape.theme=UiTheme.shared();wall_shape.add_theme_font_size_override("font_size",15);add_child(wall_shape);elements.wall_shape=wall_shape;ActionArt.decorate(wall_shape,"wall",20)
@@ -1357,7 +1357,9 @@ func _process(delta: float) -> void:
 	if host==null or host.game.is_empty() or labels.is_empty():return
 	update_notice_reminder(delta)
 	refresh_card_era()
-	elements.walk.visible=host.detail_mode and host.battle_view==null
+	elements.walk.visible=host.battle_view==null and host.game.get("winner")==null and (host.city_created or host.detail_mode)
+	elements.walk.disabled=not host.city_created
+	elements.walk.tooltip_text=tr("Found your first town to play as a hero.","player_hero") if not host.city_created else tr("Play as your hero (H). Start at the capital or resume your journey.","player_hero")
 	elements.wall_shape.visible=host.wall_drawing_active();elements.wall_shape.text="Curved" if host.wall_shape=="curved" else "Straight"
 	elements.wall_tier.visible=host.timber_size_active();elements.wall_tier.text=host.timber_size_label()
 	elements.wall_tier.tooltip_text="Size (T): small / normal tower" if host.build_select.item_count>0 and host.build_select.get_item_metadata(host.build_select.selected)=="watchtower" else "Height (T): small / low / tall timber rampart"

@@ -56,7 +56,7 @@ func people()->PackedVector2Array:
 	if view.get("person") is Node3D and view.person.visible:found.append(Vector2(view.person.position.x,view.person.position.z))
 	if is_instance_valid(view.trainer_person) and view.trainer_person.visible:
 		found.append(Vector2(view.trainer_person.position.x,view.trainer_person.position.z))
-	if host.get("fpv_walker")!=null and host.fpv_walker.active and is_instance_valid(host.detail_root):
+	if host.get("fpv_walker")!=null and host.fpv_walker.active and is_instance_valid(host.detail_root) and not Diplomacy.at_war(host.game,0,int(city.get("team",0))):
 		# Each streamed town has its own origin. Do not open the gates at
 		# the same local coordinates in every neighbouring town.
 		var local:=view.to_local(host.detail_root.to_global(host.fpv_walker.pos))

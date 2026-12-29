@@ -105,6 +105,11 @@ func gates()->void:
 	watch.tend(true)
 	check(leaves.share==0.,"Distant walker at identical tile coordinates must not open the gate")
 	host.fpv_walker.pos.x=219.
+	host.game.relations={"0:1":{"status":"war"}}
+	watch.city.team=1
+	watch.tend(true)
+	check(leaves.share==0.,"An enemy approaching on foot cannot request entry")
+	host.game.relations.clear()
 	watch.tend()
 	for frame in 30:leaves._process(1./60.)
 	var opening:float=leaves.share

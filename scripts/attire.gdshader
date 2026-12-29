@@ -14,12 +14,20 @@ uniform int uFinish = 0;
 uniform vec3 uMetal = vec3(.72,.52,.26); uniform vec3 uStrap = vec3(.23,.14,.08); uniform vec3 uTuft = vec3(.10,.08,.07); uniform vec3 uCord = vec3(.55,.45,.32); uniform vec3 uWood = vec3(.42,.28,.16);
 uniform int uBadge = 0; uniform vec3 uBadgeC = vec3(.9,.85,.7);
 uniform vec4 uHide = vec4(9.,0.,0.,0.);
+// Only the hero's first-person material copies opt into a near depth slice.
+uniform float uCameraDepth = 0.;
 uniform float uMud = 1.; uniform int uField = 0; uniform float uHideFace = 0.;
 varying flat int code; varying vec2 rest; varying float edge;
 const float TILE[16]={.16,.16,.20,.30,.30,.22,.128,.40,.50,.25,.25,.24,.20,.30,.20,.40};
 // Slightly lifted: hides and dark wools must still read in the shade of a street.
 vec3 lin(vec3 c){return pow(max(c,vec3(0.)),vec3(1.80));}
-void vertex(){code=int(COLOR.b*8.+.5);rest=vec2(abs(UV2.y),COLOR.a*2.);edge=UV2.x;}
+void vertex(){
+  code=int(COLOR.b*8.+.5);rest=vec2(abs(UV2.y),COLOR.a*2.);edge=UV2.x;
+  if(uCameraDepth>0.){
+    PROJECTION_MATRIX[2].z=mix(PROJECTION_MATRIX[2].z,PROJECTION_MATRIX[2].w,uCameraDepth);
+    PROJECTION_MATRIX[3].z=mix(PROJECTION_MATRIX[3].z,PROJECTION_MATRIX[3].w,uCameraDepth);
+  }
+}
 float line(float x,float w,float f){return smoothstep(w+f,w-f*.3,abs(x));}
 vec3 dye(vec2 uv){
   float s=max(uScale,.006);vec2 q=uv/s;float f=max(fwidth(q.x),fwidth(q.y));

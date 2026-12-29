@@ -6,11 +6,18 @@ const Human=preload("res://assets/people/human_far.glb")
 const Motion=preload("res://scripts/human_motion.gd")
 const Navigation=preload("res://scripts/local_navigation.gd")
 const Grid=preload("res://scripts/campaign_grid.gd")
+const Campaign=preload("res://scripts/campaign_state.gd")
+const Districts=preload("res://scripts/district_context.gd")
+const Fort=preload("res://scripts/fortification_profile.gd")
 const Terrain=preload("res://scripts/detail_terrain.gd")
 const HouseCollision=preload("res://scripts/house_collision.gd")
 const Period=preload("res://scripts/house_period_styles.gd")
 const BORDER_SLACK:=6.0
 var host: Node
+var hero:Node
+var training_dummy:Node3D
+var hero_passage:=""
+var survey_controls:Control
 var active:=false
 var placing:=false
 var placed:=false
@@ -61,17 +68,17 @@ func _ready() -> void:
 	model=Human.instantiate();preload("res://scripts/character_paint.gd").paint_marker(model);model.name="FirstPersonWalker";model.scale=Vector3.ONE*1.66;model.visible=false;add_child(model)
 	overlay=CanvasLayer.new();overlay.layer=20;add_child(overlay)
 	bar=Control.new();bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);bar.mouse_filter=Control.MOUSE_FILTER_IGNORE;bar.visible=false;bar.theme=Ui.shared();overlay.add_child(bar)
-	var cross:=Label.new();cross.text="+";cross.add_theme_font_size_override("font_size",24);cross.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;cross.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;cross.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);cross.mouse_filter=Control.MOUSE_FILTER_IGNORE;bar.add_child(cross)
-	var info:=Label.new();info.text="First-person view · WASD move · mouse look · Shift run · Space jump · Tab mouse · Esc exit";info.position=Vector2(16,14);info.add_theme_font_size_override("font_size",15);info.add_theme_stylebox_override("normal",Ui.tip());bar.add_child(info)
-	var buttons:=HBoxContainer.new();buttons.add_theme_constant_override("separation",8);bar.add_child(buttons)
-	buttons.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT,Control.PRESET_MODE_MINSIZE,16);buttons.grow_horizontal=Control.GROW_DIRECTION_BEGIN
-	names_button=Button.new();names_button.text="Names: on" if host.graphics_soldier_names else "Names: off"
+	# Survey cameras used by the terrain fixtures still enter at an exact
+	# coordinate via place_at(). The playable mode has no placement cursor.
+	survey_controls=Control.new()
+	survey_controls.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	survey_controls.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bar.add_child(survey_controls)
+	names_button=Button.new()
 	names_button.pressed.connect(func():
 		host.game_hud.game_menu.set_graphics_value("names",not host.graphics_soldier_names)
-		names_button.text="Names: on" if host.graphics_soldier_names else "Names: off")
-	buttons.add_child(names_button)
-	var reposition:=Button.new();reposition.text="Place again";reposition.pressed.connect(func():exit_walking();placed=false;start());buttons.add_child(reposition)
-	var leave:=Button.new();leave.text="Exit";leave.pressed.connect(exit_walking);buttons.add_child(leave)
+		names_button.text=tr("Names on") if host.graphics_soldier_names else tr("Names off"))
+	survey_controls.add_child(names_button)
 	tower_ladder_button=Button.new()
 	tower_ladder_button.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	tower_ladder_button.offset_left=-91
@@ -82,7 +89,7 @@ func _ready() -> void:
 	tower_ladder_button.hide()
 	tower_ladder_button.pressed.connect(use_tower_ladder)
 	bar.add_child(tower_ladder_button)
-	hint=Label.new();hint.text="Click a spot on the detail map to place the character · Esc cancels";hint.position=Vector2(260,84);hint.visible=false;hint.theme=Ui.shared();hint.add_theme_stylebox_override("normal",Ui.tip());overlay.add_child(hint)
+	hint=Label.new();hint.position=Vector2(260,84);hint.visible=false;hint.theme=Ui.shared();hint.add_theme_stylebox_override("normal",Ui.tip());overlay.add_child(hint)
 	notice=notice_label(58,Color("f6e6bf"))
 	alarm=notice_label(104,Color("ffb09a"))
 	touch_stick=Panel.new();touch_stick.size=Vector2(110,110);touch_stick.mouse_filter=Control.MOUSE_FILTER_IGNORE;touch_stick.visible=false
@@ -111,7 +118,10 @@ func refresh_notices(dt: float) -> void:
 		notice_revision=revision;notice_age=0.0
 		notice.text=tr(str(host.status.get_meta("message","")))
 	else:notice_age+=dt
-	notice.visible=notice_age<8.0 and not notice.text.is_empty()
+	# Hero mode draws a single line of news under the compass. The
+	# survey view keeps the original labels and wrapping.
+	var on_foot:bool=hero!=null and hero.live
+	notice.visible=not on_foot and notice_age<8.0 and not notice.text.is_empty()
 	alarm_clock-=dt
 	if alarm_clock>0.0:return
 	alarm_clock=0.5
@@ -123,15 +133,32 @@ func refresh_notices(dt: float) -> void:
 			if seconds>=0:
 				danger=tr("Raiders reach %s in %d s. Press Esc to return to the town.")%[str(city.get("name","")),seconds];break
 	alarm.text=danger
-	alarm.visible=not danger.is_empty()
+	alarm.visible=not on_foot and not danger.is_empty()
 
 func start() -> void:
-	if not host.detail_mode:host.update_status("First open the detail map.");return
-	if host.battle_view!=null:host.update_status("Walking is not available during a battle.");return
-	if active:exit_walking();return
-	if placing:cancel_placing();return
-	if placed and tile==current_tile():enter();return
-	placing=true;hint.visible=true;host.update_status("Click the character's position on the map.")
+	if active:
+		exit_walking()
+		return
+	if host.game.is_empty():
+		# Editor terrain and control fixtures do not own a campaign.
+		if placed and host.detail_mode and tile==current_tile():enter()
+		else:placing=true
+		return
+	if hero==null:
+		hero=preload("res://scripts/player_session.gd").new()
+		add_child(hero)
+		hero.setup(self)
+	hero.open()
+
+func holds_clock()->bool:
+	return active and hero!=null and hero.live and hero.book.visible
+
+func reset_campaign()->void:
+	if hero!=null:hero.forget()
+	elif active:exit_walking()
+	cancel_placing()
+	placed=false
+	model.hide()
 
 func current_tile() -> Vector2i:
 	return host.selected if host.detail_inspection else host.player
@@ -147,7 +174,9 @@ func enter() -> void:
 	if not placed:return
 	notice_revision=int(host.status.get_meta("revision",0));notice_age=99.0;alarm_clock=0.0
 	active=true;velocity=Vector3.ZERO;vertical_speed=0;airborne=false;model.visible=false;bar.visible=true
-	if names_button!=null:names_button.text="Names: on" if host.graphics_soldier_names else "Names: off"
+	survey_controls.visible=hero==null or not hero.live
+	if names_button!=null:names_button.text=tr("Names on") if host.graphics_soldier_names else tr("Names off")
+	if is_instance_valid(host.game_hud):get_viewport().gui_release_focus()
 	saved_camera={"fov":host.camera.fov,"near":host.camera.near,"far":host.camera.far}
 	host.camera.fov=68.0;host.camera.near=0.05;host.camera.far=2400.0
 	if is_instance_valid(host.game_hud):host.game_hud.visible=false
@@ -158,6 +187,7 @@ func exit_walking() -> void:
 	if not ladder_route.is_empty():
 		pos=ladder_route[0] if ladder_index<2 else ladder_route[-1]
 		clear_tower_ladder()
+	if hero!=null:hero.close()
 	active=false;velocity=Vector3.ZERO;bar.visible=false;Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	touch_move_id=-1;touch_look_id=-1;touch_movement=Vector2.ZERO;touch_stick.visible=false
 	if not saved_camera.is_empty():host.camera.fov=saved_camera.fov;host.camera.near=saved_camera.near;host.camera.far=saved_camera.far;saved_camera={}
@@ -165,28 +195,39 @@ func exit_walking() -> void:
 	host.camera_target=Vector3(pos.x,0,pos.z);host.zoom=minf(host.zoom,70.0);sync_model();host.update_camera()
 
 func sync_model() -> void:
-	model.position=pos;model.rotation.y=yaw+PI;model.visible=placed and not active and host.detail_mode and tile==current_tile()
+	model.position=pos
+	model.rotation.y=yaw+PI
+	# A tactical encounter owns a separate scene at the same local origin.
+	model.visible=placed and not active and host.detail_mode and host.battle_view==null and is_instance_valid(host.detail_root) and tile==current_tile()
 
 # The menu handles keys before _unhandled_input and a focused control can consume Esc.
-func _input(event: InputEvent) -> void:
-	if not (active or placing) or not event is InputEventKey: return
-	if not event.pressed or event.echo or event.keycode!=KEY_ESCAPE: return
-	get_viewport().set_input_as_handled()
-	if active: exit_walking()
-	else: cancel_placing()
+func _input(event:InputEvent)->void:
+	if not (active or placing):return
+	if event is InputEventKey and event.keycode==KEY_ESCAPE and event.pressed and not event.echo:
+		get_viewport().set_input_as_handled()
+		if holds_clock():hero.dismiss_book()
+		elif active:exit_walking()
+		else:cancel_placing()
+		return
+	if not active or hero==null or not hero.live:return
+	if event is InputEventKey:
+		if holds_clock() and get_viewport().gui_get_focus_owner() is LineEdit:return
+		if event.pressed and not event.echo:hero.key(event.keycode)
+		if not holds_clock() or event.keycode in [KEY_I,KEY_C,KEY_K,KEY_J,KEY_F1,KEY_TAB,KEY_P]:
+			get_viewport().set_input_as_handled()
+	elif not holds_clock() and event is InputEventMouseButton:
+		hero.mouse(event.button_index,event.pressed)
+		get_viewport().set_input_as_handled()
 
-func handle_input(event: InputEvent) -> bool:
-	if placing:
-		if event is InputEventScreenTouch and event.pressed:
-			var p: Variant=host.detail_point(event.position)
-			if p!=null:place_at(float(p.x),float(p.z))
-			return true
-		if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
-			var p: Variant=host.detail_point(event.position)
-			if p!=null:place_at(float(p.x),float(p.z))
-			return true
-		return false
+func handle_input(event:InputEvent)->bool:
 	if not active:return false
+	if hero!=null and hero.live:
+		if not holds_clock() and event is InputEventMouseMotion and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
+			var slow:=.65 if hero.aiming else 1.
+			yaw-=event.screen_relative.x*.0024*slow
+			pitch=clampf(pitch-event.screen_relative.y*.0022*slow,-1.35,1.2)
+			apply_camera()
+		return true
 	if event is InputEventScreenTouch:
 		if event.pressed:
 			if event.position.x<get_viewport().get_visible_rect().size.x*0.5 and touch_move_id<0:
@@ -231,6 +272,7 @@ func pier_height(x: float,z: float) -> Variant:
 			var offset:=Vector2(tile-current_tile())*Vector2(225.,195.)
 			# A curved breakwater can cross the seam into an open sea tile.
 			if absf(x-offset.x)>146. or absf(z-offset.y)>131.:continue
+			if tile!=current_tile() and int(city.get("team",0))!=0 and not Campaign.visible_now(host.game,0,city):continue
 			for building in city.economy.buildings:
 				if building.get("type","") not in ["fisher","harbor","dock","quay","breakwater"] or not building.get("ready",false) or float(building.get("hp",0))<=0:continue
 				if tile!=at and not building.has("moleSide") and building.type!="breakwater":continue
@@ -372,6 +414,10 @@ func tile_river(at:Vector2i,center:bool)->RefCounted:
 	return water_navigation
 
 func blocked(x: float,z: float) -> bool:
+	if is_instance_valid(training_dummy):
+		var spot:=Vector2(training_dummy.position.x,training_dummy.position.z)
+		var gap:=spot.distance_squared_to(Vector2(x,z))
+		if gap<.48 and gap<spot.distance_squared_to(Vector2(pos.x,pos.z)):return true
 	if not host.detail_mode or not is_instance_valid(host.detail_root) or absf(x)>335.5 or absf(z)>290.5:return true
 	if is_instance_valid(host.mythic_world) and host.mythic_world.blocks_walker(x,z):return true
 	var roads:Node=host.detail_root.get_node_or_null("DetailRoads")
@@ -401,11 +447,10 @@ func blocked(x: float,z: float) -> bool:
 	# An actual pier, rampart walkway or bridge deck is still traversable.
 	if (not dry or cliff or surface<-.25) and not on_walk and bridge_height(x,z)==null and pier_height(x,z)==null:return true
 	if local_detail and not on_walk and host.detail_root.ramparts.blocks_ground(Vector2(x,z)):return true
-	var contexts:=[]
-	for parent in host.game.get("cities",[]):
-		contexts.append(parent);contexts.append_array(parent.get("districts",{}).values())
-	for city in contexts:
-		if int(city.c)!=at.x or int(city.r)!=at.y:continue
+	# Match the visible settlement in DetailNeighbors. Never probe a
+	# concealed enemy building via the six-metre transition margin.
+	var city:Variant=Districts.at_city(host.game.get("cities",[]),at)
+	if city!=null and (local_detail or int(city.team)==0 or Campaign.visible_now(host.game,0,city)):
 		for b in city.economy.buildings:
 			if on_walk and b.type in ["stonetower","stonewall","reinforced_wall","palisade","gatehouse","woodgate"]:continue
 			if local_detail and b.type in ["palisade","stonewall","reinforced_wall"] and host.detail_root.ramparts.rendered_walls.has(Vector2(b.x,b.z)):continue
@@ -416,6 +461,8 @@ func blocked(x: float,z: float) -> bool:
 					if tower.model.has_meta("tower_storeys"):continue
 					if tower_blocks(tower,x,z):return true
 					continue
+			if local_detail and hero!=null and hero.live and b.type in Fort.GATES and float(b.get("hp",0))>0.:
+				if closed_leaf(b,Vector3(x,pos.y,z)):return true
 			if b.has("edge"):continue
 			if b.type in ["harborcrane","lighthouse"]:
 				var away:=Vector2(x-dc*225.,z-dr*195.).distance_to(Vector2(b.x,b.z))
@@ -442,14 +489,35 @@ func blocked(x: float,z: float) -> bool:
 				if hit==null and b.type not in ["woodgate","gatehouse"] and absf(x-(float(b.x)+dc*225.0))<float(bounds.rx)*0.82 and absf(z-(float(b.z)+dr*195.0))<float(bounds.rz)*0.82:return true
 	return false
 
-func step(dt: float,input: Vector2,run: bool) -> void:
+# Use the actual animated leaves. An unfinished gate without leaves has
+# no physical door. Do not trap someone walking out of a closing doorway.
+func closed_leaf(b:Dictionary,next:Vector3)->bool:
+	var center:=Vector2(b.x,b.z)
+	if Vector2(next.x,next.z).distance_squared_to(center)>4.:return false
+	var y:=float(host.detail_rendered_height(center.x,center.y))
+	if next.y>y+2.55:return false
+	var angle:=-Fort.angle(b)
+	var delta:=(next-Vector3(center.x,y,center.y)).rotated(Vector3.UP,angle)
+	if absf(delta.x)>1.4 or absf(delta.z)>.44:return false
+	var before:=(pos-Vector3(center.x,y,center.y)).rotated(Vector3.UP,angle)
+	if absf(before.z)<.44 and absf(delta.z)>=absf(before.z) and before.z*delta.z>=0.:return false
+	var root:Node=host.detail_root
+	var base:Node=root.building_root if "building_root" in root and is_instance_valid(root.building_root) else root
+	var watch:Node=base.get_node_or_null("GateWatch")
+	if not is_instance_valid(watch):return false
+	for gate:Dictionary in watch.gates:
+		if Vector2(gate.at).distance_squared_to(center)<.1 and is_instance_valid(gate.leaves):
+			return float(gate.leaves.share)<=.65
+	return false
+
+func step(dt: float,input: Vector2,run: bool,factor:=1.) -> void:
 	if not active:return
 	dt=minf(dt,0.1)
 	if not ladder_route.is_empty():
 		advance_tower_ladder(dt)
 		return
 	if input.length()>1:input=input.normalized()
-	var speed:=1.66*(5.6 if run else 2.4)
+	var speed:=1.66*(5.6 if run else 2.4)*factor
 	var forward:=Vector3(-sin(yaw),0,-cos(yaw));var side:=Vector3(cos(yaw),0,-sin(yaw))
 	var want:=forward*input.y*speed+side*input.x*speed
 	velocity=velocity.lerp(want,1.0-exp(-dt*(2.0 if airborne else 12.0)));moving=velocity.length_squared()>0.04
@@ -466,8 +534,22 @@ func step(dt: float,input: Vector2,run: bool) -> void:
 	# the border does not switch the tiles back and forth.
 	var dc:=1 if pos.x>112.5+BORDER_SLACK else -1 if pos.x< -112.5-BORDER_SLACK else 0
 	var dr:=1 if pos.z>97.5+BORDER_SLACK else -1 if pos.z< -97.5-BORDER_SLACK else 0
+	# Rebuild a previously unseen neighbourhood as soon as the hero
+	# crosses the boundary, before they can enter an invisible building.
+	if hero!=null and hero.live and (absf(pos.x)>112.5 or absf(pos.z)>97.5):
+		var edge:=Vector2i(signi(int(pos.x)) if absf(pos.x)>112.5 else 0,signi(int(pos.z)) if absf(pos.z)>97.5 else 0)
+		var adjacent:=current_tile()+edge
+		var town:Variant=Districts.at_city(host.game.get("cities",[]),adjacent)
+		if town!=null and int(town.team)!=0 and not Campaign.visible_now(host.game,0,town):
+			dc=edge.x
+			dr=edge.y
 	if dc!=0 or dr!=0:
 		var delta:=Vector2i(dc,dr);var next:=current_tile()+delta;switching=true
+		if hero!=null and hero.live:
+			# Commit the crossed boundary before neighbours query their sight.
+			# This branch only runs after the walker traversed dry terrain.
+			hero.Journey.save_place(hero.p,next,pos-Vector3(dc*225.,0.,dr*195.),yaw,pitch)
+			hero.MapMarker.reveal(host,next)
 		var ok: bool=host.transition_detail_tile(next,delta);switching=false
 		if ok:pos-=Vector3(dc*225.0,0,dr*195.0);tile=next
 		else:pos.x=clampf(pos.x,-112.25,112.25);pos.z=clampf(pos.z,-97.25,97.25)
@@ -475,15 +557,22 @@ func step(dt: float,input: Vector2,run: bool) -> void:
 
 func update(dt: float) -> void:
 	if not active:
-		if placed:sync_model();motion.apply(model,host.elapsed,false)
+		if placed:
+			sync_model()
+			if model.visible:motion.apply(model,host.elapsed,false)
 		return
 	var input:=Vector2(int(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-int(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),int(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP))-int(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)))
 	input+=touch_movement
+	var run:=Input.is_key_pressed(KEY_SHIFT) or touch_movement.length()>.92
+	if hero!=null and hero.live:
+		hero.update(dt,input,run)
+		if not active or holds_clock():return
+	else:step(dt,input,run)
 	refresh_notices(dt)
-	step(dt,input,Input.is_key_pressed(KEY_SHIFT) or touch_movement.length()>0.92)
 	var ladder:=tower_ladder_nearby()
 	var passage:=rampart_transfer() if ladder.is_empty() else {}
-	tower_ladder_button.visible=not ladder.is_empty() or not passage.is_empty()
+	var has_passage:=not ladder.is_empty() or not passage.is_empty()
+	tower_ladder_button.visible=has_passage and (hero==null or not hero.live)
 	if not passage.is_empty():
 		var destination:=tr("To the street")
 		if passage.label=="torni":destination=tr("To the tower")
@@ -492,6 +581,7 @@ func update(dt: float) -> void:
 		elif passage.label=="downstairs":destination=tr("Down to the wall floor")
 		tower_ladder_button.text="E · "+destination
 	elif not ladder.is_empty():tower_ladder_button.text="E · "+(tr("Climb down") if ladder.down else tr("Climb up"))
+	hero_passage=tower_ladder_button.text if has_passage else ""
 
 func apply_camera() -> void:
 	if not active:return
