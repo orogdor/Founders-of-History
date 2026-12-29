@@ -4084,3 +4084,43 @@ msgstr "Sihtkoht · %s"
 
 msgid "Unarmed"
 msgstr "Relvata"
+
+msgid "Auto: on"
+msgstr "Auto sees"
+
+msgid "Auto: off"
+msgstr "Auto väljas"
+
+msgid "When the queue is empty, continue with the recommended topic"
+msgstr "Kui järjekord on tühi, alusta automaatselt soovitatud avastust"
+
+msgid "Paused · Choose your next discovery"
+msgstr "Paus · Vali järgmine avastus"
+
+msgid "Completed %s. Choose your next discovery."
+msgstr "Avastus „%s“ on valmis. Vali järgmine avastus."
+
+msgid "Locate nearby deposits"
+msgstr "Leia lähedal olevad maardlad"
+
+msgid "Deposits · Green: yours · Yellow: neutral · Red: foreign · Distance from view centre"
+msgstr "Maardlad · Roheline on sinu, kollane neutraalne ja punane võõras maa · Kaugus vaate keskelt"
+
+msgid "%d m"
+msgstr "%d m"
+
+msgctxt "player_hero"
+msgid "Attack camp · %s"
+msgstr "Ründa laagrit · %s"
+
+msgctxt "player_hero"
+msgid "Orc camp"
+msgstr "Orkide laager"
+
+msgctxt "player_hero"
+msgid "Goblin camp"
+msgstr "Goblinite laager"
+
+msgctxt "player_hero"
+msgid "Camp alerted. Defeat the defenders."
+msgstr "Laagris anti häire. Alista kaitsjad."

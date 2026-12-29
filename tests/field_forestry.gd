@@ -46,4 +46,6 @@ func _initialize()->void:
 		delivered+=Gather.gather_tree(timber_economy,woods,camp,1.,nav)
 		if delivered>0.:break
 	check(camp.get("timberSearchExpanded",false) and delivered>0. and tree.amount<40.,"An exhausted logging camp can walk to a farther stand, cut timber and carry a load home")
+	check(is_equal_approx(delivered,(40.-float(tree.amount))*1.10),"One load yields exactly 10% more usable wood")
+	check(is_equal_approx(float(woods.forestryStats.cut["0"]),40.-float(tree.amount)),"Only actual felled timber counts against forest cover")
 	print("FIELD_FORESTRY ",checks," checks, ",failures," failures");quit(1 if failures else 0)

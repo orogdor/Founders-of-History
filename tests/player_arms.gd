@@ -170,6 +170,17 @@ func run() -> void:
 	hands.animate(.07,.0,true,false)
 	expect(hands.get_node("HeldEquipment/Weapon").get_child_count()==0,"no hidden default weapon")
 	verify_grip(hands,"fist")
+	hands.movement_pose(.16,Vector2.RIGHT,.5,false,0.,true,.32)
+	hands.animate(.16,0.,false,false)
+	var rig:Node3D=hands.get_node("HeldEquipment")
+	expect(rig.rotation.z>.15,"directional roll")
+	var dodge:=rig.transform
+	hands.animate(0.,0.,false,false)
+	expect(rig.transform.is_equal_approx(dodge),"paused dodge")
+	hands.movement_pose(.16,Vector2.ZERO,.5,true,-7.,false,.32)
+	hands.movement_pose(.02,Vector2.ZERO,.5,false,0.,false,.32)
+	hands.animate(.02,0.,false,false)
+	expect(rig.position.y<-.025,"landing absorbs fall")
 	camera.free()
 	await process_frame
 	print("PLAYER ARMS weapons=%d checks=%d failures=%d"%[count,checks,failures])

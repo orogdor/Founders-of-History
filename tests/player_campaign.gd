@@ -129,6 +129,7 @@ func run()->void:
 	expect(session.live and p.name=="Maru" and session.stats.ranged,"new ranger")
 	inspect("started")
 	verify_record()
+	await research_during_visit()
 	var ammo:=Kit.ammo(p)
 	var start_time:float=host.game.time
 	action()
@@ -280,6 +281,27 @@ func exercise(duration:int)->void:
 	shot(MOUSE_BUTTON_RIGHT,false)
 	verify_record()
 	inspect("finish")
+
+func research_during_visit()->void:
+	var rules=preload("res://scripts/research_rules.gd")
+	var previous:Dictionary=host.game.research[0]
+	var r:Dictionary=rules.new_research()
+	host.game.research[0]=r
+	var id:String=rules.auto_topic(host.game,0)
+	rules.start_research(host.game,0,id)
+	r.progress[id]=rules.research_cost(host.game,rules.DATA.data.techs[id])
+	host.research_clock=1.
+	await frames(3)
+	var screen=host.game_hud.research_screen
+	expect(screen.is_visible_in_tree() and screen.choosing and host.simulation_paused,"discovery interrupts first person with visible choice")
+	var frozen:float=host.game.time
+	await frames(3)
+	expect(host.game.time==frozen and r.active==null,"no time or science spent during prompt")
+	screen.start_selected()
+	await frames(2)
+	expect(r.active!=null and not host.simulation_paused and not screen.visible,"chosen discovery resumes game")
+	expect(walker.active and session.live and screen.get_parent()==host.game_hud,"restore hero controls and tech tree")
+	host.game.research[0]=previous
 
 func end_run(code:int)->void:
 	if is_instance_valid(walker) and walker.active:walker.exit_walking()

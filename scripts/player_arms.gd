@@ -25,6 +25,15 @@ var _time:=0.
 var _step:=0.
 var _pace:=0.
 var _pain:=0.
+var _rebound:=0.
+var _landing:=0.
+var _air:=0.
+var _fall:=0.
+var _lean:=Vector2.ZERO
+var _roll:=Vector2.ZERO
+var _roll_time:=1.
+var _last_yaw:=INF
+var _impact:=false
 var _using:=0.
 var _guard:=0.
 var _aim:=0.
@@ -182,6 +191,7 @@ func sync(p: Dictionary,stats: Dictionary,_age: int) -> void:
 func strike(result: Dictionary={}) -> void:
 	_using=0.
 	_fired=true
+	_impact=result.get("hit",false)
 	_reverse=not _reverse
 	_phase=0.
 	if _rig==null or not is_inside_tree() or not result.get("position") is Vector3:return
@@ -199,14 +209,38 @@ func clear_effects() -> void:
 	_phase=1.
 	_fired=false
 	_pain=0.
+	_rebound=0.
+	_landing=0.
+	_air=0.
+	_fall=0.
+	_roll_time=1.
+	_lean=Vector2.ZERO
+	_last_yaw=INF
 	_guard=0.
 	_aim=0.
 	_pace=0.
 	_using=0.
 	if _rig!=null:animate(0.,0.,false,false)
 
-func hurt() -> void:
-	_pain=1.
+func hurt(blocked:=false) -> void:
+	if blocked:_rebound=1.
+	else:_pain=1.
+
+# Accelerations belong to the hands, not the camera or the aiming ray.
+func movement_pose(dt:float,axis:Vector2,yaw:float,airborne:bool,vertical:float,roll:bool,duration:float)->void:
+	if dt<=0.:return
+	var turn:=0. if is_inf(_last_yaw) else clampf(angle_difference(_last_yaw,yaw)/dt,-3.,3.)
+	_last_yaw=yaw
+	_lean=_lean.lerp(Vector2(axis.x-.33*turn,axis.y),1.-exp(-dt*10.))
+	if airborne:_fall=maxf(_fall,-vertical)
+	elif _fall>0.:
+		_landing=clampf(_fall/8.,.16,1.)
+		_fall=0.
+	_air=lerpf(_air,1. if airborne else 0.,1.-exp(-dt*13.))
+	if roll:
+		_roll=axis.normalized()
+		_roll_time=0.
+	_roll_time=minf(1.,_roll_time+dt/maxf(.01,duration))
 
 func use_item(id: String="") -> void:
 	_using=1.
@@ -220,6 +254,8 @@ func animate(dt: float,movement: float,guard: bool,aim: bool) -> void:
 	_time+=dt
 	_phase=minf(_phase+dt/_delay,1.)
 	_pain=maxf(_pain-dt*3.4,0.)
+	_rebound=maxf(0.,_rebound-dt*4.8)
+	_landing=maxf(0.,_landing-dt*3.6)
 	_using=maxf(_using-dt*1.95,0.)
 	_pace=lerpf(_pace,clampf(movement,0.,1.5),1.-exp(-dt*12.))
 	_guard=lerpf(_guard,1. if guard else 0.,1.-exp(-dt*18.))
@@ -234,7 +270,12 @@ func animate(dt: float,movement: float,guard: bool,aim: bool) -> void:
 	var bob:=_pace*(1.-_aim*.92)
 	_rig.position=Vector3(.016*bob*sin(_step*.5),.008*bob*cos(_step)+.004*sin(_time*2.15),0)
 	_rig.position.y-=.03*_pain+(.19 if _supply_id=="" else .07)*sin(PI*_using)
-	_rig.rotation.z=.013*bob*sin(_step*.5)+.055*_pain
+	var roll:=sin(PI*_roll_time)
+	var run:=smoothstep(.88,1.46,_pace)*(1.-_aim)*(1.-_guard)*smoothstep(.45,1.,_phase)
+	var sway:=_lean*(1.-_aim*.92)
+	var recoil:=sin(PI*_rebound)
+	_rig.position+=Vector3(-.017*sway.x-.055*roll*_roll.x,-.093*roll+.027*_air-.066*_landing-.032*run,.014*sway.y+.048*recoil+.04*roll)
+	_rig.rotation=Vector3(-.13*roll-.065*_landing+.042*_air,-.045*sway.x+.05*run*cos(_step*.5),.013*bob*sin(_step*.5)+.055*_pain+.039*sway.x+.20*roll*_roll.x-.14*run+.085*recoil)
 	var using:=_using>.0 and _supply_id!=""
 	_supply.visible=using
 	_carried.visible=not using
@@ -277,6 +318,10 @@ func _melee() -> void:
 	var swing:=smoothstep(.0,.18,_phase)*(1.-smoothstep(.24,.91,_phase))
 	var follow:=smoothstep(.1,.30,_phase)*(1.-smoothstep(.32,.91,_phase))
 	var force:=sin(PI*smoothstep(0.,.70,_phase))
+	# On contact the weapon checks briefly. A miss follows through fully.
+	var stop:=sin(PI*smoothstep(.15,.43,_phase)) if _impact else 0.
+	var draw:=sin(PI*smoothstep(0.,.115,_phase))
+	follow*=1.-.44*stop
 	var guarding:=_guard*(1.-swing)
 	var with_board:=_shield!=""
 	var fist:=_style=="fist"
@@ -321,6 +366,9 @@ func _melee() -> void:
 		hand+=Vector3(-.22,.095,-.19)*swing+Vector3(-.17,-.057,0)*follow
 		line=line.lerp(Vector3(-.28,.17,-1.),swing)+Vector3(-.68,-.46,.17)*follow
 		twist+=force*.46
+	if not hook:
+		hand+=Vector3(.034,.033,.06)*draw+Vector3(.012,.008,.036)*stop
+		twist-=.13*draw
 	if not fist:
 		hand+=Vector3(-.043,.133,-.07)*brace
 		line=line.lerp(Vector3(-.83,.43,-.32),brace)
@@ -332,6 +380,7 @@ func _melee() -> void:
 		var high:=clampf(guarding+_pain*.27,0.,1.)
 		var center:=Vector3(-.403,-.313,-.494).lerp(Vector3(-.241,-.172,-.56),high)
 		center.y-=.062*swing
+		center.z+=.049*sin(PI*_rebound)
 		_board.transform=Transform3D(Basis.from_euler(Vector3(-.095,.61-.54*high,.08)),center)
 		_left.transform=Transform3D(_board.basis,center)
 	elif fist:

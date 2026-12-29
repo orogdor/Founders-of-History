@@ -890,7 +890,9 @@ func update_models(stopped: bool,delta:=1.0/60.0) -> void:
 			var origin:=survey.base if survey!=null else Vector2(float(site.x),float(site.z))
 			var places:=survey.layout if survey!=null else Village.layout(site)
 			var life:Dictionary
-			var defending:bool=site.phase in ["alert","attack"]
+			var guard:Dictionary=model.get_meta("hero_guard",{})
+			var pursuing:=float(guard.get("until",-1.))>float(host.game.time) and int(site.get("angerTeam",-1))==0
+			var defending:bool=pursuing or site.phase in ["alert","attack"] or float(site.get("heroAlarmUntil",-1.))>float(host.game.time)
 			if defending:
 				# Drop a bucket or work tool immediately on an alarm. Defend
 				# the current position, including a distant bank or watch post.
@@ -901,6 +903,17 @@ func update_models(stopped: bool,delta:=1.0/60.0) -> void:
 				if not intruders.has(site.id):intruders[site.id]=Defence.bearing(host.game,site)
 				var stand:Vector2=Vector2(model.position.x,model.position.z)-origin if model.has_meta("motion_started") else Vector2(places.fire)+Vector2.from_angle(2.4*member)*float(places.seat)
 				life=Defence.respond(site,member,float(host.game.time),intruders[site.id],stand,places)
+				if pursuing:
+					var hero_at:Vector2=guard.at-origin
+					var gap:=hero_at-stand
+					var reach:=float(guard.reach)
+					var striking:=float(model.get_meta("hero_swing",0.))>float(host.game.time)
+					life.face=hero_at
+					life.goal=stand if striking or gap.length()<reach*.8 else hero_at-gap.normalized()*reach*.64
+					life.speed=2.1
+					life.armed=true
+					life.stride="run_armed"
+					life.clip=("cast_stone" if reach>5. else "lunge" if site.kind=="goblin" else "cleave") if striking else ("feint" if site.kind=="goblin" else "brace")
 				if survey!=null and life.goal!=stand and not survey.walkable(origin+Vector2(life.goal)):life.goal=stand;life.face=stand+Vector2(intruders[site.id])*6.
 			else:
 				if model.has_meta("defending"):

@@ -23,6 +23,7 @@ var cursor:=preload("res://scripts/world_cursor.gd").new()
 var route_stamp: String=""
 var route_dashes: Array=[]
 var route_markers: Array=[]
+var survey:=preload("res://scripts/mine_survey.gd").new()
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -46,6 +47,7 @@ func toggle_manual() -> void:
 func _process(delta: float) -> void:
 	if host==null or host.game.is_empty():return
 	visible=true
+	if survey.update(host,delta) and is_instance_valid(host.game_hud):host.game_hud.minimap.queue_redraw()
 	if host.detail_mode:
 		queue_redraw();return
 	banners.host=host;cursor.host=host
@@ -112,7 +114,9 @@ func refresh_records() -> void:
 func _draw() -> void:
 	if host==null or host.camera==null:return
 	if host.detail_mode:
-		draw_detail_city_banner();return
+		draw_detail_city_banner()
+		survey.draw_field(self,host,icons)
+		return
 	draw_selected_route()
 	if banners.host==null:return
 	cursor.draw_tiles(self);cursor.draw_route(self)

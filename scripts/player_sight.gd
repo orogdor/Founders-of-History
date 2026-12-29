@@ -90,11 +90,20 @@ func reaches(from:Vector3,to:Vector3,walker)->bool:
 
 ## Unlike walker collision this must not reject the target's own body.
 static func camp_blocks(world,from:Vector3,to:Vector3)->bool:
-	if not is_instance_valid(world) or not "detail_tiles" in world:return false
+	return not camp_contact(world,from,to,true).is_empty()
+
+# The first exterior wall along the reticle ray. A strike raises an alarm,
+# never applies damage through a wall to an occupant behind it.
+static func camp_contact(world,from:Vector3,to:Vector3,any_hit:=false)->Dictionary:
+	if not is_instance_valid(world) or not "detail_tiles" in world:return {}
+	var best:={}
+	var dist:=INF
 	for record:Dictionary in world.detail_tiles:
 		var parent:Node3D=record.node.get_ref()
 		if not alive(parent):continue
-		for model:Node3D in record.items.values():
+		for key:String in record.items:
+			if not key.begins_with("lair:"):continue
+			var model:Node3D=record.items[key]
 			if not alive(model) or model.name not in ["Lair_orc","Lair_goblin"]:continue
 			for house:Node3D in model.get_children():
 				var role:=str(house.get_meta("village_role",""))
@@ -102,8 +111,15 @@ static func camp_blocks(world,from:Vector3,to:Vector3)->bool:
 				var kind:="orc" if model.name=="Lair_orc" else "goblin"
 				var extent:Vector2=world.FolkCamp.FOOT[kind+"_"+role]
 				var box:=AABB(Vector3(-extent.x,0.,-extent.y),Vector3(2.*extent.x,5.,2.*extent.y))
-				if box.intersects_segment(house.to_local(from),house.to_local(to))!=null:return true
-	return false
+				var local:Variant=box.intersects_segment(house.to_local(from),house.to_local(to))
+				if local==null:continue
+				if any_hit:return {"blocked":true}
+				var hit:=house.to_global(local)
+				var d:=hit.distance_to(from)
+				if d>=dist:continue
+				dist=d
+				best={"position":hit,"distance":d,"site":int(key.get_slice(":",1))}
+	return best
 
 static func alive(model:Node3D)->bool:
 	return is_instance_valid(model) and model.is_inside_tree() and model.is_visible_in_tree() and not model.is_queued_for_deletion()

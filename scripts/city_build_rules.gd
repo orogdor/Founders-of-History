@@ -8,6 +8,13 @@ const DATA := preload("res://data/build_rules.json")
 const DEPOSIT_NAMES := {"clay":"clay","copper":"copper ore","tin":"tin ore","wood":"forest","stone":"stone","ore":"iron ore","grain":"fertile farmland","water":"spring","game":"game animals","fish":"fishing spot","oil":"oil field"}
 const DEPOSIT_TYPES := {"claypit":"clay","coppermine":"copper","tinmine":"tin","lumber":"wood","quarry":"stone","mine":"ore","oilwell":"oil","well":"water","hunter":"game"}
 
+static func missing_deposit(deposit:String)->String:
+	return "This town's tile has no "+str(DEPOSIT_NAMES.get(deposit,Economy.DATA.data.resource_names.get(deposit,deposit)))+"."
+
+static func can_survey(type:String,reason:String)->bool:
+	var ores:=preload("res://scripts/mineral_sites.gd").TYPES
+	return ores.has(type) and reason==missing_deposit(ores[type])
+
 # City-specific checks for an ordinary urban tile. County rules, obsolescence,
 # cross-district prerequisites, bridges and special placement remain separate.
 static func urban_rule(state: Dictionary, city: Dictionary, cell: Dictionary, type: String, is_coast: bool, near_river := false, all_buildings: Array=[],options:Dictionary={}) -> String:
@@ -41,7 +48,7 @@ static func urban_rule(state: Dictionary, city: Dictionary, cell: Dictionary, ty
 		return "Needs the era: "+age_name
 	var deposit: String = DEPOSIT_TYPES.get(type,DATA.data.good_buildings.get(type,{}).get("deposit",""))
 	if not deposit.is_empty() and not cell.get("deposits",{}).get(deposit,false):
-		return "This town's tile has no "+str(DEPOSIT_NAMES.get(deposit,Economy.DATA.data.resource_names.get(deposit,deposit)))+"."
+		return missing_deposit(deposit)
 	var economy:Dictionary=city.economy
 	if not all_buildings.is_empty():
 		economy=economy.duplicate()

@@ -163,6 +163,11 @@ func draw_circle_clipped_line(a: Vector2,b: Vector2,color: Color,width:=1.0) -> 
 
 func _draw() -> void:
 	if not drawn or host == null: return
+	if host.detail_mode and host.build_placement_mode and is_instance_valid(host.game_hud):
+		var overlay=host.game_hud.resource_overlay
+		if is_instance_valid(overlay) and not overlay.survey.kind.is_empty():
+			overlay.survey.draw_map(self,host.camera_target)
+			return
 	for edge in host.game.get("worldRoads",{}):
 		var parts:=str(edge).split(":")
 		if parts.size()!=2:continue
@@ -226,6 +231,19 @@ func _draw() -> void:
 func _gui_input(event: InputEvent) -> void:
 	if not event is InputEventMouseButton or event.button_index != MOUSE_BUTTON_LEFT or not event.pressed: return
 	if circular and (event.position/size-Vector2(0.5,0.5)).length()>0.5:return
+	if host.detail_mode and host.build_placement_mode and is_instance_valid(host.game_hud):
+		var overlay=host.game_hud.resource_overlay
+		if is_instance_valid(overlay) and not overlay.survey.kind.is_empty():
+			accept_event()
+			var mark:Dictionary=overlay.survey.pick(size,event.position)
+			if mark.is_empty():return
+			var point:Vector2=mark.point
+			if mark.tile==overlay.survey.center:
+				host.camera_target=Vector3(point.x,0.,point.y)
+				host.update_camera()
+			else:
+				host.focus_build_site({"x":point.x,"z":point.y},false)
+			return
 	if host.battle_view!=null and host.game.battle.get("result")==null:
 		host.update_status("Finish the battle or retreat before moving to the world map.");accept_event();return
 	var c := clampi(floori(view.position.x+event.position.x/maxf(size.x,1.0)*view.size.x),0,Grid.COLS-1)

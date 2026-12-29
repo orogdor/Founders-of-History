@@ -24,6 +24,7 @@ func advance(game:Dictionary,dt:=1000000.)->void:
 func branch_save(age:int,skip:String,legacy:bool)->Dictionary:
 	var game:=realm()
 	var r:Dictionary=game.research[0]
+	r.autoContinue=true
 	for step in range(age+1):
 		if step>0:
 			var gate:String=R.DATA.data.era_ids[step]
@@ -69,6 +70,13 @@ func _initialize()->void:
 	var game:=realm()
 	var pick:=R.auto_topic(game,0)
 	check(not pick.is_empty() and R.tech_block(game.research[0],pick).is_empty(),"Initial player topic")
+	advance(game)
+	check(game.research[0].active==null and game.research[0].known.is_empty(),"No implicit auto choice")
+	R.start_research(game,0,pick)
+	var events:=R.tick_research(game,100000.)
+	check(game.research[0].known==[pick] and events.back().get("chooseNext",false),"Manual completion stops and requests a decision")
+	game=realm()
+	game.research[0].autoContinue=true
 	print("AUTO_PICK ",pick)
 	for i in 26:advance(game)
 	check(game.ages[0]==6 and game.research[0].known.size()==R.DATA.data.techs.size(),"Fresh campaign through the final topic")

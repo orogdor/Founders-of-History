@@ -3,6 +3,8 @@ extends RefCounted
 const Aside=preload("res://scripts/aside.gd")
 const Nav=preload("res://scripts/local_navigation.gd")
 
+const TIMBER_RECOVERY:=1.10
+
 static func distance(a: Dictionary,b: Dictionary) -> float:
 	return sqrt(pow(float(a.x)-b.x,2)+pow(float(a.z)-b.z,2))
 
@@ -28,7 +30,9 @@ static func gather_tree(economy: Dictionary,world: Dictionary,building: Dictiona
 			worker.phase="seek"
 			var amount: float=worker.get("carried",0)
 			worker.carried=0.0
-			return amount
+			# Recover more usable timber from the same raw logs at delivery.
+			# Tree depletion, forest credits and travel remain in raw units.
+			return amount*TIMBER_RECOVERY if kind=="tree" else amount
 		return 0.0
 	var target: Variant=null
 	if worker.phase!="seek" and worker.has("resourceId"):

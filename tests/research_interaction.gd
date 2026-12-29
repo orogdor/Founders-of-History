@@ -6,6 +6,8 @@ const ThemeFactory=preload("res://scripts/ui_theme.gd")
 
 class Host extends Node:
 	var city_created:=true
+	var simulation_paused:=false
+	func toggle_simulation_pause():simulation_paused=not simulation_paused
 	var game:Dictionary
 	func refresh_research_options():pass
 	func update_research_status():pass
@@ -41,7 +43,7 @@ func tap(target:Control):
 func resize_to(dimensions:Vector2i):
 	root.size=dimensions
 	await settle()
-	var boxes:=[panel.elements.heading,panel.elements.summary,panel.elements.close,panel.elements.pause,panel.tabs,panel.search,panel.filter,
+	var boxes:=[panel.elements.heading,panel.elements.summary,panel.elements.close,panel.elements.auto,panel.elements.pause,panel.tabs,panel.search,panel.filter,
 		panel.elements.focus,panel.elements.minus,panel.elements.plus,panel.scroll,panel.elements.art,panel.elements.title,panel.elements.state,
 		panel.detail,panel.elements.start,panel.elements.queue,panel.elements.route]+panel.queue_buttons
 	var checked:=[]
@@ -213,5 +215,19 @@ func run():
 	await resize_to(Vector2i(360,640))
 	await tap(panel.elements.close)
 	check(not panel.visible,"close")
+	root.size=Vector2i(1280,720)
+	host.game=Fixtures.state()
+	var manual:Dictionary=host.game.research[0]
+	host.simulation_paused=true
+	manual.known=["stone_tools"]
+	panel.ask_next("stone_tools","woodworking")
+	await settle()
+	check(panel.visible and panel.selected=="woodworking" and manual.active==null,"suggestion is not a selection")
+	await tap(panel.elements.auto)
+	check(not panel.visible and not host.simulation_paused and manual.autoContinue,"opt into automatic choices")
+	panel.open_screen()
+	await settle()
+	await tap(panel.elements.auto)
+	check(not manual.autoContinue,"return to manual choices")
 	print("RESEARCH_INTERACTION ",checks," checks · ",failed," failures")
 	quit(1 if failed>0 else 0)

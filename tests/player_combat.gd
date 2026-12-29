@@ -32,6 +32,8 @@ class Around extends Node3D:
 		return null
 
 class Myths extends Node:
+	const FolkCamp=preload("res://scripts/folk_camp.gd")
+	var detail_tiles:=[]
 	var models:Array=[]
 	func blocks_walker(_x:float,_z:float)->bool:return false
 
@@ -507,10 +509,18 @@ func creatures()->void:
 	model.position.z=-1.5
 	model.set_meta("actor",{"raid":false,"site":camp,"member":0})
 	host.mythic_world.models.append(weakref(model))
-	check(c.target(w,p,stats).is_empty(),"peaceful goblin at home")
+	check(c.target(w,p,stats).get("neutral",false),"can initiate attack on camp")
+	check(c.track(w,p,"watch")==null and not advance(.1).has("incoming"),"neutral guards do not start a fight")
+	var health:float=camp.members[0].hp
+	var strike:Dictionary=c.attack(w,p,stats)
+	check(strike.get("hit",false) and camp.members[0].hp<health and camp.angerTeam==0,"strike angers real camp")
+	check(advance(.14).has("incoming"),"camp fights back")
+	camp.angerTeam=-1
+	p.combat.clear()
+	host.game.time+=2.
 	camp.phase="attack"
 	camp.warnedArmy="1:4"
-	check(c.target(w,p,stats).is_empty(),"unrelated war")
+	check(c.target(w,p,stats).get("neutral",false),"unrelated war stays neutral")
 	camp.warnedArmy="0:8"
 	check(c.target(w,p,stats).kind=="monster","aggressive defender")
 	check(c.track(w,p,"watch") is Vector3,"hostile creature fulfils watch contract")
@@ -542,6 +552,37 @@ func creatures()->void:
 	var friendly:=Enemies.Rules.new_site("unicorn",10,Vector2i(4,5),12,2)
 	friendly.angerTeam=0
 	check(not Enemies.hostile(friendly,{},110.),"peaceful species")
+	var orcs:=Enemies.Rules.new_site("orc",12,Vector2i(4,5),123,2)
+	host.game.mythicWorld.sites.append(orcs)
+	model.set_meta("actor",{"raid":false,"site":orcs,"member":0})
+	host.game.time+=2.
+	orcs.safeConduct={"0":{"until":host.game.time+100.}}
+	check(c.target(w,p,stats).is_empty(),"honour orc safe passage")
+	orcs.safeConduct.clear()
+	for m:Dictionary in orcs.members:m.hp=0.
+	orcs.members[0].hp=1.
+	p.stamina=100.
+	check(c.attack(w,p,stats).get("kill")=="monster" and orcs.cleared,"last defender clears orc camp")
+	host.game.time+=2.
+	check(c.target(w,p,stats).is_empty(),"no repeat reward for cleared camp")
+
+	setup()
+	var sleeping:=Enemies.Rules.new_site("goblin",20,Vector2i(4,5),123,1)
+	host.game.mythicWorld.sites.append(sleeping)
+	var lair:=Node3D.new()
+	lair.name="Lair_goblin"
+	view.add_child(lair)
+	var hut:=Node3D.new()
+	hut.set_meta("village_role","home")
+	hut.position.z=-2.6
+	lair.add_child(hut)
+	host.mythic_world.detail_tiles=[{"node":weakref(view),"items":{"lair:20":lair}}]
+	var hp:=Enemies.Rules.health(sleeping)
+	var blow:Dictionary=c.attack(w,p,stats)
+	check(blow.get("kind")=="camp" and blow.get("hit",false) and sleeping.angerTeam==0,"strike a hut to challenge a sleeping camp")
+	check(hp==Enemies.Rules.health(sleeping) and not blow.has("kill"),"a hut cannot award a kill or hurt people behind cover")
+	sleeping.truceUntil={"0":200.}
+	check(c.target(w,p,stats).is_empty(),"no provoking through a protected hut")
 
 func outrider()->void:
 	setup()

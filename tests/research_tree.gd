@@ -224,6 +224,7 @@ func queues()->void:
 	Rules.tick_research(copy,300.)
 	check(copy.research[0].known.is_empty() and copy.research[0].queue==r.queue,"pause or save lost the plan")
 	r.paused=false
+	r.autoContinue=true
 	while "tenement_frames" not in r.known and game.time<50000:
 		Path.enqueue(game,0,"tenement_frames")
 		game.time+=2000.
@@ -314,6 +315,7 @@ func timing_and_saves()->void:
 	var game:=state()
 	var r:Dictionary=game.research[0]
 	game.cities[0].economy.realms[0].pop=6
+	r.autoContinue=true
 	r.known=Path.route(game,0,"guided_practice")
 	r.known.pop_back()
 	check(Rules.start_research(game,0,"guided_practice").has("ok") and Rules.queue_research(game,0,"fire_use").has("ok"),"prepare speed boost")
@@ -368,6 +370,7 @@ func bonuses()->void:
 	check(Effects.storage(r.known)==28. and Effects.storage([])==0.,"exchange space")
 	var world:=MarketWorld.new()
 	town.exchange={"family":"1"}
+	town.familyAccounts={"1":{"gold":5.}}
 	town.economy.buildings=[{"type":"merchant_house","ownerFamily":"1","ready":true,"assigned":1.,"hp":1.}]
 	check(Exchange.establish(world,town,2) and town.exchange.capacity==32.,"basic store")
 	check(Exchange.establish(world,town,2,r.known) and town.exchange.capacity==60.,"storage upgrade")

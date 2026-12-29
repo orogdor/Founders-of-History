@@ -136,7 +136,12 @@ static func hostile(site:Dictionary,raid:Dictionary,now:float)->bool:
 	var warned:=str(site.get("warnedArmy",""))
 	return warned.begins_with("0:") or warned.begins_with("settlers:0:") or warned.begins_with("shipments:0:")
 
-static func mythical(walker,out:Array,radius:float)->void:
+# Neutral guards can be deliberately targeted, never auto-acquired as
+# threats or bounty objectives. Honour truces and safe passage.
+static func challenge(site:Dictionary,now:float)->bool:
+	return site.get("kind") in ["orc","goblin"] and not site.get("cleared",false) and float(site.get("pacifiedUntil",0.))<=now and Rules.Frontier.standing(site,0,now)==0 and not Rules.Frontier.truce(site,0,now)
+
+static func mythical(walker,out:Array,radius:float,allow_challenge:=false)->void:
 	var host=walker.host
 	if not "mythic_world" in host or not is_instance_valid(host.mythic_world):return
 	var state:Dictionary=host.game
@@ -156,7 +161,9 @@ static func mythical(walker,out:Array,radius:float)->void:
 			if not data.get("raids",[]).any(func(part):return is_same(part,raid)):continue
 			site=Rules.site_by_id(state,int(raid.site))
 		elif site.is_empty() or not is_same(Rules.site_by_id(state,int(site.id)),site):continue
-		if not hostile(site,raid,now):continue
+		if model.has_meta("tent_sleepers"):continue
+		var neutral:=not hostile(site,raid,now)
+		if neutral and not (allow_challenge and raid.is_empty() and challenge(site,now)):continue
 		var i:=int(raid.get("member",actor.get("member",0)))
 		if i<0 or i>=site.members.size():continue
 		if raid.is_empty() and data.get("raids",[]).any(func(r):return int(r.site)==int(site.id) and int(r.get("member",0))==i):continue
@@ -168,7 +175,7 @@ static func mythical(walker,out:Array,radius:float)->void:
 		var reach:=maxf(2.1,h*.85) if m.get("role")!="stone_thrower" else 10.
 		if Rules.Catalog.flying(site.kind):reach=maxf(reach,5.5)
 		out.append({"kind":"monster","id":"camp:%s:%d"%[site.id,i],"name":tr_name(str(spec.name)),
-			"species":site.kind,"record":m,"site":site,"raid":raid,"model":model,
+			"neutral":neutral,"species":site.kind,"record":m,"site":site,"raid":raid,"model":model,
 			"hp":float(m.hp),"max":float(m.maxHp),"power":power,"reach":reach,
 			"position":model.global_position+Vector3.UP*h*.58,"radius":maxf(.42,h*.27),"span":h*.24})
 
@@ -199,11 +206,18 @@ func scan(walker,p:Dictionary,kind:="any",radius:=REACH)->Array:
 				var offset:=Vector2(other-tile)*Sight.TILE
 				if absf(offset.x-walker.pos.x)>Sight.TILE.x*.5+radius or absf(offset.y-walker.pos.z)>Sight.TILE.y*.5+radius:continue
 				game_animals(walker,adjacent.get_node_or_null("Nature"),other,out,radius)
-	if kind in ["any","hostile","monster","watch"]:mythical(walker,out,radius)
+	if kind in ["any","hostile","monster","watch"]:mythical(walker,out,radius,kind=="any")
 	if kind in ["any","hostile","raider","watch"]:
 		var scout:=van.candidate(walker.host.game,tile)
 		if not scout.is_empty():out.append(scout)
 	return out
+
+static func alarm_camp(camp:Dictionary,now:float)->void:
+	camp.angerTeam=0
+	camp.erase("parleyUntil")
+	camp.get("repulses",{}).erase("0")
+	camp.discovered=true
+	camp.heroAlarmUntil=now+18.
 
 func wound(walker,entry:Dictionary,hp:float,now:float)->void:
 	var state:Dictionary=walker.host.game
@@ -230,6 +244,8 @@ func wound(walker,entry:Dictionary,hp:float,now:float)->void:
 		"raider":Vanguard.strike(entry,hp,now)
 		"monster":
 			entry.record.hp=hp
+			if entry.raid.is_empty() and entry.species in ["orc","goblin"]:
+				alarm_camp(entry.site,now)
 			if hp>0.:return
 			var raid:Dictionary=entry.raid
 			if not raid.is_empty():
@@ -295,7 +311,13 @@ func tick(walker,p:Dictionary,dt:float)->bool:
 	for entry:Dictionary in scan(walker,p,"hostile"):
 		if int(entry.power)<=0:continue
 		var distance:=Vector3(entry.position).distance_to(walker.pos+Vector3.UP)
-		if distance>maxf(10.,float(entry.reach)+2.):continue
+		var alarm:bool=entry.kind=="monster" and float(entry.site.get("heroAlarmUntil",0.))>now
+		if distance>maxf(28. if alarm else 10.,float(entry.reach)+2.):continue
 		if entry.kind=="hunt":pursue(walker,entry,now)
+		if entry.kind=="monster" and entry.raid.is_empty() and entry.species in ["orc","goblin"]:
+			var model:Node3D=entry.model
+			if float(entry.site.get("heroAlarmUntil",0.))>now or distance<5.:
+				var at:Vector3=model.get_parent().to_local(walker.pos)
+				model.set_meta("hero_guard",{"until":now+.32,"at":Vector2(at.x,at.z),"reach":float(entry.reach)})
 		if distance<=float(entry.reach)+.32:close.append(entry)
 	return true

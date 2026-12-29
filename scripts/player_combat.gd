@@ -101,6 +101,8 @@ func threat(walker,p:Dictionary,stats:Dictionary,s:Dictionary,now:float,answer:D
 		s.winding=id
 		s.incoming=now+WINDUP
 		s.threat=subject.name
+		if subject.kind=="monster" and subject.raid.is_empty():
+			subject.model.set_meta("hero_swing",now+WINDUP+.16)
 		if subject.kind=="raider":encounters.van.strike_until=now+WINDUP+.24
 	if now<float(s.incoming):
 		answer.threat=s.threat
@@ -174,11 +176,31 @@ func pick(walker,p:Dictionary,stats:Dictionary)->Dictionary:
 		var spot:=Sight.aim(from,ray,entry,bool(stats.ranged))
 		if spot.is_empty() or float(spot.rank)>=best:continue
 		best=spot.rank
-		choice={"entry":entry,"shown":{"id":entry.id,"name":entry.name,"kind":entry.kind,
+		choice={"entry":entry,"shown":{"neutral":entry.get("neutral",false),"id":entry.id,"name":entry.name,"kind":entry.kind,
 			"hp":entry.hp,"max":entry.max,"position":entry.position,"distance":spot.distance,
 			"reach":float(spot.distance)<=float(stats.range)},"impact":spot.position}
-	if choice.is_empty() or not sight.reaches(from,choice.impact,walker):return {}
+	if choice.is_empty() or not sight.reaches(from,choice.impact,walker):
+		return camp_target(walker,from,ray,float(stats.range))
 	return choice
+
+func camp_target(walker,from:Vector3,ray:Vector3,reach:float)->Dictionary:
+	var host=walker.host
+	if not "mythic_world" in host:return {}
+	var contact:=Sight.camp_contact(host.mythic_world,from,from+ray*(reach+5.))
+	if contact.is_empty():return {}
+	var site:=Encounters.Rules.site_by_id(host.game,contact.site)
+	if not Encounters.challenge(site,host.game.time) or not Encounters.Rules.alive(site):return {}
+	var tile:=Encounters.Rules.tile(site)
+	if tile!=walker.current_tile() and not Encounters.known(host,tile):return {}
+	var impact:Vector3=contact.position
+	if contact.distance<.05 or not sight.reaches(from,impact-ray*.04,walker):return {}
+	var capacity:=0.
+	for guard:Dictionary in site.members:capacity+=float(guard.maxHp)
+	var label:=t("Orc camp") if site.kind=="orc" else t("Goblin camp")
+	return {"entry":{"kind":"camp","site":site},"impact":impact,
+		"shown":{"kind":"camp","id":"lair:%s"%site.id,"name":label,"position":impact,
+		"hp":Encounters.Rules.health(site),"max":capacity,"reach":contact.distance<=reach,
+		"neutral":not Encounters.hostile(site,{},host.game.time),"distance":contact.distance}}
 
 # The ring shares the actual deadline. A different weapon selected before
 # the first strike recovers must not shorten the ring or extend it.
@@ -214,6 +236,12 @@ func attack(walker,p:Dictionary,stats:Dictionary)->Dictionary:
 		return answer
 	var entry:Dictionary=aimed.entry
 	answer.position=aimed.impact
+	if entry.kind=="camp":
+		Encounters.alarm_camp(entry.site,now)
+		encounters.scan_at=0.
+		answer.damage=0
+		answer.message=t("Camp alerted. Defeat the defenders.")
+		return answer
 	var high:=float(aimed.impact.y)-float(entry.position.y)
 	answer.critical=bool(stats.ranged) and high>maxf(.14,float(entry.span)*.62)
 	var damage:=maxi(1,roundi(float(stats.damage)*(1.36 if answer.critical else 1.)))

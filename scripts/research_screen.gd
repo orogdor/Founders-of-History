@@ -42,6 +42,10 @@ var card_values:Dictionary={}
 var portrait:=false
 var compact:=false
 var notice:=""
+var choosing:=false
+var previous_mouse:=Input.MOUSE_MODE_VISIBLE
+var previous_parent:Node
+var previous_slot:=0
 var route:Array=[]
 var last_contents:=""
 var focus_goal:=""
@@ -255,7 +259,7 @@ func layout()->void:
 	place(elements.frame,0,0,w,h)
 	place(elements.back,0,0,w,h)
 	var q:=34. if compact else 56.
-	var qx:=left if portrait else right-5*(q+5)-q-92.
+	var qx:=left if portrait else right-5*(q+5)-q-187.
 	var qy:=top+(40. if portrait else 0.)
 	elements.crest.visible=not compact
 	if not compact:place(elements.crest,left+2,top-8,76,76)
@@ -278,11 +282,12 @@ func layout()->void:
 		if not elements.heading.visible:elements.summary.size.x-=165
 	place(elements.meter,tx,top+40,minf(elements.summary.size.x,440.),12)
 	elements.meter.visible=not compact and usable() and host.game.research[0].active!=null
-	for i in 5:place(queue_buttons[i],qx+i*(q+5.),qy,q,q)
-	place(elements.pause,qx+5*(q+5),qy,80,q)
-	var auto_x:=qx+5*(q+5)+85
-	elements.auto.visible=auto_x+92<=right-q-6
-	if elements.auto.visible:place(elements.auto,auto_x,qy,92,q)
+	var slot:=minf(q,floorf((span-202.)/5.)) if portrait else q
+	for i in 5:place(queue_buttons[i],qx+i*(slot+5.),qy,slot,slot)
+	place(elements.pause,qx+5*(slot+5),qy,80,q)
+	var auto_x:=qx+5*(slot+5)+85
+	elements.auto.visible=true
+	place(elements.auto,auto_x,qy,92,q)
 	place(elements.close,right-q,top,q,q)
 	var ty:=qy+q+(4 if compact else 13)
 	var th:=32. if compact else 38.
@@ -388,7 +393,35 @@ func open_screen()->void:
 	layout()
 	scroll_to_selection.call_deferred()
 
+func ask_next(completed:String,suggestion:String,walker:Node=null)->void:
+	if choosing or not usable():return
+	choosing=true
+	if is_instance_valid(walker) and walker.active:
+		if is_instance_valid(walker.hero) and walker.hero.live:walker.hero.reset_input()
+		previous_mouse=Input.mouse_mode
+		Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+		previous_parent=get_parent()
+		previous_slot=get_index()
+		reparent(walker.overlay,false)
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if visible:hide()
+	open_screen()
+	if not suggestion.is_empty():
+		age=int(DATA.data.techs[suggestion].age)
+		selected=suggestion
+	notice=tr("Completed %s. Choose your next discovery.")%Catalog.title(completed)
+	refresh()
+	scroll_to_selection.call_deferred()
+
 func close_screen()->void:
+	if choosing:
+		choosing=false
+		if is_instance_valid(previous_parent):
+			reparent(previous_parent,false)
+			previous_parent.move_child(self,previous_slot)
+			previous_parent=null
+			Input.mouse_mode=previous_mouse
+		if host.simulation_paused:host.toggle_simulation_pause()
 	visible=false
 	search.release_focus()
 
@@ -478,7 +511,7 @@ func zoom(delta:float)->void:
 
 
 func stamp(r:Dictionary)->String:
-	return str([r.known,r.active,r.queue,r.paused,r.get("autoContinue",true),host.city_created,host.game.ages[0],host.game.get("tempo","normal"),TranslationServer.get_locale()])
+	return str([r.known,r.active,r.queue,r.paused,r.get("autoContinue",false),host.city_created,host.game.ages[0],host.game.get("tempo","normal"),TranslationServer.get_locale()])
 
 func refresh()->void:
 	if not visible or not usable():return
@@ -534,7 +567,7 @@ func refresh()->void:
 		if id in r.known:done+=1
 	elements.count.text=tr("%d/%d done  ·  Zoom %d%%")%[done,ids.size(),roundi(zoom_level*100)]
 	elements.pause.text=tr("Resume") if r.paused else tr("Pause")
-	elements.auto.text=tr("Auto: on") if r.get("autoContinue",true) else tr("Auto: off")
+	elements.auto.text=tr("Auto: on") if r.get("autoContinue",false) else tr("Auto: off")
 	elements.pause.disabled=r.active==null and r.queue.is_empty() and not r.paused
 	var jobs:Array=[r.active]+r.queue
 	for i in 5:
@@ -932,6 +965,7 @@ func update_live(r:Dictionary)->void:
 		current+="  ·  %d%%"%floori(elements.meter.value*100.)
 	elements.estimate.visible=false
 	elements.online.text=science
+	if choosing:current=tr("Paused · Choose your next discovery")
 	elements.summary.text=current+("  ·  "+science if not elements.online.visible else "")
 	var breakdown:=tr("%.1f discovery points per minute")%rate+"\n"+"\n".join(point_lines(r))
 	elements.online.tooltip_text=breakdown
@@ -984,6 +1018,9 @@ func _process(delta:float)->void:
 func notify_host()->void:
 	host.refresh_research_options()
 	host.update_research_status()
+	if choosing and host.game.research[0].active!=null:
+		close_screen()
+		return
 	refresh()
 
 func start_selected()->void:
@@ -1019,7 +1056,11 @@ func queue_slot_pressed(index:int)->void:
 func toggle_auto()->void:
 	if not host.city_created:return
 	var r:Dictionary=host.game.research[0]
-	r.autoContinue=not r.get("autoContinue",true)
+	r.autoContinue=not r.get("autoContinue",false)
+	if choosing and r.autoContinue:
+		r.paused=false
+		close_screen()
+		return
 	refresh()
 
 func toggle_research()->void:

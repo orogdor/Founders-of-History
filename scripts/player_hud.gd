@@ -61,7 +61,7 @@ func strike(result:Dictionary)->void:
 	if result.get("hit",false):
 		hit=.82
 		hit_critical=result.get("critical",false)
-		hit_line=str(int(result.damage))+("!" if hit_critical else "")
+		hit_line="" if result.get("kind")=="camp" else str(int(result.damage))+("!" if hit_critical else "")
 
 func advance(dt:float)->void:
 	for key:String in ["hit","pain","scar","announce_age"]:set(key,maxf(0.,float(get(key))-dt))
@@ -219,7 +219,10 @@ func draw_aim(mid:Vector2,a:Dictionary)->void:
 			var at:Vector3=f.position
 			meters=s.foot().distance_to(Vector2(at.x,at.z))
 		var info:=str(f.get("name",""))+"   ·   "+tr("%d m","player_hero")%roundi(meters)
-		center(info,where,360.,19,color)
+		if f.get("neutral",false):
+			info=tr("Attack camp · %s","player_hero")%info
+			color=Color("f7bb60")
+		center(info,where,420.,19,color)
 		meter(where+Vector2(-94.,9.),Vector2(188.,6.),float(f.get("hp",0))/maxf(1.,float(f.get("max",1))),"red")
 		if not f.get("reach",true):center(tr("Move closer","player_hero"),where+Vector2(0.,38.),244.,16,LIGHT)
 	if s.fight.get("incoming",-1.)>=0.:

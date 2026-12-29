@@ -930,7 +930,9 @@ func refresh_build_card(city: Dictionary, entry: Dictionary) -> void:
 		extra = "\n"+tr("Order missing materials from the placement bar.")
 	var card: Button = entry.card
 	var detail: Label = entry.detail
-	card.disabled = not rule.is_empty()
+	var survey:=preload("res://scripts/city_build_rules.gd").can_survey(entry.type,rule)
+	if survey:subtitle+="\n"+tr("Locate nearby deposits")
+	card.disabled = not rule.is_empty() and not survey
 	card.modulate = Color(.62,.60,.57) if card.disabled else Color.WHITE
 	entry.rule = rule
 	var tooltip: String = entry.name + " · " + subtitle + extra
@@ -1179,7 +1181,7 @@ func choose_building(index: int) -> void:
 		return
 	var type: String=host.build_select.get_item_metadata(index)
 	var rule: String = host.city_build_error(city, type)
-	if not rule.is_empty():host.update_status(rule);return
+	if not rule.is_empty() and not preload("res://scripts/city_build_rules.gd").can_survey(type,rule):host.update_status(rule);return
 	if not host.detail_mode:host.toggle_detail()
 	if not host.can_build_on_detail():return
 	if visible:close_menu()
@@ -1189,6 +1191,9 @@ func choose_building(index: int) -> void:
 		host.house_mode=1
 	host.build_select.select(index);host.update_field_controls(index)
 	host.clear_building_preview();host.build_angle=null;host.wall_interior_flipped=false;host.build_placement_mode=true
+	if preload("res://scripts/mineral_sites.gd").TYPES.has(type):
+		host.update_status(tr("Deposits · Green: yours · Yellow: neutral · Red: foreign · Distance from view centre"))
+		return
 	if type=="house" and host.house_mode==0 and host.house_designer_id(type,city)!="house":
 		host.update_status("Click the gate spot by the street or drag the yard depth. Ctrl + mouse wheel rotates the house.")
 		return

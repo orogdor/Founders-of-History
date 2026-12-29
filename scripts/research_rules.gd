@@ -356,7 +356,7 @@ static func tick_research(state: Dictionary, dt: float) -> Array:
 		for step in 24:
 			if research.active == null and not research.queue.is_empty() and tech_block(research, research.queue[0]) == "":
 				research.active = research.queue.pop_front()
-			if research.active == null and research.queue.is_empty() and team == 0 and research.get("autoContinue", true):
+			if research.active == null and research.queue.is_empty() and team == 0 and research.get("autoContinue", false):
 				var pick := auto_topic(state, team)
 				if pick != "":
 					research.active = pick
@@ -393,6 +393,12 @@ static func tick_research(state: Dictionary, dt: float) -> Array:
 			# A discovery can change the rate for the remaining seconds of this tick.
 			if KNOWLEDGE_BONUSES.has(id) or DATA.data.techs[id].has("venue"):
 				research.rate=science_rate(state,team)
+			# In manual mode even a pre-planned step is a suggestion until
+			# the player confirms it. Never spend the remainder of this tick.
+			if team==0 and not research.get("autoContinue",false):
+				if research.known.size()<DATA.data.techs.size():
+					events.back().chooseNext=true
+				break
 			if seconds <= 0.:
 				if not research.queue.is_empty() and tech_block(research, research.queue[0]) == "":
 					research.active = research.queue.pop_front()

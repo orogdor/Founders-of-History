@@ -2756,6 +2756,7 @@ var battle_double_click:=false
 
 func _unhandled_input(event: InputEvent) -> void:
 	if menu_open or generation_thread!=null or is_instance_valid(house_designer_layer):return
+	if game_hud!=null and game_hud.research_screen.visible:return
 	if is_instance_valid(fpv_walker) and fpv_walker.handle_input(event):get_viewport().set_input_as_handled();return
 	if game.is_empty():return
 	if battle_view!=null:
@@ -4307,7 +4308,7 @@ func process_game(delta: float) -> void:
 	world_zoomer.host=self
 	world_zoomer.tick(delta)
 	if is_instance_valid(building_preview) and (not build_placement_mode or not detail_mode or not city_created or settler_mode):clear_building_preview()
-	if not menu_open and is_instance_valid(fpv_walker):fpv_walker.update(delta)
+	if not menu_open and is_instance_valid(fpv_walker) and (game_hud==null or not game_hud.research_screen.visible):fpv_walker.update(delta)
 	if not is_instance_valid(fpv_walker) or not fpv_walker.active:
 		update_camera_keys(delta)
 		follow_detail_camera()
@@ -4491,6 +4492,11 @@ func process_game(delta: float) -> void:
 				if int(event.team)!=0:continue
 				var name: String=Research.translated(Research.DATA.data.techs[event.id].name)
 				update_status(("Discovery bonus: " if event.get("boost",false) else "Researched: ")+name)
+				if event.get("chooseNext",false) and city_created and is_instance_valid(game_hud):
+					var discovery_queue:Array=game.research[0].queue
+					var suggestion:String=Research.auto_topic(game,0) if discovery_queue.is_empty() else discovery_queue[0]
+					if not simulation_paused:toggle_simulation_pause()
+					game_hud.research_screen.ask_next(event.id,suggestion,fpv_walker)
 		research_refresh_clock += delta
 		if research_refresh_clock >= 1.0:
 			research_refresh_clock = 0

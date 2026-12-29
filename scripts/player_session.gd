@@ -613,7 +613,7 @@ func update(dt:float,input:Vector2,running:bool)->void:
 		sounds.play("dodge")
 	if fight.get("hurt",0)>0 or fight.get("blocked",false):
 		hud.hurt(fight)
-		arms.hurt()
+		arms.hurt(fight.get("blocked",false) or fight.get("parried",false))
 		sounds.play("parry" if fight.get("blocked",false) else "hurt")
 		refresh_gear()
 	if not str(fight.get("message","")).is_empty():toast(fight.message)
@@ -648,6 +648,7 @@ func update(dt:float,input:Vector2,running:bool)->void:
 			next_step=.29 if running else .47
 	host.camera.fov=lerpf(host.camera.fov,52. if aiming else 68.,1.-exp(-dt*12.))
 	arms.visible=w.ladder_route.is_empty()
+	arms.movement_pose(dt,input,w.yaw,w.airborne,w.vertical_speed,fight.get("rolled",false),combat.DODGE_TIME)
 	arms.animate(dt,stride,fight.get("guarding",false),aiming)
 	if next_scan<=0.:scan()
 	if next_target<=0.:
