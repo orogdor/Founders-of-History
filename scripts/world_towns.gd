@@ -34,7 +34,7 @@ static func ease_zoom(from: float,to: float,zoom: float) -> float:
 
 ## How large the whole plan is drawn at this zoom, and how far its buildings grow.
 static func stretch(place: Dictionary,zoom: float) -> Dictionary:
-	var near:=ease_zoom(TRUE_ZOOM-2.0,18.0,zoom);var far:=ease_zoom(34.0,110.0,zoom)
+	var near:=ease_zoom(TRUE_ZOOM-2.0,11.5,zoom);var far:=ease_zoom(34.0,110.0,zoom)
 	var amount:=lerpf(1.0,float(place.reach),near)*(1.0+float(place.far)*far)
 	return {"scale":amount,"shift":Vector2(place.shift)*near,"grow":near,"limit":BUILDING_REACH*(1.0+0.5*far)/amount}
 
@@ -61,6 +61,7 @@ func clear() -> void:
 
 func forget(key: String) -> void:
 	if not places.has(key):return
+	if painting_key==key:painting_key=""
 	places.erase(key);buckets.clear();queue.erase(key)
 	var layer:=layer_owner.find(key)
 	if layer>=0:layer_owner[layer]=""
@@ -80,23 +81,7 @@ func remember(key: String,icon: Node3D,town: Node3D,buildings: Array,source: Dic
 		"radius":radius,"core":core,"reach":clampf(wanted/core,1.0,5.6),"far":.85 if kind=="city" else .12,"shift":Vector2.ZERO,
 		"center":Grid.center(tile.x,tile.y),"scale":-1.0,"grow":0.0,"posed_shift":Vector2.ZERO}
 	settle_on_land(place,earlier)
-	place.wet=wet_buildings(place)
-	# At most a few outlying buildings may be left out; otherwise the plan stays smaller.
-	for attempt in 5:
-		if place.wet.size()<=floori(buildings.size()*.07):break
-		place.reach=lerpf(1.0,float(place.reach),.84);place.wet=wet_buildings(place)
-	# Keep the town centre on land at both overview magnifications.
-	for item:Dictionary in Layout.layout(buildings,age).list:
-		if item.building.type not in ["hall","townhall"]:continue
-		var spot:=Vector2(item.x,item.z)
-		if dry(place.center+spot):
-			if not dry(place.center+place.shift+spot*float(place.reach)):
-				place.shift=Vector2.ZERO;place.reach=1.0;place.wet={}
-			for fraction in [.25,.5,.75,1.0]:
-				if not dry(place.center+place.shift+spot*float(place.reach)*(1.0+float(place.far)*fraction)):
-					place.far=0.0
-					break
-		break
+	fit_dry_ground(place)
 	places[key]=place;buckets.clear()
 	pose(place,host.zoom)
 	uniforms_dirty=true
@@ -121,7 +106,7 @@ func settle_on_land(place: Dictionary,earlier: Dictionary={}) -> void:
 		spots=some
 	var wet_now:=0
 	for spot in spots:wet_now+=int(not dry(place.center+spot))
-	var allowed:=wet_now+floori(spots.size()*.11)
+	var allowed:=wet_now
 	var reach:=float(place.reach)
 	# A growing town keeps its place on the map while that place still suits it.
 	if not earlier.is_empty() and earlier.tile==place.tile:
@@ -146,20 +131,52 @@ func settle_on_land(place: Dictionary,earlier: Dictionary={}) -> void:
 		reach=lerpf(1.0,reach,.87)
 
 ## Only a shore building may stand over the water when the plan is enlarged.
-func wet_buildings(place: Dictionary) -> Dictionary:
-	var out:Dictionary={}
-	if float(place.reach)<1.05:return out
+# Keep the entire footprint visible. Limit the zoom transform as a group
+# instead of hiding individual houses when they would move into the sea.
+func fit_dry_ground(place: Dictionary) -> void:
+	var land:=PackedVector2Array()
 	for item:Dictionary in Layout.layout(place.buildings,place.age).list:
-		if str(item.building.type) in ["dock","harbor","fisher","shipyard"]+Layout.Waterfront.TYPES:continue
+		if item.building.type in ["dock","harbor","fisher","shipyard"]+Layout.Waterfront.TYPES:continue
 		var spot:=Vector2(item.x,item.z)
-		if dry(place.center+spot) and not dry(place.center+place.shift+spot*float(place.reach)):out[Layout.key_of(item.building)]=true
-	return out
+		if dry(place.center+spot):land.append(spot)
+	var reach:=float(place.reach)
+	var shift:Vector2=place.shift
+	# On a peninsula the sample used by settle_on_land can miss an outlying
+	# house. Try a short inland displacement before reducing the whole plan.
+	if not fits(place.center+shift,reach,land) and reach>1.:
+		var found:=false
+		for distance in [4.,9.,15.]:
+			for direction in 8:
+				var candidate:=shift+Vector2.from_angle(direction*PI*.25)*float(distance)
+				if candidate.length()>23. or not fits(place.center+candidate,reach,land):continue
+				if not fits(place.center+candidate*.5,lerpf(1.,reach,.5),land):continue
+				shift=candidate
+				place.shift=shift
+				found=true
+				break
+			if found:break
+	for step in range(1,9):
+		var fraction:=step/8.
+		if not fits(place.center+shift*fraction,lerpf(1.,reach,fraction),land):
+			place.reach=lerpf(1.,reach,(step-1)/8.)
+			place.shift=shift*((step-1)/8.)
+			place.far=0.
+			return
+	for step in range(1,9):
+		if not fits(place.center+shift,reach*(1.+float(place.far)*step/8.),land):
+			place.far*=float(step-1)/8.
+			break
+
+func fits(center:Vector2,scale:float,land:PackedVector2Array)->bool:
+	for spot in land:
+		if not dry(center+spot*scale):return false
+	return true
 
 func pose(place: Dictionary,zoom: float) -> void:
 	var form:=stretch(place,zoom)
 	place.scale=form.scale;place.posed_shift=form.shift;place.grow=form.grow
 	if is_instance_valid(place.town):
-		Layout.pose(place.town,form.scale,form.shift,form.grow,form.limit,place.icon.position,host.world_marker_height,place.wet)
+		Layout.pose(place.town,form.scale,form.shift,form.grow,form.limit,place.icon.position,host.world_marker_height)
 	uniforms_dirty=true
 
 func zoomed(zoom: float) -> void:
@@ -201,6 +218,10 @@ func apply_view(amount: float) -> void:
 
 ## The terrain or its rivers were rebuilt with fresh materials.
 func refresh_ground() -> void:
+	buckets.clear()
+	for place:Dictionary in places.values():
+		fit_dry_ground(place)
+		pose(place,host.zoom)
 	view=-1.0;uniforms_dirty=true
 	if host.camera!=null:apply_view(ease_zoom(5.0,13.0,host.zoom))
 

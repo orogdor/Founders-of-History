@@ -352,6 +352,7 @@ static func tick_research(state: Dictionary, dt: float) -> Array:
 				events.append({"team": team, "id": id, "boost": true})
 		if research.paused or research.rate <= 0:
 			continue
+		if research.active==null and not research.queue.is_empty():prune_queue(research)
 		var seconds:=dt
 		for step in 24:
 			if research.active == null and not research.queue.is_empty() and tech_block(research, research.queue[0]) == "":
@@ -393,9 +394,10 @@ static func tick_research(state: Dictionary, dt: float) -> Array:
 			# A discovery can change the rate for the remaining seconds of this tick.
 			if KNOWLEDGE_BONUSES.has(id) or DATA.data.techs[id].has("venue"):
 				research.rate=science_rate(state,team)
-			# In manual mode even a pre-planned step is a suggestion until
-			# the player confirms it. Never spend the remainder of this tick.
-			if team==0 and not research.get("autoContinue",false):
+			# A player's explicit plan has priority even with suggestions off.
+			if not research.queue.is_empty():
+				prune_queue(research)
+			if team==0 and research.queue.is_empty() and not research.get("autoContinue",false):
 				if research.known.size()<DATA.data.techs.size():
 					events.back().chooseNext=true
 				break

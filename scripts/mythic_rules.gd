@@ -440,7 +440,7 @@ static func territorial_encounter(state: Dictionary,site: Dictionary,radius: flo
 		hurt_members(site,defenders,counter*1.5)
 		var each:=attack*1.5/float(units.size())
 		for unit: Dictionary in units:unit.hp=maxf(0,float(unit.hp)-each)
-		site.phase="attack";site.cooldown=6.0;site.combatUntil=now+6.0
+		site.phase="attack" if alive(site) else "defeated";site.cooldown=6.0;site.combatUntil=now+6.0
 		if not alive(site):event(state,site,Catalog.title(site)+": the guardians are defeated. The spoils can be taken from the nest.",int(army.team))
 		return
 	if territorial_civilians(state,site,radius,now):return
@@ -594,7 +594,10 @@ static func harpy_cart(state:Dictionary,raid:Dictionary)->Dictionary:
 static func dispatch(state: Dictionary,grid: Array,site: Dictionary,now: float) -> void:
 	for active_raid: Dictionary in state.mythicWorld.raids:
 		if active_raid.site==site.id:return
-	if site.kind=="goblin" and ambush_cart(state,grid,site,now):return
+	if site.kind=="goblin":
+		# Never send the last living sentry away from the village.
+		if not alive(site) or home_members(state,site).size()<2 or float(site.get("heroAlarmUntil",0.))>now:return
+		if ambush_cart(state,grid,site,now):return
 	var best:=float(Catalog.entry(site.kind).range)+1.0;var target: Dictionary=goblin_target(state,grid,site) if site.kind=="goblin" else {}
 	for city: Dictionary in ([] if site.kind=="goblin" else state.get("cities",[])):
 		if city.get("districtOf")!=null:continue
@@ -688,6 +691,14 @@ static func advance_raid(state: Dictionary,grid: Array,raid: Dictionary,dt: floa
 	if site.is_empty() or not alive(site) or float(site.members[int(raid.get("member",0))].hp)<=0:
 		if not site.is_empty() and alive(site):site.phase="idle"
 		return_cargo(state,raid);state.mythicWorld.raids.erase(raid);return
+	# Recall the real raider along the same passable routes. Cargo already
+	# collected stays with them and is deposited only on reaching home.
+	if raid.kind=="goblin" and raid.phase in ["outbound","lurk","strike"] and (float(site.get("heroAlarmUntil",0.))>now or home_members(state,site).is_empty()):
+		var back:=route(grid,raid,site)
+		if tile(raid)==tile(site) or not back.is_empty():
+			raid.phase="returning"
+			raid.travel=0.
+			raid.path=back
 	if raid.kind=="goblin" and int(raid.get("team",-1))>0 and not raid.has("cartTarget") and raid.phase in ["outbound","strike"] and raid.path.size()<=3 and not raid.get("watchChecked",false):
 		raid.watchChecked=true
 		var town:=CartThefts.town(state,int(raid.target))
@@ -749,6 +760,8 @@ static func advance_raid(state: Dictionary,grid: Array,raid: Dictionary,dt: floa
 static func finish_raid(state: Dictionary,raid: Dictionary,site: Dictionary) -> void:
 	if tile(raid)!=tile(site):
 		return_cargo(state,raid);site.phase="idle";state.mythicWorld.raids.erase(raid);return
+	if raid.kind=="goblin" and int(site.get("angerTeam",-1))==0 and home_members(state,site).is_empty():
+		site.heroAlarmUntil=float(state.get("time",0.))+18.
 	if raid.kind=="goblin" and Tribes.adapt(site,str(raid.get("craftSample",""))) and site.get("discovered",false):
 		event(state,site,"The goblins adapted a stolen technique: "+Tribes.CRAFT_NAMES[raid.craftSample]+".")
 	if raid.has("theftId"):

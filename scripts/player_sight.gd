@@ -92,8 +92,7 @@ func reaches(from:Vector3,to:Vector3,walker)->bool:
 static func camp_blocks(world,from:Vector3,to:Vector3)->bool:
 	return not camp_contact(world,from,to,true).is_empty()
 
-# The first exterior wall along the reticle ray. A strike raises an alarm,
-# never applies damage through a wall to an occupant behind it.
+# A wall takes its own hit, never the damage meant for somebody behind it.
 static func camp_contact(world,from:Vector3,to:Vector3,any_hit:=false)->Dictionary:
 	if not is_instance_valid(world) or not "detail_tiles" in world:return {}
 	var best:={}
@@ -104,13 +103,13 @@ static func camp_contact(world,from:Vector3,to:Vector3,any_hit:=false)->Dictiona
 		for key:String in record.items:
 			if not key.begins_with("lair:"):continue
 			var model:Node3D=record.items[key]
-			if not alive(model) or model.name not in ["Lair_orc","Lair_goblin"]:continue
+			if not alive(model):continue
+			var kind:=str(model.get_meta("camp_kind",str(model.name).trim_prefix("Lair_")))
+			if kind not in ["orc","goblin"]:continue
 			for house:Node3D in model.get_children():
-				var role:=str(house.get_meta("village_role",""))
-				if role not in ["home","hall"]:continue
-				var kind:="orc" if model.name=="Lair_orc" else "goblin"
-				var extent:Vector2=world.FolkCamp.FOOT[kind+"_"+role]
-				var box:=AABB(Vector3(-extent.x,0.,-extent.y),Vector3(2.*extent.x,5.,2.*extent.y))
+				var role:String=world.FolkCamp.role_of(house)
+				if not world.FolkCamp.DURABILITY.has(role) or house.has_meta("ruined") or not house.visible:continue
+				var box:AABB=world.FolkCamp.bounds(house,kind,role)
 				var local:Variant=box.intersects_segment(house.to_local(from),house.to_local(to))
 				if local==null:continue
 				if any_hit:return {"blocked":true}
@@ -118,7 +117,8 @@ static func camp_contact(world,from:Vector3,to:Vector3,any_hit:=false)->Dictiona
 				var d:=hit.distance_to(from)
 				if d>=dist:continue
 				dist=d
-				best={"position":hit,"distance":d,"site":int(key.get_slice(":",1))}
+				best={"position":hit,"distance":d,"site":int(key.get_slice(":",1)),
+					"house":house,"role":role,"plot":str(house.get_meta("plot_id","plot:%d"%house.get_index()))}
 	return best
 
 static func alive(model:Node3D)->bool:

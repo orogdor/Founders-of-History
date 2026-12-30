@@ -36,6 +36,17 @@ const MOVES:="res://assets/soldiers/arms_moves.res"
 
 static var libraries: Dictionary={}
 
+# Re-time a stroke in two pieces, pinning its authored impact and both
+# endpoints. The back-swing gathers force, the edge accelerates into contact
+# and the follow-through slows as the weapon is brought back under control.
+static func stroke_time(t:float,hit:float,duration:float,weight:float)->float:
+	var phase:=clampf(t,0.,duration)
+	if phase<hit:
+		var u:=phase/hit
+		return phase-hit*weight*u*u*(1.-u)
+	var v:=(phase-hit)/maxf(.001,duration-hit)
+	return phase+(duration-hit)*weight*v*(1.-v)*(1.-v)
+
 static func clip(family: String,action: String,number: int) -> String:
 	return "arms/%s_%s_%d" % [family,action,number]
 

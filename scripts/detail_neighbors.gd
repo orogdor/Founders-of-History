@@ -30,7 +30,7 @@ static func offset(delta: Vector2i) -> Vector3:
 	return Vector3(delta.x*225.0,0,delta.y*195.0)
 
 static func revision(host: Node) -> Array:
-	return [host.game.seed,host.game.get("terrainRevision",0)]
+	return [host.game.seed,host.game.get("terrainRevision",0),Grid.COLS,Grid.ROWS]
 
 ## Fords and bridges change a few tiles only; the others keep their ground and their life.
 static func crossings(host: Node,at: Vector2i) -> int:
@@ -40,9 +40,16 @@ static func explored(host: Node,at: Vector2i) -> bool:
 	return at.x>=0 and at.x<Grid.COLS and at.y>=0 and at.y<Grid.ROWS and (host.reveal_all or host.game.explored[0].has("%d:%d" % [at.x,at.y]))
 
 func can_keep_town(host: Node,at: Vector2i,view: Node) -> bool:
-	if not str(view.get_meta("detail_context","")).begins_with("city:"):return true
-	var city: Variant=Districts.at_city(host.game.get("cities",[]),at)
-	return city!=null and view.get_meta("detail_context")==context_key(city,null,{}) and (int(city.team)==0 or Campaign.visible_now(host.game,0,city))
+	if view.tree_cell!=at:return false
+	var old:=str(view.get_meta("detail_context","landscape"))
+	var city:Variant=Districts.at_city(host.game.get("cities",[]),at)
+	if city!=null and (int(city.team)==0 or Campaign.visible_now(host.game,0,city)):
+		return old==context_key(city,null,{})
+	if old.begins_with("city:"):return false
+	for mark in host.game.get("landmarks",[]):
+		if mark.kind=="village" and not mark.get("destroyedV276",false) and Vector2i(mark.c,mark.r)==at:
+			return old==context_key(null,mark,{})
+	return not old.begins_with("village:")
 
 func tile_at(at: Vector2i) -> Node3D:
 	for tile: Node3D in get_children():
@@ -97,6 +104,8 @@ func setup(host: Node,center: Vector2i,previous: Node3D=null) -> void:
 			previous.reparent_for_tile(tile)
 			previous.position=Vector3.ZERO;previous.name="Nature"
 			previous.person.hide()
+			var hero:=previous.get_node_or_null("LocalHero")
+			if hero!=null:hero.hide()
 			previous.set_tile_focus(false)
 		elif adjacent:
 			# A changed town or river crossing cannot reuse the old centre.
@@ -105,6 +114,7 @@ func setup(host: Node,center: Vector2i,previous: Node3D=null) -> void:
 		active_item={}
 
 func add_ground(at: Vector2i) -> void:
+	if at==center_tile or tile_at(at)!=null:return
 	var host:=host_node;var c:=at.x;var r:=at.y
 	var index:=r*Grid.COLS+c;var heights:=Terrain.tile_heights(host.grid,c,r)
 	var tile:=Node3D.new();tile.position=offset(at-center_tile);tile.set_meta("coords",at);tile.set_meta("crossings",crossings(host,at));add_child(tile)
@@ -153,9 +163,16 @@ func advance(target: Vector2) -> bool:
 	if worker!=null:
 		if worker.is_alive():return false
 		var generated: Dictionary=worker.wait_to_finish();worker=null
-		if not active_item.is_empty() and is_instance_valid(active_item.tile) and active_item.tile.get_parent()==self:
+		if not active_item.is_empty() and is_instance_valid(active_item.tile) and active_item.tile.get_parent()==self and active_item.preview_key==host_node.preview_key(active_item.at.x,active_item.at.y) and active_item.tile.get_meta("coords")==active_item.at:
 			host_node.keep_detail_preview(active_item.preview_key,generated)
 			add_known_nature(host_node,active_item.tile,active_item.at,active_item.heights,int(active_item.index),generated)
+		elif not active_item.is_empty() and is_instance_valid(active_item.tile) and active_item.tile.get_parent()==self:
+			# A crossing changed during generation. Discard its old surface and
+			# resample instead of leaving a bare tile with no pending nature.
+			var at:Vector2i=active_item.at
+			remove_child(active_item.tile)
+			active_item.tile.queue_free()
+			if not pending_ground.has(at):pending_ground.append(at)
 		active_item={}
 		return true
 	if pending.is_empty():return false

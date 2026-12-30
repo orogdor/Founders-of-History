@@ -315,13 +315,18 @@ static func _palm(direction: Vector3,twist: float) -> Basis:
 	return Basis(right,up,right.cross(up)).rotated(up,twist)
 
 func _melee() -> void:
-	var swing:=smoothstep(.0,.18,_phase)*(1.-smoothstep(.24,.91,_phase))
-	var follow:=smoothstep(.1,.30,_phase)*(1.-smoothstep(.32,.91,_phase))
+	# Keep the point on the reticle at contact. Weight changes the draw,
+	# overshoot and recovery without changing combat cooldowns.
+	var heavy:=_style in ["axe","club"]
+	var mass:=1. if heavy else .33 if _style=="fist" else .62
+	var draw:=sin(PI*smoothstep(0.,.156,_phase))
+	var swing:=smoothstep(.036+.03*mass,.19,_phase)*(1.-smoothstep(.25,.76+.19*mass,_phase))
+	var follow:=smoothstep(.19,.35+.08*mass,_phase)*(1.-smoothstep(.46,.93,_phase))
 	var force:=sin(PI*smoothstep(0.,.70,_phase))
-	# On contact the weapon checks briefly. A miss follows through fully.
-	var stop:=sin(PI*smoothstep(.15,.43,_phase)) if _impact else 0.
-	var draw:=sin(PI*smoothstep(0.,.115,_phase))
-	follow*=1.-.44*stop
+	var stop:=sin(PI*smoothstep(.20,.41,_phase)) if _impact else 0.
+	var rebound:=sin(PI*smoothstep(.34,.63,_phase)) if _impact else 0.
+	var recover:=sin(PI*smoothstep(.56,.99,_phase))
+	if _impact:follow*=.49
 	var guarding:=_guard*(1.-swing)
 	var with_board:=_shield!=""
 	var fist:=_style=="fist"
@@ -367,8 +372,17 @@ func _melee() -> void:
 		line=line.lerp(Vector3(-.28,.17,-1.),swing)+Vector3(-.68,-.46,.17)*follow
 		twist+=force*.46
 	if not hook:
-		hand+=Vector3(.034,.033,.06)*draw+Vector3(.012,.008,.036)*stop
-		twist-=.13*draw
+		hand+=Vector3(.046,.052,.095)*draw*mass
+		hand+=Vector3(.018,.021,.063)*stop-Vector3(.012,.016,.018)*rebound
+		hand+=Vector3(.031,-.052,.037)*recover*mass
+		twist+=(-.31*draw+.14*stop-.09*rebound+.16*recover)*mass
+		if heavy:
+			line+=Vector3(.13,.16,.28)*draw+Vector3(-.06,.22,.07)*stop
+			line+=Vector3(.12,-.21,.06)*recover
+		elif _style=="spear":
+			hand+=Vector3(.018,-.029,.064)*follow
+		elif not fist:
+			line+=Vector3(.19,.11,.14)*draw-Vector3(.13,.26,0.)*recover
 	if not fist:
 		hand+=Vector3(-.043,.133,-.07)*brace
 		line=line.lerp(Vector3(-.83,.43,-.32),brace)
@@ -379,7 +393,8 @@ func _melee() -> void:
 	if with_board:
 		var high:=clampf(guarding+_pain*.27,0.,1.)
 		var center:=Vector3(-.403,-.313,-.494).lerp(Vector3(-.241,-.172,-.56),high)
-		center.y-=.062*swing
+		center.y-=.062*swing-.023*draw
+		center.z+=.045*stop-.032*recover
 		center.z+=.049*sin(PI*_rebound)
 		_board.transform=Transform3D(Basis.from_euler(Vector3(-.095,.61-.54*high,.08)),center)
 		_left.transform=Transform3D(_board.basis,center)

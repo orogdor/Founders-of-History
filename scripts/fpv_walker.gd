@@ -203,7 +203,7 @@ func sync_model() -> void:
 # The menu handles keys before _unhandled_input and a focused control can consume Esc.
 func _input(event:InputEvent)->void:
 	if not (active or placing):return
-	if is_instance_valid(host.game_hud) and host.game_hud.research_screen.visible:return
+	if is_instance_valid(host.game_hud) and is_instance_valid(host.game_hud.get("research_screen")) and host.game_hud.research_screen.visible:return
 	if event is InputEventKey and event.keycode==KEY_ESCAPE and event.pressed and not event.echo:
 		get_viewport().set_input_as_handled()
 		if holds_clock():hero.dismiss_book()

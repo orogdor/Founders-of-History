@@ -453,6 +453,14 @@ func build_hud() -> void:
 	var walk:=Button.new();walk.text=tr("Hero","player_hero");walk.tooltip_text=tr("Play as your hero (H). Start at the capital or resume your journey.","player_hero");walk.pressed.connect(func():host.fpv_walker.start());walk.theme=UiTheme.shared()
 	walk.add_theme_font_size_override("font_size",15)
 	add_child(walk);elements.walk=walk;ActionArt.decorate(walk,"walk",20)
+	var towns:=Button.new()
+	towns.text=tr("Send to town","player_hero")
+	towns.theme=UiTheme.shared()
+	towns.add_theme_font_size_override("font_size",14)
+	towns.pressed.connect(func():host.PlayerMap.towns(host,towns))
+	add_child(towns)
+	elements.hero_towns=towns
+	ActionArt.decorate(towns,"city",20)
 	var wall_shape:=Button.new();wall_shape.tooltip_text="Straight or curved wall (C)";wall_shape.pressed.connect(host.toggle_wall_shape);wall_shape.theme=UiTheme.shared();wall_shape.add_theme_font_size_override("font_size",15);add_child(wall_shape);elements.wall_shape=wall_shape;ActionArt.decorate(wall_shape,"wall",20)
 	var wall_tier:=Button.new();wall_tier.tooltip_text="Timber rampart height: small, low, tall (T)";wall_tier.pressed.connect(host.toggle_wall_tier);wall_tier.theme=UiTheme.shared();wall_tier.add_theme_font_size_override("font_size",15);add_child(wall_tier);elements.wall_tier=wall_tier;ActionArt.decorate(wall_tier,"wood_wall",20)
 	for item in [["cities","Towns","card_cities"],["build","Building","card_build"],["armies","Armies","card_armies"],["trade","Trade","card_trade"],["diplomacy","Diplomacy","card_diplomacy"],["journal","Notice board and journal","card_journal"]]:
@@ -579,6 +587,7 @@ func layout_narrow_header(viewport: Vector2) -> void:
 	place("status_line",11,79,w-22,29,pixels)
 	labels.status_line.add_theme_font_size_override("font_size",11)
 	place("walk",w-117,112,107,32,pixels)
+	place("hero_towns",w-249,112,128,32,pixels)
 	place("wall_shape",w-117,147,107,32,pixels)
 	place("wall_tier",w-117,182,107,32,pixels)
 
@@ -630,7 +639,9 @@ func layout_bottom(viewport: Vector2) -> void:
 	for key:String in MAP_BUTTONS:place(key,MAP_BUTTONS[key].x-27.8,top+MAP_BUTTONS[key].y-27.8,55.6,55.6,ratio)
 	place("map_switch",67.3-31,top+70.3-31,62,62,ratio)
 	spare_ring=Rect2(Vector2(298.4-27.8,top+276.5-27.8)*fit,Vector2(55.6,55.6)*fit)
-	if not narrow:place("walk",14,top-52,150,42,ratio)
+	if not narrow:
+		place("walk",14,top-52,150,42,ratio)
+		place("hero_towns",166,top-52,167,42,ratio)
 	place_selection(viewport)
 	# Six round cards between the map and the chosen unit.
 	var from:=354.0*fit if not narrow else 8.0
@@ -718,7 +729,7 @@ func refresh_selection_facts(delta: float) -> void:
 	facts_clock=0.0;facts_for=who
 	var lines:=[]
 	match str(host.selected_entity):
-		_ when host.detail_inspection and host.detail_district.is_empty() and host.selected_entity!="detail_unit":lines=[facts_where({"c":host.selected.x,"r":host.selected.y}),tr("You are only looking at this tile.")]
+		_ when host.detail_inspection and host.detail_district.is_empty() and host.selected_entity not in ["detail_unit","player_hero"]:lines=[facts_where({"c":host.selected.x,"r":host.selected.y}),tr("You are only looking at this tile.")]
 		"city":
 			if host.city_created:lines=city_facts(host.game.cities[host.active_city_index])
 		"army":
@@ -732,6 +743,10 @@ func refresh_selection_facts(delta: float) -> void:
 				lines=[tr("In use") if finished else tr("Under construction"),tr("Condition %d%%")%roundi(100.0*minf(1.0,float(building.get("hp",0))/most))]
 				var staff:=float(building.get("workerLimit",Economy.DATA.data.buildings.get(building.type,{}).get("workers",0)))
 				if staff>0:lines.append(tr("Workers %d / %d")%[roundi(float(building.get("assigned",0))),ceili(staff)])
+		"player_hero":
+			var p:Dictionary=host.game.playerHero
+			lines=[tr("%.0f HP")%float(p.hp),facts_where(p.location)]
+			if p.has("passage"):lines.append(host.JourneyUI.status(p))
 		"detail_unit":
 			var unit:Dictionary=host.game.units[host.detail_unit_source] if host.detail_unit_source>=0 and host.detail_unit_source<host.game.units.size() else {}
 			if not unit.is_empty():lines=[tr("%.0f HP")%float(unit.get("hp",0))]
@@ -1105,7 +1120,7 @@ func set_compact_hud(value: bool) -> void:
 	layout()
 
 func context_action(index: int) -> void:
-	if host.detail_inspection and host.detail_district.is_empty() and host.selected_entity!="detail_unit":
+	if host.detail_inspection and host.detail_district.is_empty() and host.selected_entity not in ["detail_unit","player_hero"]:
 		match index:
 			0:host.toggle_detail()
 			1:open_research()
@@ -1113,9 +1128,15 @@ func context_action(index: int) -> void:
 			3:dock_menu.open_menu("diplomacy")
 		return
 	match host.selected_entity:
+		"player_hero":
+			match index:
+				0:host.detail_unit_order=true;host.update_status(tr("Choose a destination for the unit."))
+				1:host.PlayerMap.towns(host,elements.hero_towns)
+				2:host.PlayerMap.stop(host)
+				3:host.focus_selected_entity()
 		"detail_unit":
 			match index:
-				0:host.detail_unit_order=true;host.update_status("Choose a destination for the unit.")
+				0:host.detail_unit_order=true;host.update_status(tr("Choose a destination for the unit."))
 				1:dock_menu.open_menu("armies")
 				2:host.stop_detail_unit()
 				3:host.focus_selected_entity()
@@ -1166,7 +1187,7 @@ func context_action(index: int) -> void:
 func chosen_picture()->Array:
 	const HALF:=Vector2(.5,.5)
 	match str(host.selected_entity):
-		_ when host.detail_inspection and host.detail_district.is_empty() and host.selected_entity!="detail_unit":return [UI+"ui-art-v263_cmd_map.webp",HALF,1.9]
+		_ when host.detail_inspection and host.detail_district.is_empty() and host.selected_entity not in ["detail_unit","player_hero"]:return [UI+"ui-art-v263_cmd_map.webp",HALF,1.9]
 		"city":
 			var age:=clampi(int(host.game.ages[0]) if host.game.has("ages") else 0,0,3)
 			return [[UI+"tech/settlement.webp",Vector2(.5,.43),.96],[UI+"tech/fortifications.webp",Vector2(.5,.33),.96],[UI+"tech/iron_markets.webp",Vector2(.5,.36),.94],[UI+"buildings/market.webp",Vector2(.5,.36),.96]][age]
@@ -1177,6 +1198,9 @@ func chosen_picture()->Array:
 				var card:=styles.card_of(chosen,styles.campaign_age(host.game,0))
 				if not card.is_empty():return [card,Vector2(.5,.53),.92]
 				if ResourceLoader.exists(UI+"ui-art-v263_bld_"+str(chosen.type)+".webp"):return [UI+"ui-art-v263_bld_"+str(chosen.type)+".webp",HALF,1.7]
+		"player_hero":
+			var calling:String=host.game.playerHero.calling
+			return [person_picture(preload("res://scripts/player_hud.gd").PORTRAITS.get(calling,"scout")),Vector2(.5,.36),1.12]
 		"army":return [person_picture(leader_of(host.selected_army())),Vector2(.5,.36),1.12]
 		"detail_unit":
 			if host.detail_unit_source>=0 and host.detail_unit_source<host.game.units.size():return [person_picture(str(host.game.units[host.detail_unit_source].kind)),Vector2(.5,.36),1.12]
@@ -1204,9 +1228,12 @@ func leader_of(army:Variant)->String:
 var orders_shown:=""
 func update_context_actions() -> void:
 	var specs: Array=[]
-	var selection: String="inspection" if host.detail_inspection and host.detail_district.is_empty() and host.selected_entity!="detail_unit" else host.selected_entity
+	var selection: String="inspection" if host.detail_inspection and host.detail_district.is_empty() and host.selected_entity not in ["detail_unit","player_hero"] else host.selected_entity
 	match selection:
 		"inspection":specs=[["ui-art-v263_cmd_map","Switch map",true],["ui-art-v263_cmd_research","Discoveries",true],["ui-art-v263_cmd_city","Events",true],["ui-art-v263_cmd_city","Diplomacy",true]]
+		"player_hero":
+			var available:bool=not host.game.playerHero.has("passage")
+			specs=[["kit/order_move","Move",available],["ui-art-v263_cmd_city",tr("Send to town","player_hero"),available],["kit/order_stop","Stop",true],["kit/order_focus","Focus",true]]
 		"detail_unit":specs=[["kit/order_move","Move",true],["ui-art-v263_cmd_army","Armies",true],["kit/order_stop","Stop",true],["kit/order_focus","Focus",true]]
 		"building":specs=[["ui-art-v263_cmd_city","Building info",true],["ui-art-v263_cmd_build","Building",true],["ui-art-v263_unit_worker","Workers",true],["kit/order_focus","Focus",true]]
 		"city":specs=[["ui-art-v263_cmd_city","Town overview",true],["ui-art-v263_cmd_build","Build",true],["ui-art-v263_cmd_army","Recruit",true],["ui-art-v263_unit_worker","Labour",true]]
@@ -1363,6 +1390,7 @@ func _process(delta: float) -> void:
 	var traveller:Dictionary=host.game.get("playerHero",{})
 	var travelling:=traveller.has("passage")
 	elements.walk.visible=host.battle_view==null and host.game.get("winner")==null and (host.city_created or host.detail_mode or travelling)
+	elements.hero_towns.visible=elements.walk.visible and host.PlayerMap.ready(traveller) and not host.build_placement_mode and not travelling
 	elements.walk.text=tr("Journey","player_hero") if travelling else tr("Hero","player_hero")
 	elements.walk.disabled=not host.city_created and not travelling
 	elements.walk.tooltip_text=tr("Found your first town to play as a hero.","player_hero") if not host.city_created else tr("Play as your hero (H). Start at the capital or resume your journey.","player_hero")
@@ -1443,7 +1471,8 @@ func _process(delta: float) -> void:
 	elif not first_discovery and research.get("paused",false):eta.text=tr("Paused")
 	else:eta.text="%d%%  ·  %s"%[floori(progress.value),ResearchScreen.research_clock(seconds)]
 	elements.research_icon.tooltip_text=labels.research_name.text+" · "+eta.text
-	if host.selected_entity=="detail_unit" and (host.detail_unit_source<0 or host.detail_unit_source>=host.game.units.size() or float(host.game.units[host.detail_unit_source].get("hp",0))<=0):host.detail_unit_source=-1;host.selected_entity="city" if host.city_created else "settler"
+	if host.selected_entity=="player_hero" and not host.PlayerMap.ready(traveller):host.selected_entity="city" if host.city_created else "settler"
+	if host.selected_entity=="detail_unit" and not host.detail_selection_valid():host.detail_unit_source=-1;host.selected_entity="city" if host.city_created else "settler"
 	if host.selected_entity=="ship" and host.selected_ship()==null:host.selected_entity="city" if host.city_created and not host.settler_mode else "settler"
 	if host.selected_entity=="merchant" and host.selected_merchant()==null:host.selected_entity="city" if host.city_created and not host.settler_mode else "settler"
 	if host.selected_entity=="army" and host.selected_army()==null:host.selected_entity="city" if host.city_created and not host.settler_mode else "settler"
@@ -1457,6 +1486,7 @@ func _process(delta: float) -> void:
 	var ship_selected: bool=host.selected_entity=="ship"
 	var army: Variant=host.selected_army() if army_selected else null
 	labels.selection_name.text=str(Economy.DATA.data.troops.get(host.game.units[host.detail_unit_source].kind,{}).get("name",host.game.units[host.detail_unit_source].kind)) if local_selected else "Map tile" if host.detail_inspection and host.detail_district.is_empty() else str(Economy.DATA.data.buildings.get(building.type,{}).get("name",building.type)) if building_selected else str(host.game.cities[host.active_city_index].name) if city_selected else "Army %d" % (int(army.get("id",0))+1) if army_selected else "Merchant" if merchant_selected else NavalRules.vessel_title(host.selected_ship().kind,NavalRules.fleet_era(host.game,int(host.selected_ship().team))) if ship_selected else "Settler"
+	if host.selected_entity=="player_hero":labels.selection_name.text=str(traveller.name)
 	chosen_corner.show_name(tr(labels.selection_name.text))
 	var seen:=chosen_picture();chosen_corner.show_picture(seen[0],seen[1],seen[2])
 	update_context_actions()

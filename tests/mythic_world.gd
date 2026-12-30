@@ -104,6 +104,7 @@ func _initialize() -> void:
 	Grid.set_size(Vector2i(40,40))
 	for r in 40:
 		for c in 40:cells.append({"c":c,"r":r,"land":true,"mountain":false,"river":r in [27,32],"h":15.0,"biome":"forest" if c%3==0 else "plains"})
+	last_sentry()
 	var a:=state();a.erase("mythicWorld");var b:=a.duplicate(true)
 	Rules.ensure(a,cells,[{"c":1,"r":1}]);Rules.ensure(b,cells,[{"c":1,"r":1}])
 	check(JSON.stringify(a.mythicWorld)==JSON.stringify(b.mythicWorld),"World generation is not deterministic")
@@ -280,3 +281,22 @@ func _initialize() -> void:
 	check(JSON.stringify(s.mythicWorld)==frozen,"Paused simulation changed the creature world")
 	print("MYTHIC_WORLD_CHECKS=",checks," FAILURES=",failures)
 	quit(0 if failures==0 else 1)
+
+func last_sentry()->void:
+	var s:=state()
+	var camp:=add_site(s,"goblin")
+	s.cities.append(town())
+	var raid:={"site":camp.id,"kind":"goblin","phase":"outbound","member":2,"c":12,"r":10,"path":[],"travel":0.,"stepTime":14.,"cargo":{"wood":2.},"team":0,"target":1}
+	s.mythicWorld.raids.append(raid)
+	camp.angerTeam=0
+	camp.phase="away"
+	Rules.hurt_members(camp,Rules.home_members(s,camp),180.)
+	check(Rules.alive(camp) and Rules.home_members(s,camp).is_empty(),"two casualties cannot kill an absent third guard")
+	Rules.advance_raid(s,cells,raid,1.,1.)
+	check(raid.phase=="returning" and raid.c==12 and not raid.path.is_empty(),"return by real route")
+	advance(s,40)
+	check(s.mythicWorld.raids.is_empty() and Rules.home_members(s,camp).size()==1,"surviving guard reached village")
+	check(float(camp.loot.get("wood",0))==2.,"carried goods delivered once")
+	Rules.dispatch(s,cells,camp,100.)
+	check(s.mythicWorld.raids.is_empty(),"last guard cannot leave to raid")
+	check(Rules.VillageLife.watch(camp,100.)==2,"survivor takes the watch")

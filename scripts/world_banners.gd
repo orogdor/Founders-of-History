@@ -181,31 +181,31 @@ func tag(p: Vector2,text: String,color: Color,font: Font,u: float,region: Dictio
 func draw_forces() -> void:
 	var u:=unit_scale()
 	for i:int in host.army_markers:
-		if i>=host.game.armies.size():continue
+		if i<0 or i>=host.game.armies.size():continue
 		var army:Dictionary=host.game.armies[i];var icon:Node3D=host.army_markers[i]
+		if not is_instance_valid(icon) or not icon.is_visible_in_tree():continue
 		var men:=int(strengths.get("%d:%d"%[int(army.team),int(army.get("id",0))],0))
-		var chosen:bool=int(army.team)==0 and host.selected_entity=="army" and host.selected_army()==army
-		shield(icon.position+Vector3.UP*(.62*icon.scale.y),Setup.tint(int(army.team)),str(men) if men>0 else "",u,chosen,false)
+		var chosen:bool=int(army.team)==0 and host.selected_entity=="army" and host.campaign_pick.ids.has(int(army.get("id",0)))
+		shield(icon.position+Vector3.UP*(.62*icon.scale.y),Setup.tint(int(army.team)),str(men) if men>0 else "",u,chosen,false,int(army.team))
 	for key in host.raid_markers:
 		var icon:Node3D=host.raid_markers[key];var men:=0
 		for raid in host.game.get("raidsV276",[]):
 			if str(raid.id)==str(key):men=roundi(float(raid.get("men",0)))
 		shield(icon.position+Vector3.UP*(.62*icon.scale.y),Color("a8392b"),str(men) if men>0 else "",u,false,true)
 
-func shield(at: Vector3,tint: Color,text: String,u: float,chosen: bool,hostile: bool) -> void:
+func shield(at: Vector3,tint: Color,text: String,u: float,chosen: bool,hostile: bool,team:=-1) -> void:
 	var p:Variant=screen(at)
 	if p==null:return
 	var w:=10.5*u;var h:=13.5*u;var c:Vector2=p-Vector2(0,h)
-	var outline:=PackedVector2Array([c+Vector2(-w,-h),c+Vector2(w,-h),c+Vector2(w,h*.15),c+Vector2(w*.62,h*.68),c+Vector2(0,h),c+Vector2(-w*.62,h*.68),c+Vector2(-w,h*.15)])
-	var shade:=PackedVector2Array()
-	for corner in outline:shade.append(corner+Vector2(1.2,2.6)*u)
-	overlay.draw_colored_polygon(shade,Color(0,0,0,.38))
-	overlay.draw_colored_polygon(outline,tint.darkened(.18))
-	overlay.draw_colored_polygon(PackedVector2Array([outline[0],outline[1],outline[2],c+Vector2(-w,h*.15)]),tint)
-	outline.append(outline[0])
-	overlay.draw_polyline(outline,Color("2b1504"),(4.6 if chosen else 3.8)*u,true)
-	overlay.draw_polyline(outline,Color("fff0c4") if chosen else Color("ff9a78") if hostile else Color("dda23c"),(2.6 if chosen else 2.0)*u,true)
-	overlay.draw_polyline(outline,Color(1,.95,.78,.85),.7*u,true)
+	var radius:=18.*u
+	if chosen:
+		overlay.draw_texture_rect(UiTheme.Gilt.kit("ring_lit"),Rect2(c-Vector2.ONE*radius*1.35,Vector2.ONE*radius*2.7),false)
+	var frame:=Rect2(c-Vector2(w*1.48,h*1.36),Vector2(w*2.96,h*2.72))
+	preload("res://scripts/realm_shield.gd").paint(overlay,frame,maxi(0,team),tint)
+	if not text.is_empty():
+		var tab:=Rect2(c-Vector2(w*1.17,h*.21),Vector2(w*2.34,h*1.14))
+		overlay.draw_style_box(plate("warn" if hostile else "lit" if chosen else "normal"),tab)
+		c.y+=h*.38
 	if text.is_empty():
 		swords(c-Vector2(0,2*u),6.0*u,Color(1,.96,.86));return
 	var font:Font=host.game_hud.ui_bold;var size:=roundi((13 if text.length()<3 else 10)*u)

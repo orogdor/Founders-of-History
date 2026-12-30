@@ -79,6 +79,12 @@ vec3 reach_water(vec3 paint,float edge,vec2 atlas,vec3 profile,vec2 flow_dir,vec
 	ink+=vec3(.035,.073,.068)*tongues*(1.-silt*.72);
 	float lace=rapid*.34*tongues*(1.-silt*.79);
 	foam=max(lace,curls*broken_run*.72)*(1.-bank*.37);
+	// Submerged gravel shows through at the margin, with flecks of reflected sky
+	// breaking up over the current. Both maps use the same flow and ice mask.
+	float shallows=bank*split*(1.-silt*.66);
+	ink=mix(ink,vec3(.18,.34,.27),shallows*.31);
+	ink+=vec3(.065,.098,.12)*smoothstep(.59,.96,strokes.x)*detail*(1.-bank*.75);
+	foam=max(foam,shallows*detail*strokes.y*(.14+.27*rapid));
 	vec2 climate_uv=(atlas-vec2(-650.,-550.))/(50.*vec2(textureSize(river_climate,0)));
 	float heat=textureLod(river_climate,climate_uv,0.).a;
 	float summer=cos((founders_wind.w/4320.-1.5)*1.57079633);

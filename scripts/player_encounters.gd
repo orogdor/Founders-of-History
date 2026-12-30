@@ -138,8 +138,8 @@ static func hostile(site:Dictionary,raid:Dictionary,now:float)->bool:
 
 # Neutral guards can be deliberately targeted, never auto-acquired as
 # threats or bounty objectives. Honour truces and safe passage.
-static func challenge(site:Dictionary,now:float)->bool:
-	return site.get("kind") in ["orc","goblin"] and not site.get("cleared",false) and float(site.get("pacifiedUntil",0.))<=now and Rules.Frontier.standing(site,0,now)==0 and not Rules.Frontier.truce(site,0,now)
+static func challenge(site:Dictionary,now:float,structure:=false)->bool:
+	return site.get("kind") in ["orc","goblin"] and (structure or not site.get("cleared",false)) and float(site.get("pacifiedUntil",0.))<=now and Rules.Frontier.standing(site,0,now)==0 and not Rules.Frontier.truce(site,0,now)
 
 static func mythical(walker,out:Array,radius:float,allow_challenge:=false)->void:
 	var host=walker.host
@@ -213,11 +213,12 @@ func scan(walker,p:Dictionary,kind:="any",radius:=REACH)->Array:
 	return out
 
 static func alarm_camp(camp:Dictionary,now:float)->void:
+	camp.heroAlarmUntil=now+18.
+	if not Rules.alive(camp):return
 	camp.angerTeam=0
 	camp.erase("parleyUntil")
 	camp.get("repulses",{}).erase("0")
 	camp.discovered=true
-	camp.heroAlarmUntil=now+18.
 
 func wound(walker,entry:Dictionary,hp:float,now:float)->void:
 	var state:Dictionary=walker.host.game

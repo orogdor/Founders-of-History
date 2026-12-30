@@ -34,7 +34,9 @@ void fragment() {
 	float pebble=bank_noise(atlas*9.7+21.);
 	float pixel=max(length(dFdx(atlas)),length(dFdy(atlas)));
 	float close=1.-smoothstep(.03,.16,pixel);
-	float shore=UV2.x; // below 0 under water, 1.25 at the outer edge
+	float bends=dot(atlas,vec2(.38,.24))+1.4*sin(dot(atlas,vec2(.27,-.32)));
+	float width=mix(.36,1.,smoothstep(-1.,1.,sin(bends)));
+	float shore=UV2.x/width; // below 0 under water, 1.25 at the outer edge
 	float ford=clamp(UV2.y,0.,1.);
 	// Small tongues of shingle and turf, not broad clouds of one brown.
 	float ragged=(broad-.5)*.30+(gravel-.5)*.26+(pebble-.5)*.10*close;

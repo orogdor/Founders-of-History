@@ -380,14 +380,15 @@ func blocks_walker(x: float,z: float) -> bool:
 		var parent: Node3D=record.node.get_ref()
 		if not is_instance_valid(parent) or not parent.is_visible_in_tree():continue
 		for lair: Node3D in record.items.values():
-			if not is_instance_valid(lair) or not lair.name.begins_with("Lair_"):continue
-			if lair.name not in ["Lair_orc","Lair_goblin"]:continue
+			if not is_instance_valid(lair) or lair.is_queued_for_deletion():continue
+			var kind:=str(lair.get_meta("camp_kind",str(lair.name).trim_prefix("Lair_")))
+			if kind not in ["orc","goblin"]:continue
 			if Vector2(lair.global_position.x,lair.global_position.z).distance_squared_to(point)>36.*36.:continue
 			for structure: Node3D in lair.get_children():
-				var role:=str(structure.get_meta("village_role",""))
-				if role not in ["hall","home"]:continue
+				var role:=FolkCamp.role_of(structure)
+				if role not in ["hall","home"] or structure.has_meta("ruined"):continue
 				var p:=structure.to_local(Vector3(x,structure.global_position.y,z))
-				var limit: Vector2=FolkCamp.FOOT["%s_%s"%["orc" if lair.name=="Lair_orc" else "goblin",role]]
+				var limit: Vector2=FolkCamp.FOOT["%s_%s"%[kind,role]]
 				if absf(p.x)<limit.x and absf(p.z)<limit.y:return true
 	for handle: WeakRef in models:
 		var model: Node3D=handle.get_ref()
@@ -405,7 +406,7 @@ func refresh_overview() -> void:
 	for site: Dictionary in host.game.mythicWorld.sites:
 		if not seen(site):continue
 		var key:="site:%d"%int(site.id);keep[key]=true
-		var stamp:="%s:%s:%s:%s:%s"%[site.kind,site.age,site.settled,site.get("cleared",false),site.get("villageStyle","")]
+		var stamp:="%s:%s:%s:%s:%s:%d"%[site.kind,site.age,site.settled,site.get("cleared",false),site.get("villageStyle",""),int(site.get("ruinsRevision",0))]
 		if not overview_nodes.has(key) or overview_nodes[key].get_meta("stamp","")!=stamp:
 			if overview_nodes.has(key):overview_nodes[key].queue_free()
 			var marker:=Habitats.build(site,false);marker.set_meta("stamp",stamp);overview.add_child(marker);overview_nodes[key]=marker;marker.scale=Vector3.ONE*(SKETCH_SCALE if Village.has_life(site) else .045)
@@ -634,14 +635,14 @@ func refresh_detail(record: Dictionary) -> void:
 			if site.loot.is_empty():
 				for child in lair.get_children():
 					if child.name.begins_with("Treasure"):child.hide()
-		if not Rules.alive(site):continue
+		if not Rules.alive(site) and not Kin.has_homes(site):continue
 		var era:=Folk.period(site,host.game)
 		var metalwork:=knows_metal(site,era)
 		for i in site.members.size():
 			var travelling:=false
 			for raid: Dictionary in host.game.mythicWorld.raids:
 				if raid.site==site.id and int(raid.get("member",0))==i:travelling=true;break
-			if float(site.members[i].hp)<=0 or travelling:continue
+			if site.get("cleared",false) or float(site.members[i].hp)<=0 or travelling:continue
 			var actor_key:="actor:%d:%d:%d"%[int(site.id),i,int(site.age)];keep[actor_key]=true
 			# Keep the stable member key used by observation and selection. Goblins
 			# and trolls do not have a simulation age tick, so check the dress too.
@@ -708,7 +709,7 @@ func refresh_detail(record: Dictionary) -> void:
 func invite_kin() -> void:
 	while not kin_wanted.is_empty():
 		var want: Dictionary=kin_wanted.pop_front();var parent: Node3D=want.record.node.get_ref()
-		if parent==null or want.record.items.has(want.key) or not Rules.alive(want.site):continue
+		if parent==null or want.record.items.has(want.key) or not (Rules.alive(want.site) or Kin.has_homes(want.site)):continue
 		if want.period!=Folk.period(want.site,host.game) or want.settled!=want.site.settled or want.site.has("migration"):continue
 		add_kin(want.record,want.site,parent,int(want.i),want.key);return
 

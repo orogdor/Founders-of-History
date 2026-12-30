@@ -76,6 +76,18 @@ func _initialize()->void:
 	var events:=R.tick_research(game,100000.)
 	check(game.research[0].known==[pick] and events.back().get("chooseNext",false),"Manual completion stops and requests a decision")
 	game=realm()
+	var plan:Dictionary=game.research[0]
+	plan.autoContinue=false
+	plan.active="stone_tools"
+	plan.known.erase("stone_tools")
+	check(R.queue_research(game,0,"woodworking").has("ok"),"Queue a dependent topic manually")
+	plan.progress.stone_tools=R.research_cost(game,R.DATA.data.techs.stone_tools)
+	events=R.tick_research(game,1.)
+	check(plan.active=="woodworking" and not events.back().get("chooseNext",false),"Finish own plan before asking")
+	plan.progress.woodworking=R.research_cost(game,R.DATA.data.techs.woodworking)
+	events=R.tick_research(game,1.)
+	check(plan.active==null and events.back().get("chooseNext",false),"Ask after last explicit step")
+	game=realm()
 	game.research[0].autoContinue=true
 	print("AUTO_PICK ",pick)
 	for i in 26:advance(game)

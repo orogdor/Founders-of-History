@@ -93,6 +93,7 @@ func open()->void:
 	if here.is_empty():
 		host.update_status(tr("The ground is blocked. Clear space near the town hall.","player_hero"),false)
 		return
+	p.erase("localWalk")
 	w.tile=to
 	w.pos=here.foot
 	w.yaw=here.yaw

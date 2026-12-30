@@ -4124,3 +4124,55 @@ msgstr "Goblinite laager"
 msgctxt "player_hero"
 msgid "Camp alerted. Defeat the defenders."
 msgstr "Laagris anti häire. Alista kaitsjad."
+
+msgctxt "player_hero"
+msgid "Send to town"
+msgstr "Saada linna"
+
+msgctxt "player_hero"
+msgid "Hero selected · Right-click to move or choose a town."
+msgstr "Kangelane valitud · Liigu paremklõpsuga või vali linn."
+
+msgctxt "player_hero"
+msgid "No accessible route to this destination."
+msgstr "Sinna ei leidu läbitavat teed."
+
+msgid "Choose a destination for the unit."
+msgstr "Vali üksuse sihtkoht."
+
+msgid "Logic %.1f ms · peak %.1f ms · residents %.1f ms"
+msgstr "Loogika %.1f ms · tipp %.1f ms · elanikud %.1f ms"
+
+msgid "Resident routes · Vulkan %d · CPU %d"
+msgstr "Elanike teekonnad · Vulkan %d · CPU %d"
+
+msgid "Economy Vulkan batches %d"
+msgstr "Majanduse arvutusi Vulkaniga %d"
+
+msgctxt "player_hero"
+msgid "Hut"
+msgstr "Hütt"
+
+msgctxt "player_hero"
+msgid "Great hall"
+msgstr "Peamaja"
+
+msgctxt "player_hero"
+msgid "Larder"
+msgstr "Toiduait"
+
+msgctxt "player_hero"
+msgid "Storehouse"
+msgstr "Ladu"
+
+msgctxt "player_hero"
+msgid "Watchtower"
+msgstr "Vahitorn"
+
+msgctxt "player_hero"
+msgid "Destroyed %s."
+msgstr "Hävitatud on %s."
+
+msgctxt "player_hero"
+msgid "%s · %d / %d HP"
+msgstr "%s · %d / %d elupunkti"

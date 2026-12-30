@@ -61,7 +61,7 @@ func strike(result:Dictionary)->void:
 	if result.get("hit",false):
 		hit=.82
 		hit_critical=result.get("critical",false)
-		hit_line="" if result.get("kind")=="camp" else str(int(result.damage))+("!" if hit_critical else "")
+		hit_line=str(int(result.damage))+("!" if hit_critical else "")
 
 func advance(dt:float)->void:
 	for key:String in ["hit","pain","scar","announce_age"]:set(key,maxf(0.,float(get(key))-dt))

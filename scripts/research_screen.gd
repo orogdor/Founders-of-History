@@ -1018,6 +1018,9 @@ func _process(delta:float)->void:
 func notify_host()->void:
 	host.refresh_research_options()
 	host.update_research_status()
+	if choosing and host.game.research[0].active==null and not host.game.research[0].queue.is_empty():
+		var r:Dictionary=host.game.research[0]
+		Research.start_research(host.game,0,r.queue.front())
 	if choosing and host.game.research[0].active!=null:
 		close_screen()
 		return

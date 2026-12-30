@@ -55,7 +55,10 @@ void fragment() {
 		}
 	}
 	// Lit like the sea beside it: one surface by day, at dusk and at night.
-	NORMAL=normalize((VIEW_MATRIX*vec4(0.,1.,0.,0.)).xyz);
+	float close_up=1.-smoothstep(.025,.20,length(fwidth(water_position)));
+	vec2 ripple=sin(vec2(dot(water_position,vec2(17.,8.)),dot(water_position,vec2(-7.,21.)))+founders_wind.w*vec2(1.7,-2.1));
+	ripple*=close_up*(.032+.046*foam);
+	NORMAL=normalize((VIEW_MATRIX*vec4(ripple.x,1.,ripple.y,0.)).xyz);
 	float grazing=pow(1.-clamp(abs(dot(NORMAL,VIEW)),0.,1.),4.);
 	ALBEDO=mix(ALBEDO,vec3(.35,.50,.55),grazing*.42*(1.-foam));
 	ROUGHNESS=mix(.42,.66,foam);SPECULAR=.30;METALLIC=0.;

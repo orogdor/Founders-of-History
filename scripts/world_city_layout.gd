@@ -33,10 +33,10 @@ static func stamp(buildings: Array, age := 0) -> String:
 	var parts:=PackedStringArray()
 	for b in buildings:
 		if hidden_on_map(b.type, age) or float(b.get("hp",0))<=0 or b.get("virtual",false):continue
-		parts.append("%s:%s:%s:%s:%s" % [b.type,b.get("ready",false),roundi(float(b.x)),roundi(float(b.z)),b.get("buildingRotationV228",b.get("wallAngleV175",0))])
+		parts.append("%s:%s:%s:%s:%s" % [b.type,b.get("ready",false),snappedf(float(b.x),.01),snappedf(float(b.z),.01),b.get("buildingRotationV228",b.get("wallAngleV175",0))])
 		if (age<=1 or b.type in FortProfile.WALLS) and not b.get("ready",false):parts.append(str(progress_stage(b,age)))
 		if b.type in FortProfile.TYPES:parts.append(str([b.get("fortificationEra",age),b.get("fortificationFinish",0),b.get("woodFortTierV1757",1),hash(b.get("houseDesignV354",{}))]))
-		if age in [1,2] or b.get("houseDesignV354",{}).has("proportionsV1"):
+		if age in [1,2] or b.has("houseDesignV354"):
 			if not b.get("houseDesignV354",{}).is_empty():
 				parts.append(str(hash(b.houseDesignV354)))
 			if b.type=="field":parts.append(str([b.get("width",16),b.get("depth",16)]))
@@ -183,7 +183,9 @@ static func build(buildings: Array,origin: Vector3,height: Callable,tile:=Vector
 			mesh=CultureVenues.map_mesh(name.trim_prefix("culture:"),age)
 		else:
 			mesh=preload("res://scripts/shore_dock.gd").mesh() if name=="shore_pier" else PeriodLod.site_mesh(plans[name],kinds[name],age) if plans.has(name) else get_mesh(name) if age==0 else PeriodLod.mesh(clampi(age,1,6),name)
-		if mesh==null:continue
+		if mesh==null:
+			mesh=get_mesh("house")
+			plans.erase(name)
 		var bounds:=mesh.get_aabb();var divisor:=maxf(maxf(bounds.size.x,bounds.size.z),0.000001)
 		if age==2 and groups[name][0].building.type=="watchtower":divisor=maxf(divisor,bounds.size.y*.66)
 		var center:=Vector3(bounds.position.x+bounds.size.x/2.0,bounds.position.y,bounds.position.z+bounds.size.z/2.0)
@@ -193,7 +195,7 @@ static func build(buildings: Array,origin: Vector3,height: Callable,tile:=Vector
 		# this mesh's painted plaster, earth and timber vertex colors visible.
 		batch.use_colors = true
 		batch.mesh=mesh;batch.instance_count=groups[name].size()
-		var anchors:=PackedVector3Array();var growing:=PackedFloat32Array();var names:=[]
+		var anchors:=PackedVector3Array();var growing:=PackedFloat32Array()
 		for i in groups[name].size():
 			var item: Dictionary=groups[name][i];var b: Dictionary=item.building
 			var ready: bool=b.get("ready",false) or progress_stage(b,age)>=0;var scalar: float=float(item.size)*0.04*(1 if ready else 0.75)/divisor
@@ -210,9 +212,9 @@ static func build(buildings: Array,origin: Vector3,height: Callable,tile:=Vector
 				basis=basis.scaled_local(Vector3(float(b.get("width",16))/16.0,1.0,float(b.get("depth",16))/16.0))
 			var point:=Vector3(float(item.x)*0.04,0,float(item.z)*0.04)
 			point.y=float(height.call(origin+point))-float(height.call(origin))
-			names.append(key_of(b));anchors.append(point);growing.append(-1.7 if fortification else float(room.get(key_of(b),1.0)))
+			anchors.append(point);growing.append(-1.7 if fortification else float(room.get(key_of(b),1.0)))
 			var placement:=Transform3D(basis,point-basis*center)
-			if name.begins_with("metric:"):
+			if name.begins_with("metric:") and plans.has(name):
 				placement=metric_pose(plans[name],point,angle,ready,town.scale)
 			batch.set_instance_transform(i,placement)
 			if batch.use_colors:
@@ -221,7 +223,7 @@ static func build(buildings: Array,origin: Vector3,height: Callable,tile:=Vector
 			batch.set_instance_custom_data(i,Color(float(variant)/7.0,0,0,0))
 		var visual:=MultiMeshInstance3D.new()
 		visual.multimesh=batch
-		visual.set_meta("atlas_anchors",anchors);visual.set_meta("atlas_growth",growing);visual.set_meta("atlas_names",names)
+		visual.set_meta("atlas_anchors",anchors);visual.set_meta("atlas_growth",growing)
 		root.add_child(visual)
 	return root
 
@@ -238,7 +240,7 @@ static func add_waterfront(root:Node3D,buildings:Array,origin:Vector3,height:Cal
 		batch.transform_format=MultiMesh.TRANSFORM_3D
 		batch.mesh=preload("res://scripts/waterfront_models.gd").map_mesh(kind,age)
 		batch.instance_count=groups[kind].size()
-		var anchors:=PackedVector3Array();var growing:=PackedFloat32Array();var names:=[]
+		var anchors:=PackedVector3Array();var growing:=PackedFloat32Array()
 		for i in groups[kind].size():
 			var b:Dictionary=groups[kind][i]
 			var long:=float(b.get("edge",{}).get("l",1.))
@@ -246,11 +248,11 @@ static func add_waterfront(root:Node3D,buildings:Array,origin:Vector3,height:Cal
 			var point:=Vector3(float(b.x)*scale.x,0,float(b.z)*scale.z)
 			point.y=float(height.call(origin+point))-float(height.call(origin))
 			batch.set_instance_transform(i,Transform3D(basis,point))
-			anchors.append(point);growing.append(-1.25 if kind in Waterfront.LINES else float(room.get(key_of(b),1.)));names.append(key_of(b))
+			anchors.append(point);growing.append(-1.25 if kind in Waterfront.LINES else float(room.get(key_of(b),1.)))
 		var visual:=MultiMeshInstance3D.new()
 		visual.name="Waterfront_"+kind
 		visual.multimesh=batch
-		visual.set_meta("atlas_anchors",anchors);visual.set_meta("atlas_growth",growing);visual.set_meta("atlas_names",names)
+		visual.set_meta("atlas_anchors",anchors);visual.set_meta("atlas_growth",growing)
 		root.add_child(visual)
 
 static func add_fortifications(root:Node3D,buildings:Array,origin:Vector3,height:Callable,age:int,factor:float,room:Dictionary) -> void:
@@ -267,10 +269,9 @@ static func add_fortifications(root:Node3D,buildings:Array,origin:Vector3,height
 		var point:=Vector3(float(b.x)*scale.x,0,float(b.z)*scale.z);point.y=float(height.call(origin+point))-float(height.call(origin))
 		for visual:MeshInstance3D in model.get_children():
 			var key:=visual.mesh.get_instance_id()
-			if not groups.has(key):groups[key]={"mesh":visual.mesh,"transforms":[],"anchors":PackedVector3Array(),"growth":PackedFloat32Array(),"names":[]}
+			if not groups.has(key):groups[key]={"mesh":visual.mesh,"transforms":[],"anchors":PackedVector3Array(),"growth":PackedFloat32Array()}
 			groups[key].transforms.append(Transform3D(basis,point)*visual.transform)
 			groups[key].anchors.append(point)
-			groups[key].names.append(key_of(b))
 			groups[key].growth.append(-1.7 if b.type in FortProfile.WALLS or b.type in ["gatehouse","woodgate"] else -1.9)
 		model.free()
 	for group:Dictionary in groups.values():
@@ -278,7 +279,7 @@ static func add_fortifications(root:Node3D,buildings:Array,origin:Vector3,height
 		for i in group.transforms.size():batch.set_instance_transform(i,group.transforms[i])
 		var visual:=MultiMeshInstance3D.new()
 		visual.multimesh=batch
-		visual.set_meta("atlas_anchors",group.anchors);visual.set_meta("atlas_growth",group.growth);visual.set_meta("atlas_names",group.names)
+		visual.set_meta("atlas_anchors",group.anchors);visual.set_meta("atlas_growth",group.growth)
 		root.add_child(visual)
 
 ## Room for a building to grow on the zoomed-out map without touching a neighbour.
@@ -287,12 +288,15 @@ static func growth(buildings: Array,age: int) -> Dictionary:
 	for item:Dictionary in layout(buildings,age).list:
 		var b:Dictionary=item.building
 		if b.type=="field":continue
-		var half:=map_size(b.type,age)*.43
+		var half:=map_size(b.type,age)*.5
+		var plan:Dictionary=b.get("houseDesignV354",{})
+		if plan.has("proportionsV1"):
+			half=maxf(half,Vector2(plan.get("extentX",0.),plan.get("extentZ",0.)).length())
 		if b.type in FortProfile.WALLS+Waterfront.LINES:half=1.1
 		spots.append({"id":key_of(b),"at":Vector2(b.x,b.z),"half":half})
 	var out:Dictionary={}
 	for one:Dictionary in spots:
-		var room:=3.4
+		var room:=clampf(5.5/maxf(one.half,1.),1.05,1.42)
 		for other:Dictionary in spots:
 			if other==one:continue
 			room=minf(room,one.at.distance_to(other.at)/(one.half+other.half))
@@ -312,14 +316,13 @@ static func posed(source: Transform3D,anchor: Vector3,point: Vector3,scale: floa
 	return Transform3D(source.basis.scaled(size),point+(source.origin-anchor)*size)
 
 ## Draws the finished plan `scale` times its true size about `shift` (atlas units).
-static func pose(town: Node3D,scale: float,shift: Vector2,grow: float,limit: float,origin: Vector3,height: Callable,wet: Dictionary={}) -> void:
+static func pose(town: Node3D,scale: float,shift: Vector2,grow: float,limit: float,origin: Vector3,height: Callable) -> void:
 	var base_height:=float(height.call(origin));var move:=Vector3(shift.x*.04,0.0,shift.y*.04)
 	for child in town.get_children():
 		if not child is MultiMeshInstance3D or not child.has_meta("atlas_anchors"):continue
 		var batch:MultiMesh=child.multimesh
 		var anchors: PackedVector3Array=child.get_meta("atlas_anchors")
 		var room: PackedFloat32Array=child.get_meta("atlas_growth",PackedFloat32Array())
-		var names:Array=child.get_meta("atlas_names",[])
 		if not child.has_meta("atlas_original"):
 			var saved:=[]
 			for i in batch.instance_count:saved.append(batch.get_instance_transform(i))
@@ -327,8 +330,6 @@ static func pose(town: Node3D,scale: float,shift: Vector2,grow: float,limit: flo
 		var original:Array=child.get_meta("atlas_original")
 		for i in anchors.size():
 			var anchor:=anchors[i];var source: Transform3D=original[i]
-			if grow>.35 and i<names.size() and wet.has(names[i]):
-				batch.set_instance_transform(i,Transform3D(Basis.from_scale(Vector3.ONE*.00001),anchor));continue
 			var most:=room[i] if i<room.size() else 1.0
 			var point:=Vector3(anchor.x*scale,0.0,anchor.z*scale)+move
 			point.y=float(height.call(origin+point))-base_height

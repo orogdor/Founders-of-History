@@ -421,6 +421,7 @@ func grow_flowers(made:Array,key:Vector2i,cover:Node,free:PackedFloat32Array,hig
 		var world:Vector2=cover.tile_origin+origin+at
 		var drift:=.5+.5*sin(world.x*.31+1.7*sin(world.y*.19))*sin(world.y*.27+1.3*sin(world.x*.13))
 		if roll>.05+.62*smoothstep(.42,.80,drift)*(1.4-tall):continue
+		if cover.on_cleared_way(origin+at):continue
 		var name_:String=(Wild.WOODLAND if cover.woods else Wild.MEADOW)[flower_at(world,other)]
 		if not lists.has(name_):lists[name_]=PackedFloat32Array()
 		var y:=lerpf(lerpf(high[k],high[k+1],f.x),lerpf(high[k+STEPS+1],high[k+STEPS+2],f.x),f.y)
@@ -474,6 +475,7 @@ func grow(key:Vector2i,cover:Node)->Array:
 			var open:=lerpf(lerpf(free[k],free[k+1],fu),lerpf(free[k+STEPS+1],free[k+STEPS+2],fu),fw)
 			if r.randf()>open:continue
 			if minf(minf(free[k],free[k+1]),minf(free[k+STEPS+1],free[k+STEPS+2]))<=0. and cover.grass_left((origin+Vector2(u,w)*step).clamp(-EDGE,EDGE))<=0.:continue
+			if cover.on_cleared_way(origin+Vector2(u,w)*step):continue
 			var world:Vector2=cover.tile_origin+origin+Vector2(u,w)*step
 			# Swards, not an even lawn: length and hue drift over metres.
 			var drift:=.5+.5*sin(world.x*.31+1.7*sin(world.y*.19))*sin(world.y*.27+1.3*sin(world.x*.13))

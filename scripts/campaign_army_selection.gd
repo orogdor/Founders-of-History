@@ -20,15 +20,22 @@ func pick(host:Node,at:Vector2,additive:bool,area:bool)->bool:
 	var nearest:=18.0
 	var found:Array[int]=[]
 	for i:int in host.army_markers:
+		if i<0 or i>=host.game.armies.size():continue
+		var marker:Node3D=host.army_markers[i]
+		if not is_instance_valid(marker) or not marker.is_visible_in_tree():continue
 		var group:Dictionary=host.game.armies[i]
 		if int(group.team)!=0 or group.get("embarked")!=null:continue
-		var point:Vector3=host.army_markers[i].position+Vector3.UP*.28
+		var point:=marker.global_position
 		if host.camera.is_position_behind(point):continue
 		var pixel:Vector2=host.camera.unproject_position(point)
+		var u:=clampf(host.get_viewport().get_visible_rect().size.y/900.,.72,1.7)*(1.-.16*smoothstep(70.,190.,host.zoom))
+		var shield:Vector2=host.camera.unproject_position(point+Vector3.UP*.62*marker.scale.y)-Vector2(0,13.5*u)
 		if area:
-			if rect.has_point(pixel):found.append(i)
-		elif pixel.distance_to(at)<nearest:
-			nearest=pixel.distance_to(at);found.assign([i])
+			if rect.intersects(Rect2(pixel,shield-pixel).abs().grow(2.)):found.append(i)
+		else:
+			var distance:=Geometry2D.get_closest_point_to_segment(at,pixel,shield).distance_to(at)
+			if distance<nearest:
+				nearest=distance;found.assign([i])
 	if found.is_empty():
 		if area and not additive:ids.clear();host.selected_entity="tile";host.update_army_markers()
 		return area
@@ -52,6 +59,6 @@ func mark(icon:Node3D,selected:bool)->void:
 	if selected and ring==null:
 		if ring_mesh==null:
 			ring_mesh=TorusMesh.new();ring_mesh.inner_radius=.48;ring_mesh.outer_radius=.54;ring_mesh.rings=24;ring_mesh.ring_segments=5
-			var mat:=StandardMaterial3D.new();mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;mat.albedo_color=Color("aedfbd");ring_mesh.material=mat
+			var mat:=StandardMaterial3D.new();mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;mat.no_depth_test=true;mat.albedo_color=Color("ffce66");ring_mesh.material=mat
 		ring=MeshInstance3D.new();ring.name="SelectionRing";ring.mesh=ring_mesh;ring.position.y=.065;icon.add_child(ring)
 	if ring!=null:ring.visible=selected

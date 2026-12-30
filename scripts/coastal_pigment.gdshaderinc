@@ -29,9 +29,15 @@ float coastal_band(vec2 p) {
 }
 
 // Headlands, pocket beaches and broad flats share the same atlas coordinates in both views.
+float beach_factor(vec2 p) {
+	float bend=dot(p,vec2(.127,.081))+founders_coast_phase;
+	float pocket=sin(bend+1.6*sin(dot(p,vec2(-.087,.115))))+.46*sin(dot(p,vec2(.24,-.26)));
+	return mix(.34,1.,smoothstep(-1.12,1.08,pocket));
+}
+
 float coastal_width(vec2 p) {
 	float s=founders_coast_phase;
-	return 1.0+.39*sin(dot(p,vec2(.0063,.0091))+s)+.21*sin(dot(p,vec2(.018,-.011))-s*.73);
+	return beach_factor(p)*(1.0+.39*sin(dot(p,vec2(.0063,.0091))+s)+.21*sin(dot(p,vec2(.018,-.011))-s*.73));
 }
 
 float coastal_bedrock(vec2 p) {

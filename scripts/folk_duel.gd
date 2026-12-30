@@ -8,7 +8,16 @@ static func offset(bone:String,profile:String,t:float,sign_:float)->Vector3:
 	var brace:=smoothstep(.0,.18,t)*(1.-smoothstep(.24,.45,t))
 	var hit:=smoothstep(.22,.47,t)*(1.-smoothstep(.53,.87,t))
 	var follow:=smoothstep(.47,.67,t)*(1.-smoothstep(.72,1.,t))
-	var sweep:=sign_*(follow-brace)
+	var drive:=smoothstep(.23,.48,t)*(1.-smoothstep(.48,.66,t))
+	var settle:=smoothstep(.56,.71,t)*(1.-smoothstep(.72,.99,t))
+	var sweep:=sign_*(follow-brace+.31*drive-.16*settle)
+	# Delay the weapon hand slightly behind the torso, then check the
+	# wrist and bring the head back to the opponent during recovery.
+	if bone=="hand_r":
+		var bias:=-.13 if profile=="rider" else .19 if profile=="giant" else 0.
+		return Vector3(bias*hit+.12*(brace-settle),-.09*sign_*drive,.075*sign_*settle)
+	if bone=="neck_01" and profile=="foot":
+		return Vector3(-.08*drive,-.14*sweep,.045*settle)
 	match profile:
 		"rider": # plant the shield, hook upwards, turn out of the charge
 			match bone:
@@ -18,7 +27,6 @@ static func offset(bone:String,profile:String,t:float,sign_:float)->Vector3:
 				"upperarm_l":return Vector3(-.3*brace,.14*hit,0)
 				"upperarm_r":return Vector3(.20*brace-.46*hit,.13*follow,-.14*hit)
 				"lowerarm_r":return Vector3(-.11*hit,0,-.18*brace)
-				"hand_r":return Vector3(-.13*hit,0,0)
 		"giant": # duck under a high swing, cut at the knee, raise guard
 			match bone:
 				"spine_01":return Vector3(.26*brace+.24*hit,.24*sweep,-.21*brace)
@@ -27,7 +35,6 @@ static func offset(bone:String,profile:String,t:float,sign_:float)->Vector3:
 				"upperarm_l":return Vector3(-.46*(brace+follow),0,.22*brace)
 				"upperarm_r":return Vector3(.42*hit,.29*sweep,.12*hit)
 				"lowerarm_r":return Vector3(.14*hit,.10*sweep,0)
-				"hand_r":return Vector3(.19*hit,0,0)
 		"foot": # short diagonal cut behind the shield
 			match bone:
 				"spine_01":return Vector3(.11*hit,.20*sweep,0)

@@ -89,6 +89,9 @@ func run()->void:
 	defence()
 	recovery()
 	creatures()
+	remaining_goblin()
+	camp_damage()
+	camp_models()
 	outrider()
 	cleanup()
 	print("PLAYER_COMBAT checks=%d failures=%d"%[checks,failures])
@@ -583,6 +586,109 @@ func creatures()->void:
 	check(hp==Enemies.Rules.health(sleeping) and not blow.has("kill"),"a hut cannot award a kill or hurt people behind cover")
 	sleeping.truceUntil={"0":200.}
 	check(c.target(w,p,stats).is_empty(),"no provoking through a protected hut")
+
+func remaining_goblin()->void:
+	setup()
+	var camp:=Enemies.Rules.new_site("goblin",22,w.current_tile(),123,1)
+	host.game.mythicWorld.sites.append(camp)
+	for i in 3:
+		var actor:=Node3D.new()
+		view.add_child(actor)
+		actor.position=Vector3(i*4.,0.,-1.5)
+		actor.set_meta("actor",{"raid":false,"site":camp,"member":i})
+		host.mythic_world.models.append(weakref(actor))
+	stats.damage=120.
+	for i in 2:
+		w.pos.x=i*4.
+		host.game.time+=3.
+		var blow:Dictionary=c.attack(w,p,stats)
+		check(blow.get("kill")=="monster" and blow.id=="camp:22:%d"%i,"individual goblin killed")
+	check(not camp.cleared and Enemies.Rules.home_members(host.game,camp).size()==1,"surviving defender remains")
+	w.pos.x=8.
+	check(c.target(w,p,stats).get("id")=="camp:22:2","third goblin still targetable")
+	check(advance(.14).has("incoming"),"last guard fights back")
+
+func camp_damage()->void:
+	setup()
+	var camp:=Enemies.Rules.new_site("goblin",21,w.current_tile(),123,1)
+	host.game.mythicWorld.sites.append(camp)
+	var lair:=Node3D.new()
+	# Streamed lairs need not retain the original Godot node name.
+	lair.set_meta("camp_kind","goblin")
+	view.add_child(lair)
+	var hut:=Node3D.new()
+	hut.position.z=-2.5
+	lair.add_child(hut)
+	Myths.FolkCamp.identify(hut,camp,"home","extra:0")
+	host.mythic_world.detail_tiles=[{"node":weakref(view),"items":{"lair:21":lair}}]
+	var hp:=Enemies.Rules.health(camp)
+	var xp:=int(p.xp)
+	stats.damage=35.
+	var hit:Dictionary=c.attack(w,p,stats)
+	check(hit.get("damage")==35 and hit.get("hp")==65. and hit.get("max")==100,"individual hut damage")
+	check(Enemies.Rules.health(camp)==hp and not hit.has("kill"),"no damage through hut")
+	check(c.attack(w,p,stats).is_empty(),"building hits obey cooldown")
+	camp=JSON.parse_string(JSON.stringify(camp))
+	host.game.mythicWorld.sites[0]=camp
+	check(c.target(w,p,stats).get("hp")==65.,"damage survives loading")
+	Enemies.Rules.hurt(camp,hp)
+	check(camp.cleared and not Enemies.Rules.alive(camp),"defenders all down")
+	for remaining in [30.,0.]:
+		host.game.time+=3.
+		p.stamina=100.
+		hit=c.attack(w,p,stats)
+		check(hit.get("hp")==remaining and not hit.has("kill"),"attack abandoned dwelling")
+	check(hut.has_meta("ruined") and c.target(w,p,stats).is_empty(),"no further hits on rubble")
+	check(not Sight.camp_blocks(host.mythic_world,Vector3.UP,Vector3(0,1,-6)),"ruin no longer provides cover")
+	check(int(p.xp)==xp and camp.cleared,"no rewards or new guards for breaking walls")
+	var rebuilt:=Node3D.new()
+	Myths.FolkCamp.identify(rebuilt,camp,"home","extra:0")
+	check(rebuilt.has_meta("ruined"),"rubble survives tile change")
+	rebuilt.free()
+	var other:=Node3D.new()
+	other.position.z=-2.5
+	lair.add_child(other)
+	Myths.FolkCamp.identify(other,camp,"home","plot:4")
+	check(c.target(w,p,stats).get("hp")==100.,"neighbour hut intact")
+
+func camp_models()->void:
+	const Habitats=preload("res://scripts/mythic_habitats.gd")
+	const Kin=preload("res://scripts/folk_kin.gd")
+	for style in ["sod","stilt"]:
+		setup()
+		var camp:=Enemies.Rules.new_site("goblin",23,w.current_tile(),123,1)
+		camp.villageStyle=style
+		host.game.mythicWorld.sites.append(camp)
+		var lair:=Habitats.build(camp,true)
+		lair.rotation.y=.17
+		view.add_child(lair)
+		host.mythic_world.detail_tiles=[{"node":weakref(view),"items":{"lair:23":lair}}]
+		var ids:={}
+		for house:Node3D in lair.get_children():
+			if not house.has_meta("plot_id"):continue
+			var key:String=house.get_meta("plot_id")
+			check(not ids.has(key),"unique plot "+key)
+			ids[key]=true
+			var box:=Myths.FolkCamp.bounds(house,"goblin",Myths.FolkCamp.role_of(house))
+			var start:=house.to_global(Vector3(0.,box.end.y*.53,box.end.z+.8))
+			w.pos=start-Vector3.UP*1.49
+			var dir:Vector3=-house.global_basis.z.normalized()
+			w.yaw=atan2(-dir.x,-dir.z)
+			w.pitch=asin(dir.y)
+			host.game.time+=3.
+			p.stamina=100.
+			var blow:Dictionary=c.attack(w,p,stats)
+			check(blow.get("id")=="lair:23:"+key and blow.get("damage",0)>0,style+" contact "+key)
+		check(ids.size()>=7 and camp.buildingHp.size()==ids.size(),style+" all buildings hittable")
+		Enemies.Rules.hurt(camp,Enemies.Rules.health(camp))
+		var place:=Enemies.Rules.VillageLife.layout(camp)
+		var elder:={"role":"elder","child":false}
+		check(Kin.has_homes(camp),"families keep homes")
+		check(Kin.plan(camp,3,elder,host.game.time,place).get("alarm",false),"shelter during alarm")
+		check(Kin.plan(camp,3,elder,host.game.time+20.,place).act!="sleep","adult comes out after alarm")
+		camp.buildingHp["plot:5"]=0.
+		check(Kin.shelter(camp,place,3)!=place.beds[1],"no shelter in ruins")
+		print("CAMP ",style," struck ",ids.keys())
 
 func outrider()->void:
 	setup()

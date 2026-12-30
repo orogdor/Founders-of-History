@@ -24,6 +24,22 @@ const PLAY:={
 	"troll":["fire","stomp","rummage","follow","throw","fire","sniff","follow"]}
 const TURN:=38.
 
+# A defeated garrison is not the population. Civilian figures keep living in
+# the remaining dwellings without reviving the site or adding combat strength.
+static func has_homes(site:Dictionary)->bool:
+	if site.get("kind")!="goblin":return false
+	var hp:Dictionary=site.get("buildingHp",{})
+	for plot in ["plot:4","plot:5","plot:6","plot:0"]:
+		if float(hp.get(plot,1.))>0.:return true
+	return false
+
+static func shelter(site:Dictionary,place:Dictionary,i:int)->Vector2:
+	var beds:Array=place.beds
+	for offset in beds.size():
+		var bed:=posmod(i+1+offset,beds.size())
+		if float(site.get("buildingHp",{}).get("plot:%d"%(4+bed),1.))>0.:return beds[bed]
+	return place.get("hall",place.fire)
+
 static func people(site: Dictionary) -> Array:
 	var kind:=str(site.get("kind",""));var out: Array=[]
 	if not HOUSEHOLD.has(kind) or not Folk.has(kind):return out
@@ -75,11 +91,18 @@ static func pot_side(place: Dictionary,pot: Vector2) -> Vector2:
 
 ## What one of the family does now, seen from the middle of the camp. Follows from the hour alone.
 static func plan(site: Dictionary,i: int,who: Dictionary,now: float,place: Dictionary,spots: Dictionary={}) -> Dictionary:
-	var kind:=str(site.kind);var fire: Vector2=place.fire;var beds: Array=place.beds;var home: Vector2=beds[(i+1)%beds.size()]
+	var kind:=str(site.kind);var fire: Vector2=place.fire;var beds: Array=place.beds;var home:=shelter(site,place,i)
 	var life:={"act":"rest","goal":home,"face":fire,"clip":"idle","rate":1.,"speed":.86,"stride":"walk","loaded":false}
-	if site.phase in ["alert","attack"]:
+	if site.phase in ["alert","attack"] or float(site.get("heroAlarmUntil",0.))>now:
 		life.act="sleep";life.clip="listen" if kind=="troll" else "idle";life.speed=2.5;life.stride="run";life.alarm=true
 		if kind=="troll":life.goal=beds[0]
+		return life
+	# An unguarded household keeps an adult outside even during the day.
+	# This is a civilian lookout, never a new combatant.
+	if kind=="goblin" and site.phase=="defeated" and who.role=="elder":
+		life.goal=gap(place,kind,i)
+		life.face=place.lookout
+		life.clip="listen"
 		return life
 	var h:=hour(now,i)
 	if asleep(kind,h,who.child):life.act="sleep";life.clip="slumber";life.rate=.8;life.face=home+Vector2(0,1);return life
@@ -188,7 +211,8 @@ static func cub(site: Dictionary,life: Dictionary,now: float,place: Dictionary,s
 static func step(world: Node,model: Node3D,record: Dictionary,stopped: bool,delta: float) -> void:
 	var context: Dictionary=model.get_meta("kin");var site: Dictionary=context.site;var kind:=str(site.kind);var i:=int(context.i);var now:=float(world.host.game.time);var who: Dictionary=context.who
 	var survey: Variant=record.get("surveys",{}).get(site.id);var camera:=model.get_viewport().get_camera_3d() if model.is_inside_tree() else null
-	if survey!=null and not survey.valid or str(site.phase) not in ["idle","away","alert","attack"] or site.has("migration") or camera!=null and camera.global_position.distance_squared_to(model.global_position)>FAR*FAR and model.has_meta("motion_started"):
+	var settled:bool=str(site.phase) in ["idle","away","alert","attack"] or (site.phase=="defeated" and has_homes(site))
+	if survey!=null and not survey.valid or not settled or site.has("migration") or camera!=null and camera.global_position.distance_squared_to(model.global_position)>FAR*FAR and model.has_meta("motion_started"):
 		if model.visible:model.hide()
 		return
 	if not model.visible:model.show();model.remove_meta("motion_started")

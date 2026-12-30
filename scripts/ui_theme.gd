@@ -356,6 +356,22 @@ static func build() -> Theme:
 	theme.set_color("font_unselected_color","TabContainer",TEXT_DIM)
 	theme.set_color("font_hovered_color","TabContainer",TEXT)
 	theme.set_constant("side_margin","TabContainer",0)
+	# Paint native lists and selectors with the same enamel and metalwork as the HUD.
+	theme.set_stylebox("panel","Panel",card("normal",0,0))
+	theme.set_stylebox("panel","PanelContainer",card("normal",0,0))
+	for kind in ["Tree","ItemList"]:
+		theme.set_stylebox("panel",kind,field())
+		theme.set_stylebox("focus",kind,focus)
+		theme.set_stylebox("selected",kind,card("lit",2,1))
+		theme.set_stylebox("selected_focus",kind,card("lit",2,1))
+		theme.set_stylebox("hovered",kind,card("normal",2,1))
+		theme.set_color("font_color",kind,TEXT)
+		theme.set_color("font_selected_color",kind,GOLD_BRIGHT)
+		theme.set_constant("v_separation",kind,6)
+	for kind in ["Label","Button","OptionButton","MenuButton"]:
+		theme.set_color("font_shadow_color",kind,Color(.02,.012,.008,.54))
+		theme.set_constant("shadow_offset_x",kind,0)
+		theme.set_constant("shadow_offset_y",kind,1)
 	# Vihjed
 	theme.set_stylebox("panel","TooltipPanel",tip())
 	theme.set_color("font_color","TooltipLabel",TEXT)

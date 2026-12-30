@@ -4,6 +4,8 @@ extends RefCounted
 const Drops=preload("res://scripts/player_drops.gd")
 const Kit=preload("res://scripts/player_kit.gd")
 const Sight=preload("res://scripts/player_sight.gd")
+const Camp=preload("res://scripts/folk_camp.gd")
+const STRUCTURE_NAMES:={"home":"Hut","hall":"Great hall","craft":"Workshop","food":"Larder","materials":"Storehouse","tower":"Watchtower"}
 const Encounters=preload("res://scripts/player_encounters.gd")
 const Shifts=preload("res://scripts/resident_shifts.gd")
 const DODGE_COST:=19.
@@ -189,18 +191,19 @@ func camp_target(walker,from:Vector3,ray:Vector3,reach:float)->Dictionary:
 	var contact:=Sight.camp_contact(host.mythic_world,from,from+ray*(reach+5.))
 	if contact.is_empty():return {}
 	var site:=Encounters.Rules.site_by_id(host.game,contact.site)
-	if not Encounters.challenge(site,host.game.time) or not Encounters.Rules.alive(site):return {}
+	if not Encounters.challenge(site,host.game.time,true):return {}
+	if Camp.ruined(site,contact.plot):return {}
 	var tile:=Encounters.Rules.tile(site)
 	if tile!=walker.current_tile() and not Encounters.known(host,tile):return {}
 	var impact:Vector3=contact.position
-	if contact.distance<.05 or not sight.reaches(from,impact-ray*.04,walker):return {}
-	var capacity:=0.
-	for guard:Dictionary in site.members:capacity+=float(guard.maxHp)
+	if contact.distance>.05 and not sight.reaches(from,impact-ray*.04,walker):return {}
+	var maximum:=Camp.durability(site.kind,contact.role)
 	var label:=t("Orc camp") if site.kind=="orc" else t("Goblin camp")
-	return {"entry":{"kind":"camp","site":site},"impact":impact,
-		"shown":{"kind":"camp","id":"lair:%s"%site.id,"name":label,"position":impact,
-		"hp":Encounters.Rules.health(site),"max":capacity,"reach":contact.distance<=reach,
-		"neutral":not Encounters.hostile(site,{},host.game.time),"distance":contact.distance}}
+	label+=" · "+t(STRUCTURE_NAMES[contact.role])
+	return {"entry":{"kind":"camp","site":site,"plot":contact.plot,"house":contact.house},"impact":impact,
+		"shown":{"kind":"camp","id":"lair:%s:%s"%[site.id,contact.plot],"name":label,"position":impact,
+		"hp":float(site.get("buildingHp",{}).get(contact.plot,maximum)),"max":maximum,"reach":contact.distance<=reach,
+		"neutral":Encounters.Rules.alive(site) and not Encounters.hostile(site,{},host.game.time),"distance":contact.distance}}
 
 # The ring shares the actual deadline. A different weapon selected before
 # the first strike recovers must not shorten the ring or extend it.
@@ -237,10 +240,20 @@ func attack(walker,p:Dictionary,stats:Dictionary)->Dictionary:
 	var entry:Dictionary=aimed.entry
 	answer.position=aimed.impact
 	if entry.kind=="camp":
-		Encounters.alarm_camp(entry.site,now)
+		var site:Dictionary=entry.site
+		Encounters.alarm_camp(site,now)
 		encounters.scan_at=0.
-		answer.damage=0
-		answer.message=t("Camp alerted. Defeat the defenders.")
+		# The wall has its own health. It awards no kill, loot or combat XP.
+		if not site.has("buildingHp"):site.buildingHp={}
+		answer.damage=mini(ceili(answer.hp),maxi(1,roundi(stats.damage)))
+		answer.hp=maxf(0.,answer.hp-answer.damage)
+		site.buildingHp[entry.plot]=answer.hp
+		if answer.hp<=0.:
+			Camp.collapse(entry.house)
+			site.ruinsRevision=int(site.get("ruinsRevision",0))+1
+			answer.message=t("Destroyed %s.")%answer.name
+		else:
+			answer.message=t("%s · %d / %d HP")%[answer.name,ceili(answer.hp),int(answer.max)]
 		return answer
 	var high:=float(aimed.impact.y)-float(entry.position.y)
 	answer.critical=bool(stats.ranged) and high>maxf(.14,float(entry.span)*.62)

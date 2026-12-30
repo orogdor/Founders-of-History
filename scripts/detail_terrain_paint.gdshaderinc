@@ -229,7 +229,7 @@ vec3 paint_detail(vec4 local_ground, vec2 point, vec2 surface_tile, float surfac
  float turf_field=sin(point.x*.083+1.9*sin(point.y*.051))*sin(point.y*.097+1.7*sin(point.x*.043));
  float beach_turf=smoothstep(-.10,.26,turf_field*.55+(.32-coast_info.r)*5.0+(brush-.5)*.42+(fine-.5)*.30+(n(point*.47+vec2(3.,8.))-.5)*.75)*smoothstep(.55,.80,raw_height);
  // The banks of a mouth carry the beach upstream, and no lawn lies under water.
- vec2 wet_edge=mix(vec2(.86,1.50),vec2(.55,1.04),proximity);
+ vec2 wet_edge=beach_factor(atlas)*mix(vec2(.86,1.50),vec2(.55,1.04),proximity);
  sand=max(sand,1.-smoothstep(wet_edge.x,wet_edge.y,raw_height+shore_variation*.30+(brush-.5)*.34));
  sand*=1.-.94*beach_turf;
  float relief=mix(0.5,ground.a,near_amount)+chip_relief;

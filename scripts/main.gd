@@ -14,6 +14,7 @@ const HeroQuests=preload("res://scripts/hero_quests.gd")
 const HeroQuestWindow=preload("res://scripts/hero_quest_window.gd")
 const HeroQuestView=preload("res://scripts/hero_quest_view.gd")
 const HeroLedger=preload("res://scripts/hero_ledger.gd")
+const PlayerMap=preload("res://scripts/player_map.gd")
 const JourneyUI=preload("res://scripts/player_travel.gd")
 const Heroes=preload("res://scripts/roaming_heroes.gd")
 const CartThefts=preload("res://scripts/cart_thefts.gd")
@@ -426,6 +427,7 @@ var wall_preview: Node3D
 var district_agents: Dictionary={}
 var detail_unit_navs: Dictionary={}
 var detail_unit_source: int=-1
+var selected_unit_record:Dictionary={}
 var detail_unit_order:=false
 var detail_district: Dictionary={}
 var house_designer_layer: CanvasLayer
@@ -1687,6 +1689,19 @@ func select_army_for_ui(index: int) -> void:
 	update_status("Army selected.")
 
 func focus_selected_entity() -> void:
+	if selected_entity=="player_hero" and PlayerMap.ready(game.get("playerHero",{})):
+		var p:Dictionary=game.playerHero
+		var cell:=PlayerMap.Journey.tile_of(p.location)
+		if detail_mode and cell!=(selected if detail_inspection else player):
+			toggle_detail()
+			selected_entity="player_hero"
+		if detail_mode:camera_target=Vector3(p.location.get("x",0.),0.,p.location.get("z",0.))
+		else:
+			camera_target=hero_markers.player.position if is_instance_valid(hero_markers.get("player")) else cell_position(cell)+Vector3(1.,0.,1.)
+			world_camera_target=camera_target
+			selected=cell
+		update_camera()
+		return
 	if detail_mode:
 		if selected_entity=="detail_unit" and detail_root!=null:
 			var travellers:Variant=detail_root.get_node_or_null("DetailTravellers")
@@ -1830,7 +1845,7 @@ func update_landmark_markers() -> void:
 	if detail_mode:return
 	var parts: Array[String]=[]
 	for landmark in game.get("landmarks",[]):
-		parts.append("%s:%s:%s:%s" % [landmark.id,landmark.get("claimedBy"),landmark.get("villageEconomy",{}).get("stage",0),landmark.get("destroyedV276",false)])
+		parts.append("%s:%s:%s:%s" % [landmark.id,landmark.get("claimedBy"),[landmark.get("villageEconomy",{}).get("stage",0),landmark.get("villageEconomy",{}).get("profile",""),landmark.c,landmark.r],landmark.get("destroyedV276",false)])
 	for city in game.get("cities",[]):parts.append("city:%s:%s:%s:%s" % [city.id,city.team,city.c,city.r])
 	var stamp: String=str(game.seed)+":"+str(game.get("visionRevision",0))+":"+str(reveal_all)+":"+str(game.ages)+":"+"|".join(parts)
 	if stamp==landmark_stamp:return
@@ -1855,10 +1870,12 @@ func update_landmark_markers() -> void:
 		var icon: Node3D=landmark_markers[key]
 		icon.set_meta("tile",Vector2i(int(landmark.c),int(landmark.r)))
 		var position:=cell_position(Vector2i(int(landmark.c),int(landmark.r)))+Vector3(1,0,1)
-		if int(icon.get_meta("age",-2))!=age or int(icon.get_meta("village_stage",-1))!=stage:
+		var profile_key:=str(landmark.get("villageEconomy",{}).get("profile",""))+":"+tile
+		if int(icon.get_meta("age",-2))!=age or int(icon.get_meta("village_stage",-1))!=stage or icon.get_meta("profile_key",profile_key)!=profile_key:
 			towns_changed.append(Vector2i(int(landmark.c),int(landmark.r)))
 			for child in icon.get_children():icon.remove_child(child);child.queue_free()
 			WorldMarkerModels.add_landmark(icon,landmark,false);icon.set_meta("age",age);icon.set_meta("village_stage",stage)
+		icon.set_meta("profile_key",profile_key)
 		if age>=0 and icon.get_node_or_null("TownBuildings")==null:
 			var homes:Array=Discoveries.village_layout(landmark);var at:=Vector2i(int(landmark.c),int(landmark.r))
 			var village:=WorldCityLayout.build(homes,position,world_marker_height,at,age)
@@ -1871,7 +1888,7 @@ func update_landmark_markers() -> void:
 			label.text=str(Discoveries.VILLAGE_PROFILES.get(profile,{}).get("name","Merchant village"))
 		elif label!=null and landmark.get("ruinResolution")=="preserved":label.text="Preserved ruins"
 		icon.position=position+Vector3(0,world_marker_height(position),0)
-		icon.scale=Vector3.ONE*(0.76 if landmark.get("ruinResolution")!="preserved" and landmark.get("claimedBy")!=null else 1.0)
+		icon.scale=Vector3.ONE*(0.76 if age<0 and landmark.get("ruinResolution")!="preserved" and landmark.get("claimedBy")!=null else 1.0)
 	for key in landmark_markers.keys():
 		if not active.has(key):
 			towns_changed.append(landmark_markers[key].get_meta("tile",Vector2i(-100,-100)))
@@ -2206,7 +2223,7 @@ func update_hero_commission_views() -> void:
 
 func update_hero_markers() -> void:
 	var visible_heroes: Dictionary={}
-	preload("res://scripts/player_map.gd").show(self,visible_heroes)
+	PlayerMap.show(self,visible_heroes)
 	for hero: Dictionary in Heroes.heroes(game):
 		if JourneyUI.aboard(game,hero):continue
 		var tile := Vector2i(int(hero.c),int(hero.r))
@@ -2337,9 +2354,10 @@ func update_army_markers() -> void:
 			var scout_pose:Dictionary=army.scoutDetailPoseV240
 			if int(scout_pose.get("c",-1))==int(army.c) and int(scout_pose.get("r",-1))==int(army.r):pos+=Vector3(float(scout_pose.x)*CELL_SIZE/225.0,0,float(scout_pose.z)*CELL_SIZE/195.0)
 		var icon: MeshInstance3D=army_markers[i]
-		if str(icon.get_meta("kind",""))!=kind or int(icon.get_meta("upgrade",-1))!=upgrade:
+		if str(icon.get_meta("kind",""))!=kind or int(icon.get_meta("upgrade",-1))!=upgrade or int(icon.get_meta("team",army.team))!=int(army.team):
 			for child in icon.get_children():icon.remove_child(child);child.queue_free()
 			WorldMarkerModels.add_people(icon,kind,int(army.team),upgrade);icon.set_meta("kind",kind);icon.set_meta("upgrade",upgrade)
+		icon.set_meta("team",army.team)
 		var world_pos:=pos+Vector3(CELL_SIZE/2,0,CELL_SIZE/2)
 		icon.position=world_pos+Vector3(0,world_marker_height(world_pos),0)
 		campaign_pick.mark(icon,selected_entity=="army" and int(army.team)==0 and campaign_pick.ids.has(int(army.get("id",0))))
@@ -2816,14 +2834,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		if timber_size_active() and event.keycode==KEY_T:toggle_wall_tier();get_viewport().set_input_as_handled();return
 		match event.keycode:
 			KEY_M:
-				if selected_entity=="detail_unit":detail_unit_order=true;update_status("Choose the unit's destination on the detail map.")
+				if selected_entity in ["player_hero","detail_unit"]:detail_unit_order=true;update_status(tr("Choose a destination for the unit."))
 				elif selected_entity=="army":begin_army_order()
 				elif selected_entity=="ship":begin_ship_order()
 				elif selected_entity=="settler":begin_settler_order()
 				else:update_status("First choose a settler or an army.")
 			KEY_V:army_command_mode=false;settler_command_mode=false;ship_command_mode=false;detail_unit_order=false;cancel_build_placement()
 			KEY_X:
-				if selected_entity=="detail_unit":stop_detail_unit()
+				if selected_entity=="player_hero":PlayerMap.stop(self)
+				elif selected_entity=="detail_unit":stop_detail_unit()
 				elif selected_entity=="army":stop_selected_army()
 				elif selected_entity=="ship":stop_selected_ship()
 				elif selected_entity=="settler":stop_selected_settler()
@@ -2853,7 +2872,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				if drag_button!=event.button_index:return
 				dragging=false
 				if not drag_moved and is_instance_valid(town_tool):town_tool.right_click()
-				elif not drag_moved and ((not detail_mode and selected_entity in ["settler","army","ship"]) or (detail_mode and selected_entity=="detail_unit")):select_destination(event.position,true)
+				elif not drag_moved and (selected_entity=="player_hero" or (not detail_mode and selected_entity in ["settler","army","ship"]) or (detail_mode and selected_entity=="detail_unit")):select_destination(event.position,true)
 				drag_button=0
 		elif event.pressed and event.ctrl_pressed and build_placement_mode and detail_mode and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 			rotate_build_preview(event.position,1 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1)
@@ -2911,13 +2930,15 @@ func _unhandled_input(event: InputEvent) -> void:
 				finish_field_drag(event.position)
 			elif event.pressed:
 				dragging=true;drag_button=event.button_index;drag_origin=event.position;drag_moved=false;drag_double_click=event.double_click
+			elif not drag_moved and not detail_mode and drag_button==event.button_index and not drag_double_click and not (army_command_mode or ship_command_mode or settler_command_mode or build_placement_mode or (selected_entity=="player_hero" and detail_unit_order)) and PlayerMap.pick(self,event.position):
+				dragging=false;drag_button=0
 			elif not drag_moved and not detail_mode and drag_button==event.button_index and pick_banner(event.position,drag_double_click):
 				dragging=false;drag_button=0;drag_double_click=false
 			elif drag_button==event.button_index:
 				dragging=false
 				if campaign_pick.box!=null:campaign_pick.box.hide()
 				if campaign_pick.dragging and drag_moved:campaign_pick.pick(self,event.position,event.shift_pressed,true)
-				elif not drag_moved and not detail_mode and not settler_mode and not (army_command_mode or ship_command_mode or settler_command_mode) and not drag_double_click and campaign_pick.pick(self,event.position,event.shift_pressed,false):pass
+				elif not drag_moved and not detail_mode and not settler_mode and not (army_command_mode or ship_command_mode or settler_command_mode) and not (selected_entity=="player_hero" and detail_unit_order) and not drag_double_click and campaign_pick.pick(self,event.position,event.shift_pressed,false):pass
 				elif not drag_moved:
 					var open_tile: bool=drag_double_click and not detail_mode and not (army_command_mode or settler_command_mode or ship_command_mode or build_placement_mode)
 					select_destination(event.position,false,event.device==InputEvent.DEVICE_ID_EMULATION)
@@ -2952,6 +2973,7 @@ func zoom_view(away: int) -> void:
 
 ## A click on a town banner chooses the town; a second click opens it.
 func pick_banner(at: Vector2,open: bool) -> bool:
+	if selected_entity=="player_hero" and detail_unit_order:return false
 	if army_command_mode or ship_command_mode or settler_command_mode or settler_mode or game_hud==null or game_hud.resource_overlay==null:return false
 	var banner: Dictionary=game_hud.resource_overlay.banners.hit(at)
 	if banner.is_empty():return false
@@ -3714,10 +3736,31 @@ func select_destination(screen: Vector2,force_move:=false,touch_preview:=false) 
 	if detail_mode:
 		select_detail_position(screen,force_move,touch_preview)
 		return
+	var hero_order:=selected_entity=="player_hero" and (force_move or detail_unit_order)
+	if hero_order and game_hud!=null and game_hud.resource_overlay!=null:
+		var banner:Dictionary=game_hud.resource_overlay.banners.hit(screen)
+		if banner.get("kind") in ["city","village","landmark"]:
+			detail_unit_order=false
+			PlayerMap.order(self,banner.tile)
+			return
 	var spot: Variant=map_point(screen)
 	if spot==null:return
 	var destination := tile_of(spot)
 	if destination.x<0:return
+	if hero_order:
+		detail_unit_order=false
+		# Honour an enlarged town's visible streets, without trapping the
+		# hero in the origin when its symbol covers a neighbouring square.
+		if not town_covers(destination):
+			var town_id:int=world_towns.town_at(Vector2(spot.x*25.+Grid.WORLD_CENTER_X,spot.z*25.+Grid.WORLD_CENTER_Z))
+			if town_id>=0:
+				for city:Dictionary in game.cities:
+					if int(city.id)!=town_id or int(city.team)!=0:continue
+					var target:=PlayerMap.Journey.tile_of(city)
+					if target!=PlayerMap.Journey.tile_of(game.playerHero.location):destination=target
+					break
+		PlayerMap.order(self,destination)
+		return
 	selected=destination
 	if ship_command_mode or (force_move and selected_entity=="ship"):order_ship(destination);return
 	if army_command_mode or (force_move and selected_entity=="army"):order_army(destination);return
@@ -4313,6 +4356,7 @@ func process_game(delta: float) -> void:
 		update_camera_keys(delta)
 		follow_detail_camera()
 	var stopped:bool=settler.is_empty() or (is_instance_valid(fpv_walker) and fpv_walker.holds_clock()) or paused or simulation_paused or menu_open or (game.get("winner")!=null and game.get("battle")==null)
+	PlayerMap.detail(self)
 	if not stopped:
 		elapsed+=delta
 		game.time=elapsed
@@ -4355,6 +4399,7 @@ func process_game(delta: float) -> void:
 				preload("res://scripts/city_properties.gd").refresh_civic_enclosure(game,capital,func(x,z):return ai_defense_terrain(capital,x,z,terrain_cache).kind)
 				break
 	if game.get("playerHero",{}).has("passage"):JourneyUI.advance(self,delta)
+	elif game.get("playerHero",{}).has("localWalk"):PlayerMap.advance_local(self,game.playerHero,delta)
 	Heroes.tick(game,delta,peace,merchant_land_path,army_can_traverse,grid,Grid.COLS,sea_distances)
 	for message in Raids.tick(game,delta,peace,start_raid_battle):
 		TownNotices.world_message(game,message)
@@ -4856,7 +4901,7 @@ func open_detail_tile_scene(at: Vector2i,world: Dictionary,context: String,empty
 				var nature: Node3D=shell.get_node_or_null("Nature")
 				if nature!=null:
 					var known: String=nature.get_meta("detail_context","")
-					if known==context or (empty_survey and known=="landscape" and is_same(nature.world_data,world)):
+					if nature.tree_cell==at and known==context and (known!="landscape" or is_same(nature.world_data,world)) and shell.get_meta("visual_heights",PackedVector4Array()).size()>0:
 						next=nature
 				if next!=null:
 					next.finish_arrival()
@@ -5346,15 +5391,32 @@ func select_detail_unit(source: int) -> void:
 	if source<0 or source>=game.units.size() or int(game.units[source].team)!=0:return
 	detail_unit_source=source;detail_unit_order=false;selected_entity="detail_unit"
 	var selected_unit:Dictionary=game.units[source]
+	selected_unit_record=selected_unit
+	var travellers:=detail_root.get_node_or_null("DetailTravellers")
+	if travellers!=null:
+		for key:String in travellers.entries:
+			if key.begins_with("unit:"):campaign_pick.mark(travellers.entries[key].root,key=="unit:%d"%source)
 	for i in army_select.item_count:
-		var army_index:=int(army_select.get_item_metadata(i));var army:Dictionary=game.armies[army_index]
+		var army_index:=int(army_select.get_item_metadata(i))
+		if army_index<0 or army_index>=game.armies.size():continue
+		var army:Dictionary=game.armies[army_index]
 		if int(army.team)==int(selected_unit.team) and int(army.get("id",0))==int(selected_unit.get("armyId",0)):army_select.select(i);break
 	selected_building_index=-1
 	if game_hud!=null and game_hud.building_inspector!=null:game_hud.building_inspector.visible=false
 	update_selected_building();update_status("Selected: "+str(Economy.DATA.data.troops.get(game.units[source].kind,{}).get("name",game.units[source].kind))+" · M or right-click moves.")
 
+func detail_selection_valid()->bool:
+	if detail_unit_source<0 or detail_unit_source>=game.units.size():return false
+	var unit:Dictionary=game.units[detail_unit_source]
+	if not is_same(unit,selected_unit_record) or int(unit.team)!=0 or float(unit.hp)<=0 or ArmyExperience.is_garrisoned(unit):return false
+	var tile:Vector2i=selected if detail_inspection else player
+	for army:Dictionary in game.armies:
+		if int(army.team)==0 and int(army.get("id",0))==int(unit.get("armyId",0)):
+			return army.get("embarked")==null and Vector2i(int(army.c),int(army.r))==tile
+	return false
+
 func order_detail_unit(point: Vector2) -> void:
-	if detail_unit_source<0 or detail_unit_source>=game.units.size():return
+	if not detail_selection_valid():return
 	var unit:Dictionary=game.units[detail_unit_source];var tile:Vector2i=selected if detail_inspection else player
 	var nav:Variant=detail_unit_nav(tile,detail_unit_source)
 	if nav==null:update_status("Pathfinding for units is not available on this tile.");return
@@ -5374,7 +5436,7 @@ func order_detail_unit(point: Vector2) -> void:
 	update_status("The unit is moving to the chosen spot.")
 
 func stop_detail_unit() -> void:
-	if detail_unit_source<0 or detail_unit_source>=game.units.size():return
+	if not detail_selection_valid():return
 	var tile:Vector2i=selected if detail_inspection else player;var unit:Dictionary=game.units[detail_unit_source]
 	var deployment:Dictionary=DetailDeployments.get_deployment(game,tile,detail_unit_source,unit)
 	deployment.target=null;deployment.moving=false;detail_unit_order=false;update_status("Unit stopped.")
@@ -5385,12 +5447,17 @@ func select_detail_position(screen: Vector2,force_move:=false,touch_preview:=fal
 		town_tool.tap(screen,touch_preview)
 		return
 	if not build_placement_mode:
+		if not force_move and not detail_unit_order and PlayerMap.pick(self,screen):return
 		var local_hit:Variant=detail_point(screen)
+		if (force_move or detail_unit_order) and selected_entity=="player_hero" and local_hit!=null:
+			detail_unit_order=false
+			PlayerMap.local_order(self,Vector2(local_hit.x,local_hit.z))
+			return
 		var travellers:Variant=detail_root.get_node_or_null("DetailTravellers")
 		if local_hit!=null and travellers!=null:
 			var point:=Vector2(float(local_hit.x),float(local_hit.z))
 			if selected_entity=="detail_unit" and (force_move or detail_unit_order):order_detail_unit(point);return
-			var picked:int=travellers.select_near(point)
+			var picked:int=travellers.select_near(point,screen)
 			if picked>=0:select_detail_unit(picked);return
 	if city_created and not settler_mode and can_build_on_detail() and not build_placement_mode:
 		if not force_move and is_instance_valid(detail_root.commons) and detail_root.commons.hit_board(camera,screen):
@@ -5787,7 +5854,7 @@ func open_detail_world(cell: Dictionary,index: int) -> Dictionary:
 	return DetailWorldScript.create(grid,cell,visual_biome(index),int(game.seed))
 
 static func detail_surface_key(c: int, r: int, state: Dictionary, crossings:=0) -> String:
-	return "%d:%d:%d:%d" % [c, r, crossings, int(state.get("terrainRevision", 0))]
+	return "%d:%d:%d:%d:%d" % [int(state.get("seed",0)), c, r, crossings, int(state.get("terrainRevision", 0))]
 
 func detail_visual_for(c: int,r: int,bedrock:=false) -> PackedVector4Array:
 	var key := detail_surface_key(c, r, game, int(crossing_stamps.get(Vector2i(c,r),0)))
@@ -5936,7 +6003,10 @@ func prepare_tile(at:Vector2i) -> bool:
 	if not tiles_ready.has(key):
 		if tiles_ready.size()>400:tiles_ready.clear()
 		tiles_ready[key]=Time.get_ticks_msec()
-		aside.submit_look(func():warm_tile(at);tiles_ready[key]=0,[])
+		aside.submit_look(func():
+			if key!=preview_key(at.x,at.y) or not tiles_ready.has(key):return
+			warm_tile(at)
+			if key==preview_key(at.x,at.y) and tiles_ready.has(key):tiles_ready[key]=0,[])
 		return false
 	var asked:int=tiles_ready[key]
 	return asked==0 or Time.get_ticks_msec()-asked>PREPARED_WITHIN

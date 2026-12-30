@@ -100,7 +100,9 @@ const SKETCH:={
 static func sketch(site: Dictionary,place: Dictionary,height: Callable) -> MeshInstance3D:
 	var kind:=str(site.kind);var list:=[]
 	for i in place.get("plots",[]).size():
-		var p: Dictionary=place.plots[i];list.append([model_for(site,p.role,i),p.at,p.yaw,float(p.scale)*1.3])
+		var p: Dictionary=place.plots[i]
+		if ruined(site,"plot:%d"%i):continue
+		list.append([model_for(site,p.role,i),p.at,p.yaw,float(p.scale)*1.3])
 	if kind=="troll":list.append(["troll_den_root" if root_den(site) else "troll_den_rock",Vector2.ZERO,0.,1.3])
 	var more: Array=SKETCH[kind].duplicate()
 	if kind=="orc" and bool(site.get("settled",false)):
@@ -110,6 +112,7 @@ static func sketch(site: Dictionary,place: Dictionary,height: Callable) -> MeshI
 				for i in 3:
 					var d: Vector2=(p.at as Vector2).normalized().rotated((i-1)*.52);list.append(["orc_palisade_%d"%(i+1),p.at+d*(5.6 if p.role=="home" else 7.),atan2(d.x,d.y),1.15])
 	for item: Array in more:
+		if item[0]=="goblin_tower" and ruined(site,"tower:0"):continue
 		var from:=anchor(place,item[1],0);var d:=Vector2.from_angle(item[3]+from.angle());var at: Vector2=from+d*float(item[2]);list.append([item[0],at,yaw_to(at,place.fire) if item[2]>0. else 0.,1.35])
 	var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for item: Array in list:
@@ -129,13 +132,51 @@ static func sketch(site: Dictionary,place: Dictionary,height: Callable) -> MeshI
 		var m:=StandardMaterial3D.new();m.vertex_color_use_as_albedo=true;m.vertex_color_is_srgb=true;m.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA;m.roughness=1.;m.metallic_specular=0.;m.render_priority=-1;m.cull_mode=BaseMaterial3D.CULL_DISABLED;paints["trodden"]=m
 	land.material_override=paints["trodden"];node.add_child(land);return node
 static func root_den(site: Dictionary) -> bool:return posmod(int(site.get("id",0))*7+int(site.get("c",0)),5)<2
+# Keys refer to the layout, not to the order in which the streamed nodes
+# happen to be attached. Only damaged buildings need a campaign record.
+const DURABILITY:={"hall":240,"home":100,"craft":120,"food":75,"materials":85,"tower":140}
+static func durability(kind:String,role:String)->int:
+	return roundi(float(DURABILITY.get(role,100))*(1.4 if kind=="orc" else 1.))
+
+static func ruined(site:Dictionary,key:String)->bool:
+	return float(site.get("buildingHp",{}).get(key,1.))<=0.
+
+static func role_of(body:Node3D)->String:
+	return str(body.get_meta("structure_role",body.get_meta("village_role","")))
+
+static func identify(body:Node3D,site:Dictionary,role:String,key:String)->void:
+	body.set_meta("village_role" if key.begins_with("plot:") else "structure_role",role)
+	body.set_meta("plot_id",key)
+	if ruined(site,key):collapse(body)
+
+static func collapse(body:Node3D)->void:
+	if body.has_meta("ruined"):return
+	body.set_meta("ruined",true)
+	# Keep both levels of detail on the ground, with the same timber and turf.
+	for child in body.get_children():
+		if child is MeshInstance3D:
+			child.rotation.z=.27
+			child.scale=Vector3(1.,.11,1.)
+			child.position.y=.04
+			child.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+static func bounds(body:Node3D,kind:String,role:String)->AABB:
+	var extent:Vector2=FOOT.get(kind+"_"+role,Vector2.ONE)
+	var box:=AABB(Vector3(-extent.x,0.,-extent.y),Vector3(extent.x*2.,5.,extent.y*2.))
+	var shape:=body.get_node_or_null("Model") as MeshInstance3D
+	if shape!=null and shape.mesh!=null:
+		var art:=shape.get_aabb()
+		if not FOOT.has(kind+"_"+role):return art
+		box.size.y=maxf(.1,art.end.y)
+	return box
+
 ## Buildings of the plan, each on its own plot and facing the common fire.
 static func build(parent: Node3D,site: Dictionary,plan: Dictionary) -> void:
 	var kind:=str(site.kind);var age:=int(site.get("age",0))
 	for i in plan.plots.size():
 		var p: Dictionary=plan.plots[i]
 		var body:=stand(parent,model_for(site,p.role,i),kind,age,p.at,p.yaw,float(p.scale)*(1.14 if kind=="orc" and p.role in ["food","materials","craft"] else 1.))
-		body.name=str(p.role).capitalize();body.set_meta("village_role",p.role)
+		body.name=str(p.role).capitalize();identify(body,site,p.role,"plot:%d"%i)
 	if not plan.has("bank_valid") or bool(plan.bank_valid):
 		var at: Vector2=plan.get("cache",plan.water)
 		var body:=stand(parent,kind+"_water",kind,age,at,yaw_to(at,plan.fire),1.,120.);body.name="Water";body.set_meta("village_role","water")
@@ -244,6 +285,8 @@ static func adorn(parent: Node3D,site: Dictionary,place: Dictionary,survey: Vari
 					place.work["line" if word=="dryline" else word]=[at,Vector2(sin(yaw),cos(yaw))]
 				var home: bool=item[0]=="@home"
 				var put:=stand(parent,model_for(site,"home",n+int(site.get("id",0))) if home else item[0],kind,age,at,yaw,.74 if home else 1.,item[7],float(item[1])*2. if float(item[1])>=1.9 else 0.)
+				if home:identify(put,site,"home","extra:%d"%n)
+				elif word=="tower":identify(put,site,"tower","tower:%d"%n)
 				if word=="post":
 					var lamp: OmniLight3D=preload("res://scripts/campfire_light.gd").new();lamp.name="Lantern";lamp.strength=.5;lamp.reach=5.2;lamp.position=Vector3(.52,1.60,.02);put.add_child(lamp)
 				break

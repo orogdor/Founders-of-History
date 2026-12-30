@@ -102,7 +102,7 @@ func _ready() -> void:
 
 ## Painting, veil, the name of the game, the window with its parchment and the row below it.
 func build_frame() -> void:
-	background_art=TextureRect.new();background_art.texture=load("res://assets/ui/ui-art-v304_chronicle.webp")
+	background_art=TextureRect.new();background_art.texture=load("res://assets/ui/kingdom_dawn.webp")
 	background_art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;background_art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	background_art.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	background_art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);add_child(background_art)
@@ -346,7 +346,7 @@ func layout_menu() -> void:
 	elif active_page==options_body:width=1040;height=780
 	elif active_page==saves_body:width=900;height=780
 	elif world_loading:width=720;height=128
-	elif title:width=500;height=500
+	elif title:width=446;height=500
 	else:width=520;height=470
 	width=minf(width,viewport.x-24.0)
 	var edge:=34.0 if width>=700.0 else 26.0 if width>=350.0 else 14.0
@@ -385,8 +385,8 @@ func layout_menu() -> void:
 	logo.visible=title or (world_loading and at_title)
 	if logo.visible:
 		var room:=viewport.y-height-70.0
-		logo_size.y=clampf(room if title else viewport.y*.34,90.0,276.0);logo_size.x=logo_size.y*620.0/300.0
-		if wide:x=viewport.x*.70-width*.5
+		logo_size.y=clampf(room if title else viewport.y*.34,90.0,222.0);logo_size.x=logo_size.y*620.0/300.0
+		if wide:x=maxf(28.,viewport.x*.223-width*.5)
 		if x+width>viewport.x-24.0:x=viewport.x-24.0-width
 	var top:=crown+12.0
 	height=minf(height,viewport.y-top-16.0-(logo_size.y+8.0 if title else 0.0))
@@ -403,10 +403,11 @@ func layout_menu() -> void:
 	heading.size=Vector2(width,heading.custom_minimum_size.y)
 	heading.position=menu_card.position+Vector2(0,-crown)
 	# The title keeps the painting bright; everywhere else the window stands before a darker scene.
-	title_shade.colors=PackedColorArray([Color(.02,.04,.07,0.),Color(.02,.04,.07,.06),Color(.02,.04,.07,.62)]) if wide else PackedColorArray([Color(.01,.025,.045,.58),Color(.01,.025,.045,.50),Color(.01,.025,.045,.58)]) if not world_loading else PackedColorArray([Color(.01,.025,.045,.16),Color(.01,.025,.045,.10),Color(.01,.025,.045,.16)])
+	title_shade.colors=PackedColorArray([Color(.025,.027,.037,.47),Color(.025,.027,.037,.04),Color(.025,.027,.037,.01)]) if wide else PackedColorArray([Color(.01,.025,.045,.58),Color(.01,.025,.045,.50),Color(.01,.025,.045,.58)]) if not world_loading else PackedColorArray([Color(.01,.025,.045,.16),Color(.01,.025,.045,.10),Color(.01,.025,.045,.16)])
 	version_label.visible=at_title and not world_loading
 	version_label.text=version_text()
-	version_label.position=Vector2(14,viewport.y-26);version_label.size=Vector2(400,20)
+	version_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+	version_label.position=Vector2(viewport.x-416,viewport.y-26);version_label.size=Vector2(400,20)
 
 func version_text()->String:
 	var updates: Node=get_node_or_null("/root/GameUpdates")
@@ -631,13 +632,18 @@ func _process(_delta: float) -> void:
 		performance_worst=maxf(performance_worst,_delta)
 		if performance_clock>=1.0:
 			performance_clock=0.0
-			performance_label.text=tr("FPS %d · slowest frame %d ms · draw calls %d · triangles %d") % [Engine.get_frames_per_second(),int(performance_worst*1000.0),int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))]
 			var viewport_rid:=get_viewport().get_viewport_rid()
 			RenderingServer.viewport_set_measure_render_time(viewport_rid,true)
-			performance_label.text+="\n"+tr("frame %.1f ms · game logic %.1f ms (slowest %.0f ms) · town people %.1f ms · rendering processor %.1f ms · graphics card %.1f ms") % [performance_time*1000.0/maxi(1,performance_frames),float(host.perf_game_usec)/1000.0,float(host.perf_game_worst_usec)/1000.0,float(host.perf_visual_usec)/1000.0,RenderingServer.viewport_get_measured_render_time_cpu(viewport_rid)+RenderingServer.get_frame_setup_time_cpu(),RenderingServer.viewport_get_measured_render_time_gpu(viewport_rid)]
-			var movement = host.resident_simulation.movement
-			performance_label.text += "\n" + tr("Resident routes · Vulkan %d · CPU %d") % [movement.gpu_walks, movement.cpu_walks]
-			performance_label.text += tr(" · Economy Vulkan batches %d") % host.economy_compute.dispatches
+			var gpu:=RenderingServer.viewport_get_measured_render_time_gpu(viewport_rid)
+			var cpu:=RenderingServer.viewport_get_measured_render_time_cpu(viewport_rid)+RenderingServer.get_frame_setup_time_cpu()
+			var calls:=int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+			var triangles:=Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
+			performance_label.text="%d FPS   %.1f ms   ↑%.0f\nCPU %.1f   GPU %.1f ms\n%d DC   %.1fk △" % [Engine.get_frames_per_second(),performance_time*1000./maxi(1,performance_frames),performance_worst*1000.,cpu,gpu,calls,triangles/1000.]
+			var movement=host.resident_simulation.movement
+			performance_label.tooltip_text=tr("Logic %.1f ms · peak %.1f ms · residents %.1f ms")%[host.perf_game_usec/1000.,host.perf_game_worst_usec/1000.,host.perf_visual_usec/1000.]
+			performance_label.tooltip_text+="\n"+tr("Resident routes · Vulkan %d · CPU %d") % [movement.gpu_walks,movement.cpu_walks]
+			performance_label.tooltip_text+="\n"+tr("Economy Vulkan batches %d")%host.economy_compute.dispatches
+			performance_label.reset_size()
 			performance_worst=0.0
 			host.perf_game_worst_usec=0.0
 			performance_time=0.0;performance_frames=0
@@ -999,7 +1005,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func create_performance_overlay() -> void:
 	performance_layer=CanvasLayer.new();performance_layer.layer=30;host.add_child(performance_layer)
-	performance_label=Label.new();performance_label.text="FPS --";performance_label.visible=false;performance_label.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	performance_label=Label.new();performance_label.text="FPS --";performance_label.visible=false;performance_label.mouse_filter=Control.MOUSE_FILTER_PASS
 	performance_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT);performance_label.offset_left=8;performance_label.grow_vertical=Control.GROW_DIRECTION_BOTH
-	performance_label.add_theme_font_size_override("font_size",13);performance_label.add_theme_color_override("font_color",Color("d7efdd"))
-	performance_label.add_theme_stylebox_override("normal",MenuTheme.card("normal",12,8));performance_layer.add_child(performance_label)
+	performance_label.add_theme_font_size_override("font_size",11);performance_label.add_theme_color_override("font_color",Color("d7efdd"))
+	performance_label.add_theme_stylebox_override("normal",MenuTheme.card("normal",7,4));performance_layer.add_child(performance_label)

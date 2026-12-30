@@ -118,8 +118,24 @@ func create_entry(key: String,kind: String,team: int,unit: Dictionary={}) -> Dic
  var people: Array=[]
  if kind=="army":
   var count:=maxi(1,Battle.living(unit))
+  var rows:=ceili(count/4.)
   for i in count:
-   var person:=make_person(str(unit.kind),team,float(i)*0.17,unit);person.position=Vector3((i%4-1.5)*0.7,0,floori(float(i)/4)*0.8);root.add_child(person);people.append(person)
+   var person:=make_person(str(unit.kind),team,float(i)*0.17,unit)
+   var row:=floori(i/4.)
+   var columns:=mini(4,count-row*4)
+   person.position=Vector3((i%4-(columns-1)*.5)*.7,0,(row-(rows-1)*.5)*.8)
+   root.add_child(person)
+   people.append(person)
+  if key.begins_with("unit:") and team==0 and host.has_method("detail_selection_valid"):
+   var crest:=Sprite3D.new()
+   crest.name="UnitCrest"
+   crest.texture=preload("res://scripts/gilt_box.gd").kit("arms_0")
+   crest.fixed_size=true
+   crest.pixel_size=.00016
+   crest.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+   crest.no_depth_test=true
+   crest.position.y=2.6
+   root.add_child(crest)
  elif kind=="settler":
   for i in 3:
    var person:=Humans.create(["man","woman","boy" if Humans.stable_hash(key)%2==0 else "girl"][i],era,"settler",Humans.stable_hash(key+str(i)));person.scale=Vector3.ONE*(1.66*Humans.size_factor(person));person.position=Vector3((i-1)*0.9,0,-i*0.5);root.add_child(person)
@@ -189,6 +205,13 @@ func show_entry(key: String,kind: String,team: int,pose: Dictionary,unit: Dictio
   var rate:=9. if kind=="caravan" else 13.
   heading=lerp_angle(entry.root.rotation.y,heading,1.-exp(-dt*rate))
  entry.last_point=pos;entry.last_time=host.elapsed
+ if key.begins_with("unit:") and team==0 and host.has_method("detail_selection_valid"):
+  var chosen:bool=host.selected_entity=="detail_unit" and is_same(unit,host.selected_unit_record)
+  host.campaign_pick.mark(entry.root,chosen)
+  var crest:Sprite3D=entry.root.get_node_or_null("UnitCrest")
+  if crest!=null:
+   crest.visible=not host.fpv_walker.active and (chosen or (unit.kind!="scout" and host.zoom>34.))
+   crest.modulate=Color(1.45,1.3,1.) if chosen else Color.WHITE
  entry.root.visible=true;entry.root.position=Vector3(x,water_y if kind=="boat" else y+float(pose.get("elevation",0)),z);entry.root.rotation.y=heading
  if kind in ["rail","air"]:Freight.update_freight(entry.root,kind,unit)
  if key.begins_with("fleet:"):Marker.animate_ship(entry.root,unit,float(host.elapsed))
@@ -476,17 +499,31 @@ func _process(delta: float) -> void:
   elif entry.kind=="settler":show_settler(entry.actor)
  between_scans=false
 
-func select_near(point: Vector2) -> int:
- var best:=-1;var distance:=7.0
+func select_near(point: Vector2,screen:=Vector2.INF) -> int:
+ var best:=-1;var distance:=16. if screen.is_finite() else 3.0
  for key in entries:
   if not str(key).begins_with("unit:"):continue
   var entry:Dictionary=entries[key];var node:Node3D=entry.root
-  if not node.visible or int(entry.team)!=0:continue
-  var source:=int(str(key).substr(5));var unit:Dictionary=host.game.units[source]
+  if not node.is_visible_in_tree() or int(entry.team)!=0:continue
+  var source:=int(str(key).substr(5))
+  if source<0 or source>=host.game.units.size():continue
+  var unit:Dictionary=host.game.units[source]
+  if not is_same(unit,entry.actor) or int(unit.team)!=0 or float(unit.hp)<=0 or Army.is_garrisoned(unit):continue
   var present:=false
   for army in host.game.armies:
    if int(army.team)==int(unit.team) and int(army.get("id",0))==int(unit.get("armyId",0)) and int(army.c)==center.x and int(army.r)==center.y and army.get("embarked")==null:present=true;break
   if not present:continue
   var d:=point.distance_to(Vector2(node.position.x,node.position.z))
+  if screen.is_finite():
+   if host.camera.is_position_behind(node.global_position):continue
+   var foot:Vector2=host.camera.unproject_position(node.global_position)
+   var top:Vector2=host.camera.unproject_position(node.global_position+Vector3.UP*2.6)
+   d=Geometry2D.get_closest_point_to_segment(screen,foot,top).distance_to(screen)
+   if d>4. and entry.people.size()>1:
+    for member:Node3D in entry.people:
+     if not member.visible or host.camera.is_position_behind(member.global_position):continue
+     var a:Vector2=host.camera.unproject_position(member.global_position)
+     var b:Vector2=host.camera.unproject_position(member.global_position+Vector3.UP*1.8)
+     d=minf(d,Geometry2D.get_closest_point_to_segment(screen,a,b).distance_to(screen))
   if d<distance:distance=d;best=source
  return best

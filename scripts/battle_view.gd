@@ -502,6 +502,8 @@ func animate_arms(key: String,man: Dictionary,unit: Dictionary,hurt: bool) -> bo
  var distance:=-1.0 if foe.is_empty() else Vector2(float(man.x),float(man.z)).distance_to(Vector2(float(foe.x),float(foe.z)))
  var clip:="";var stamp:=""
  var since:=now-float(man.get("attackTime",-100))
+ var melee_phase:=-1.
+ var melee_rate:=1.
  # liikuv ratsanik: hobuse kõnd/galopp jääb mudeli enda klippidest (relvaliigutus ainult paigal)
  if bool((model.get_meta("arsenal") as Dictionary).get("mounted",false)) and man.get("moving",false):
   Arsenal.hold(model,"nock",false)
@@ -532,6 +534,13 @@ func animate_arms(key: String,man: Dictionary,unit: Dictionary,hurt: bool) -> bo
   family=str(chosen.family)
   shot_ranged=bool(chosen.ranged)
   clip=Moves.clip(family,"power",heavy) if heavy>0 else Moves.clip(family,"attack",number)
+  if not shot_ranged and family in ["sword","axe","mace","spear","pike","polearm"] and number in [1,2,3]:
+   var weight:=.59 if heavy>0 else .48 if family in ["axe","mace","polearm"] else .33
+   var duration:=Strikes.HEAVY_DURATION if heavy>0 else Moves.ATTACK_LENGTH
+   var impact:=duration*.53 if heavy>0 else float(Moves.FAMILIES[family].attack[number-1])
+   melee_phase=Moves.stroke_time(since,impact,duration,weight)
+   var ahead:=minf(since+.016,duration)
+   melee_rate=(Moves.stroke_time(ahead,impact,duration,weight)-melee_phase)/maxf(.0001,ahead-since)
   if family=="bow" and shot_ranged and Moves.NOCK_WINDOWS.has(number):nock=since>=float(Moves.NOCK_WINDOWS[number][0]) and since<float(Moves.NOCK_WINDOWS[number][1])
   if family=="javelin" and shot_ranged and Moves.THROW_RELEASE.has(number):thrown=since>=float(Moves.THROW_RELEASE[number])
   if family=="gun" and shot_ranged and Moves.FLASH_AT.has(number) and animation_state.get(key)!=clip+"@"+stamp:model.set_meta("muzzle_at",float(man.attackTime)+float(Moves.FLASH_AT[number]))
@@ -583,6 +592,8 @@ func animate_arms(key: String,man: Dictionary,unit: Dictionary,hurt: bool) -> bo
  var state:=clip+"@"+stamp
  var looping: bool=stamp in LOOPING_STAMPS
  if looping:player.speed_scale*=Moves.tempo_of(Humans.stable_hash(key))
+ # Animate from battle time, including on a late LOD switch or a pause.
+ if melee_phase>=0.:player.speed_scale*=melee_rate
  if animation_state.get(key)!=state:
   animation_state[key]=state
   # Match the first pose to the elapsed action instead of restarting
@@ -594,11 +605,13 @@ func animate_arms(key: String,man: Dictionary,unit: Dictionary,hurt: bool) -> bo
    if stamp=="ready":blend=.16
    elif clip.contains("_attack_") or clip.contains("_guard_"):blend=.075
   player.play(clip,blend)
-  if (foot_melee and clip.contains("_attack_") or clip.contains("_power_")) and since>0.0:
+  if melee_phase<0. and (foot_melee and clip.contains("_attack_") or clip.contains("_power_")) and since>0.0:
    player.seek(minf(since,.08),false)
   # korduv ootepoos algab igal sõduril eri kohast (rivi ei liigu ühes taktis)
   if looping:player.seek(Moves.phase_of(Humans.stable_hash(key),player.current_animation_length),false)
 
+ if melee_phase>=0. and absf(player.current_animation_position-melee_phase)>.04:
+  player.seek(minf(melee_phase,player.current_animation_length),false)
  return true
 
 ## Nähtav suund: lähivõitluses pöörab sõdur end oma vastase poole (ka siis, kui rüsinas nihutatakse

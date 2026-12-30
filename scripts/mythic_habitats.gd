@@ -31,6 +31,7 @@ static func beam(parent: Node3D,a: Vector3,b: Vector3,radius: float) -> void:
 
 static func build(site: Dictionary,detail: bool,plan: Dictionary={},survey: Variant=null) -> Node3D:
 	var root:=Node3D.new();root.name="Lair_"+str(site.kind)
+	root.set_meta("camp_kind",site.kind)
 	var kind: String=site.kind
 	if Village.has_life(site):
 		# Orcs, goblins and trolls: their own buildings, furniture and work places (folk_camp.gd).
@@ -38,7 +39,7 @@ static func build(site: Dictionary,detail: bool,plan: Dictionary={},survey: Vari
 		if not detail:root.set_meta("sketch",place)
 		elif kind=="troll":FolkCamp.den(root,site)
 		else:FolkCamp.build(root,site,place)
-		if detail and not site.get("cleared",false):FolkCamp.furnish(root,site,place);FolkCamp.adorn(root,site,place,survey)
+		if detail and (kind=="goblin" or not site.get("cleared",false)):FolkCamp.furnish(root,site,place);FolkCamp.adorn(root,site,place,survey)
 		return root
 	if kind in ["dragon","wolf"]:
 		var size:=1.5 if kind=="dragon" else .65 if kind=="wolf" else 1.0

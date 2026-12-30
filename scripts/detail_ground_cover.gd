@@ -494,8 +494,10 @@ func trodden(point:Vector2)->float:
 		if camp.box.has_point(point):most=maxf(most,camp.at(point))
 	return most
 
-## Share of grass that feet leave at a point: 0 on built, wet and paved
-## ground, a little on the worn footways, 1 in the open.
+# Recheck individual tufts too. A narrow lane can pass between meadow samples.
+func on_cleared_way(point:Vector2)->bool:
+	return (not road_index.is_empty() and on_road(point,.27)) or (not local_trail_index.is_empty() and on_local_trail(point,.22))
+
 func grass_left(point:Vector2)->float:
 	var padding:=.10
 	if absf(point.x)>112.4 or absf(point.y)>97.4:return 0.
@@ -503,18 +505,9 @@ func grass_left(point:Vector2)->float:
 	for pond:Dictionary in wetland_footprints:
 		var relative:Vector2=((point-pond.position)/Vector2(4.5,3.9)).rotated(float(pond.yaw))
 		if (relative/(pond.size+Vector2.ONE*padding/4.2)).length_squared()<0.8:return 0.
-	if on_road(point,padding):return 0.
+	if on_cleared_way(point):return 0.
 	var left:=grass_on_plot(point,padding)
 	if not camps.is_empty():left*=1.-smoothstep(.12,.62,trodden(point))
-	if left<=0.:return 0.
-	for segment:Array in local_trail_index.get(Vector2i((point/TRAIL_BUCKET).floor()),[]):
-		var line:Vector2=segment[1]-segment[0]
-		var t:=clampf((point-segment[0]).dot(line)/maxf(.0001,line.length_squared()),0.,1.)
-		var near:=point.distance_to(segment[0]+line*t)/(float(segment[2])+padding)
-		if near>=1.:continue
-		var rank:=int(segment[3]) if segment.size()>3 else 4
-		if rank>=3:return 0.
-		left=minf(left,lerpf(.26 if rank==2 else .55,1.,smoothstep(.30,.95,near)))
 	return left
 
 ## Ground that is really built on or trodden, for the grass alone. Plots reserve far more
