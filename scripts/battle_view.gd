@@ -17,6 +17,7 @@ const WallWalk=preload("res://scripts/wall_walk.gd")
 const SiegeVisual=preload("res://scripts/siege_visual.gd")
 const Machines=preload("res://scripts/war_machines.gd")
 const Crew=preload("res://scripts/vehicle_crew.gd")
+const FolkBattle=preload("res://scripts/folk_battle_view.gd")
 const Cavalry=preload("res://scripts/cavalry.gd")
 const Formations=preload("res://scripts/battle_formations.gd")
 const Field=preload("res://scripts/battlefield.gd")
@@ -40,8 +41,32 @@ var animations: Dictionary={}
 var animation_state: Dictionary={}
 ## Langenud sõdurid: surmaliigutus, lamavad hetke ja vajuvad siis maasse (ainult välimus).
 var fallen: Dictionary={}
+var wilderness:=preload("res://scripts/battle_wildlife.gd").new()
 var canopy:=preload("res://scripts/battle_canopy.gd").new()
 var soldier_steps: Dictionary={}
+# Ground displacement before camera LOD, weapon recoil or saddle motion.
+var previous_ground: Dictionary={}
+var velocity: Dictionary={}
+const RUN_AT:=2.15
+
+# Large engagements resolve in batches. Spread each step across the
+# intervening frames, using only the displayed position as the start.
+var motion_remaining:=0.
+
+func measure_motion(key:String,man:Dictionary)->Vector2:
+ var at:=Vector2(man.x,man.z)
+ var previous:Vector2=previous_ground.get(key,at)
+ var redeployed:=previous.distance_squared_to(at)>16.
+ if motion_remaining>face_dt and not redeployed:
+  at=previous.lerp(at,face_dt/motion_remaining)
+ previous_ground[key]=at
+ velocity[key]=(at-previous)/face_dt if face_dt>0. and not redeployed else Vector2.ZERO
+ return at
+
+func ground_speed(key:String)->float:
+ var motion:Vector2=velocity.get(key,Vector2.ZERO)
+ return motion.length()
+
 var last_hp: Dictionary={}
 var hit_until: Dictionary={}
 ## sõdurid võtme järgi (vastase leidmiseks relvaliigutuste jaoks) ja lahingus olevad pooled
@@ -147,6 +172,7 @@ func build_nature_tile(dc: int,dr: int) -> void:
  nature.near_sea=preload("res://scripts/coastal_habitats.gd").shoreline(nature.tree_cell,host.grid)!=null
  if host.grid[index].land or nature.near_sea:nature.add_ground_cover(nature.tree_biome,0.35 if dc==0 and dr==0 else 0.12)
  nature.sync_removed_resources(world.resources,float(host.game.time),city.economy.buildings if city!=null else [])
+ wilderness.watch(nature)
  if city!=null:
   nature.person=Node3D.new();nature.add_child(nature.person)
   var hall: Dictionary=city.economy.buildings[0]
@@ -399,6 +425,9 @@ func animate_model(key: String,man: Dictionary,unit: Dictionary) -> void:
   if effects!=null:effects.recoil(key,-Vector3(sin(facing),0,cos(facing)))
  last_hp[key]=hp
  var hurt: bool=float(hit_until.get(key,-1.0))>now
+ if unit.has("mythicKind"):
+  FolkBattle.animate(models[key],man,now,hurt,host.simulation_paused or host.paused or host.menu_open,battle.get("winnerTeam")==unit.team,ground_speed(key))
+  return
  if models[key].has_meta("arsenal") and animate_arms(key,man,unit,hurt):
   var armed_dog=models[key].get_node_or_null("ScoutDog")
   if armed_dog!=null:armed_dog.pose(float(battle.elapsed),man.get("moving",false))
@@ -418,10 +447,14 @@ func animate_model(key: String,man: Dictionary,unit: Dictionary) -> void:
    if not stance.is_empty() and player.has_animation(stance):name=stance
   if man.get("dismounted",false) and player.has_animation("dismounted"):
    name="dismounted_attack" if attacking and player.has_animation("dismounted_attack") else "dismounted"
-  elif name=="walk" and player.has_animation("run") and (man.get("routing",false) or unit.get("routing",false) or unit.get("formation")=="charge"):
+  elif name=="walk" and player.has_animation("run") and ground_speed(key)>=RUN_AT:
    name="run"
   if not player.has_animation(name):return
-  models[key].set_meta("soldier_anim",name)
+  var locomotion:=name in ["walk","run"]
+  var stride_kind:="run" if locomotion and ground_speed(key)>=RUN_AT else name
+  models[key].set_meta("soldier_anim",stride_kind)
+  if locomotion and not models[key].has_meta("mount") and face_dt>0.:
+   player.speed_scale=clampf(ground_speed(key)*player.get_animation(name).length/(2.7 if name=="run" else 1.6),0.,2.2)
   if animation_state.get(key)!=name:
    animation_state[key]=name
    var animation:=player.get_animation(name)
@@ -536,12 +569,12 @@ func animate_arms(key: String,man: Dictionary,unit: Dictionary,hurt: bool) -> bo
  Arsenal.hold(model,"nock",nock)
  if family=="javelin":Arsenal.hold(model,"ranged",not thrown)
  # pikad relvad kõndides õlal/püsti (jalad mudeli enda kõnnist); joostes ja taganedes tavaline jooks
- if clip.is_empty() and man.get("moving",false) and not man.get("routing",false) and not unit.get("routing",false) and unit.get("formation")!="charge" and player.has_animation(Moves.carry_clip(family)):
+ if clip.is_empty() and man.get("moving",false) and ground_speed(key)<RUN_AT and not man.get("routing",false) and not unit.get("routing",false) and unit.get("formation")!="charge" and player.has_animation(Moves.carry_clip(family)):
   stamp="carry";clip=Moves.carry_clip(family)
   model.set_meta("soldier_anim","walk")
   if animation_state.get(key)!=clip+"@"+stamp:
    animation_state[key]=clip+"@"+stamp;player.play(clip,0.2);player.seek(Moves.phase_of(Humans.stable_hash(key),player.current_animation_length),false)
-  player.speed_scale*=Moves.tempo_of(Humans.stable_hash(key))
+  if face_dt>0.:player.speed_scale=clampf(ground_speed(key)*player.current_animation_length/1.6,0.,1.6)
   return true
  if clip.is_empty() or not player.has_animation(clip):
   if model.has_meta("arsenal_player_own") and player.is_playing():player.stop()
@@ -574,7 +607,11 @@ func animate_arms(key: String,man: Dictionary,unit: Dictionary,hurt: bool) -> bo
 func facing(key: String,man: Dictionary,unit: Dictionary) -> float:
  var want:=float(man.get("heading",0))
  var turn_rate:=FACE_TURN
- if not man.get("routing",false) and not unit.get("routing",false):
+ var motion:Vector2=velocity.get(key,Vector2.ZERO)
+ if motion.length_squared()>.16 and (State.Contact.troop_role(unit.kind)=="cavalry" or str(unit.get("formation","")) not in ["spear_wall","shield_wall"]):
+  want=atan2(motion.x,motion.y)
+  if State.Contact.troop_role(unit.kind)=="cavalry":turn_rate=4.5
+ elif not man.get("routing",false) and not unit.get("routing",false):
   var now:=float(battle.get("elapsed",0.0))
   var hero:=unit.has("heroId")
   var length:=Strikes.HEAVY_DURATION if hero and int(man.get("strikeHeavyV1",0))>0 else Moves.ATTACK_LENGTH
@@ -729,6 +766,9 @@ func sync_models() -> void:
    if float(man.hp)<=0 or man.get("escaped",false):continue
    var key: String=str(int(unit.team))+":"+str(man.id);alive_ids[key]=true
    men_lookup[key]=man;unit_lookup[key]=unit;battle_teams[int(unit.team)]=true
+   if not models.has(key) and unit.has("mythicKind"):
+    var fighter:=FolkBattle.fighter(unit,int(man.index),Humans.stable_hash(key))
+    add_child(fighter);models[key]=fighter;animations[key]=fighter.get_meta("player")
    if not models.has(key):
     var model_info:=soldier_scene(str(unit.kind),int(unit.team));var scene: PackedScene=model_info.scene
     var model: Node3D=scene.instantiate();model.scale=Vector3.ONE*float(model_info.scale);add_child(model);models[key]=model
@@ -749,9 +789,13 @@ func sync_models() -> void:
     if player!=null and model_info.animated:animations[key]=player
     else:
      var motion:=Motion.new();motion.phase=float(man.get("index",0))*0.17;motions[key]=motion
-   var model: Node3D=models[key];model.position=Vector3(man.x,ground(man.x,man.z)+float(man.get("elevation",unit.get("wallElevation",0))),man.z);model.rotation.y=facing(key,man,unit)
+   var point:=measure_motion(key,man)
+   var model: Node3D=models[key]
+   model.position=Vector3(point.x,ground(point.x,point.y)+float(man.get("elevation",unit.get("wallElevation",0))),point.y)
+   model.rotation.y=facing(key,man,unit)
    if effects!=null:model.position+=effects.recoil_offset(key)
-   if animation_clock<=0:animate_model(key,man,unit)
+   if model.has_meta("mount"):model.set_meta("battle_speed",ground_speed(key))
+   if animation_clock<=0 or unit.has("mythicKind"):animate_model(key,man,unit)
   var id: String=str(int(unit.team))+":"+str(int(unit.source));visible_markers[id]=true
   if not markers.has(id):
    var special: bool=unit.has("heroId")
@@ -767,7 +811,7 @@ func sync_models() -> void:
   if not alive_ids.has(key):
    if dead_ids.has(key):fall(key)
    else:models[key].queue_free()
-   models.erase(key);motions.erase(key);animations.erase(key);animation_state.erase(key);last_hp.erase(key);hit_until.erase(key);soldier_steps.erase(key);men_lookup.erase(key);unit_lookup.erase(key);shown_yaw.erase(key)
+   models.erase(key);motions.erase(key);animations.erase(key);animation_state.erase(key);last_hp.erase(key);hit_until.erase(key);soldier_steps.erase(key);previous_ground.erase(key);velocity.erase(key);men_lookup.erase(key);unit_lookup.erase(key);shown_yaw.erase(key)
  for key in markers.keys():
   if not visible_markers.has(key):markers[key].visible=false
 
@@ -792,13 +836,33 @@ func sync_projectiles() -> void:
    var projectile: Variant=man.get("projectile");var shot: Variant=man.get("shot");var at: Variant=man.get("attackTime")
    if shot==null or projectile==null or at==null or unit.get("retreated",false):continue
    var gun: bool=unit.kind in firearms;var duration:=1.1 if projectile=="stone" else 0.24 if unit.kind=="musketeer" else 0.14 if gun else 0.65
-   var f: float=(float(battle.elapsed)-float(at))/duration
+   var thrown:bool=projectile=="stone" and unit.get("mythicKind")=="orc"
+   var since:=float(battle.elapsed)-float(at)
+   var f:float=FolkBattle.stone_progress(since) if thrown else since/duration
    if f>=0.9 and effects!=null and projectile!="stone" and not gun:
     # nool maandus: jääb sihtmärgi lähedale maasse
     var heading:=Vector3(float(shot.toX)-float(shot.x),0,float(shot.toZ)-float(shot.z))
     effects.arrow_landed(str(int(unit.team))+":"+str(man.id)+"@"+str(at),Vector3(float(shot.toX),0,float(shot.toZ)),heading.normalized() if heading.length_squared()>0 else Vector3.FORWARD)
    if f<0 or f>=1:continue
    var key: String=str(int(unit.team))+":"+str(man.id);shown[key]=true
+   if thrown:
+    if not shot_models.has(key):
+     var stone:=FolkBattle.Gear.piece("orc_throw_stone",int(unit.mythicAge))
+     if stone==null:continue
+     add_child(stone)
+     shot_models[key]=stone
+    var rock:MeshInstance3D=shot_models[key]
+    rock.visible=true
+    if rock.get_meta("cast_at",-1.)!=at:
+     var hand:Node3D=models[key].get_meta("orc_gear",null) if models.has(key) else null
+     var origin:=to_local(hand.global_position) if hand!=null else Vector3(shot.x,ground(shot.x,shot.z)+1.75,shot.z)
+     rock.set_meta("origin",origin)
+     rock.set_meta("cast_at",at)
+    var start:Vector3=rock.get_meta("origin")
+    var end:=Vector3(shot.toX,ground(shot.toX,shot.toZ)+1.,shot.toZ)
+    rock.position=start.lerp(end,f)+Vector3.UP*sin(PI*f)*minf(start.distance_to(end)*.13,1.3)
+    rock.rotation.x=f*TAU
+    continue
    if not shot_models.has(key):
     var shape: Mesh
     if projectile=="stone":
@@ -851,6 +915,9 @@ func refresh_ui() -> void:
    for unit in battle.squads:
     if int(unit.team)==0 and int(unit.source)==source:
      var title:=str(DATA.data.troops.get(unit.kind,{}).get("name",unit.kind))+" · "+id
+     if unit.has("mythicKind"):
+      var label:=tr("Orc stone throwers") if unit.kind=="slinger" else tr("Orc warriors") if unit.mythicKind=="orc" else tr("Trolls")
+      title=label+" · "+id
      if unit.has("heroId"):title="%s · %s %d" % [unit.get("heroName","Hero"),tr("Level"),int(unit.get("heroLevel",1))]
      ActionArt.add_choice(selection,Standards.insignia(unit.kind),title);selection.set_item_metadata(selection.item_count-1,source)
      if source==selected_source:selection.select(selection.item_count-1)
@@ -911,7 +978,9 @@ func _process(delta: float) -> void:
  if not outer_tiles_pending.is_empty():load_outer_tile()
  face_dt=0.0 if host.simulation_paused or host.paused or host.menu_open else delta
  animation_clock-=delta;sync_models();sync_siege_models();sync_ballistas();sync_projectiles();follow_soldiers(0.0 if host.simulation_paused or host.paused or host.menu_open else delta)
+ motion_remaining=maxf(0.,motion_remaining-face_dt)
  if host.get("camera") is Camera3D:canopy.update(host.camera,models,delta)
+ wilderness.update(self,host.get("battle_nav"),face_dt)
  update_fallen(0.0 if host.simulation_paused or host.paused or host.menu_open else delta)
  if effects!=null:
   var cam: Camera3D=host.camera if "camera" in host else get_viewport().get_camera_3d()
@@ -949,7 +1018,7 @@ func follow_one(key: Variant,model: Node3D,dt: float) -> void:
 
 ## läbitud maa järgi sammud (kõnnil ja jooksul), et jalad ei libiseks
 func ground_covered(key: Variant,model: Node3D,dt: float) -> float:
- var here:=Vector2(model.global_position.x,model.global_position.z)
+ var here:Vector2=previous_ground.get(key,Vector2(model.global_position.x,model.global_position.z))
  var metres:=-1.0
  if str(model.get_meta("soldier_anim","")) in ["walk","run"] and dt>0.0 and soldier_steps.has(key):
   metres=here.distance_to(soldier_steps[key])

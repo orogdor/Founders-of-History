@@ -57,6 +57,10 @@ static func update(model: Node3D,dt: float) -> void:
 	var clock:=float(model.get_meta("mount_clock",0.))+dt;model.set_meta("mount_clock",clock)
 	var state:=str(model.get_meta("soldier_anim","idle"));var clip:="alert" if state=="idle" else "run" if state in ["walk","run","march"] else "death" if state=="death" else "hit" if state=="hit" else "alert"
 	if state=="march":clip="walk"
+	# The rider can swing, brace or take a hit while the mount keeps moving.
+	if model.has_meta("battle_speed") and state!="death":
+		var speed:=float(model.get_meta("battle_speed"))
+		clip="run" if speed>=5.6 else "trot" if speed>=2.2 else "walk" if speed>.05 else "alert"
 	AnimalMotion.pose(horse,clip,clock,clock)
 	var skeleton: Skeleton3D=horse.get_node("Skeleton3D");var chest:=skeleton.find_bone("chest");var rest:=skeleton.get_bone_global_rest(chest).origin;var at:=skeleton.get_bone_global_pose(chest)
 	var seat:=Vector3(0,1.55,SEAT_Z);var lift: Vector3=(at.origin+at.basis*(seat-rest)-seat)*horse.scale.x+Vector3(0,1.55*(horse.scale.x-1.),0)

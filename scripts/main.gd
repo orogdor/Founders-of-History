@@ -8873,6 +8873,7 @@ func tick_field_battle(delta: float) -> void:
 				if raid_debt>=.1:
 					var beat:=minf(raid_debt,.25);raid_debt=0.
 					battle_sim.step(battle,beat,tech,battle_nav)
+					if battle_view!=null:battle_view.motion_remaining=beat
 				break
 			var step:=minf(0.1,remaining);battle_sim.step(battle,step,tech,battle_nav);remaining-=step
 		if battle_sim.unwatched and raid_debt>=0.4 and battle.get("result")==null:

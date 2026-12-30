@@ -937,6 +937,10 @@ func update_models(stopped: bool,delta:=1.0/60.0) -> void:
 			else:
 				if model.has_meta("fetch_leg"):model.remove_meta("fetch_leg")
 				if model.has_meta("fetch_arrival"):model.remove_meta("fetch_arrival")
+			if site.kind=="orc":
+				if defending:
+					model.set_meta("duel_target","foot" if pursuing else str(site.members[member].get("duelTarget","foot")))
+				elif model.has_meta("duel_target"):model.remove_meta("duel_target")
 			if not defending:Jobs.prepare(model,site,member,life,places,origin,visual_time,survey)
 			# Applying a pending duty must never put a weapon in the water carrier's hands.
 			if life.act=="fetch":life.armed=false

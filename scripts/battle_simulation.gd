@@ -4,6 +4,7 @@ const State=preload("res://scripts/battle_state.gd")
 const Tactics=preload("res://scripts/battle_tactics.gd")
 const Formations=preload("res://scripts/battle_formations.gd")
 const Strikes=preload("res://scripts/battle_strikes.gd")
+const FolkCombat=preload("res://scripts/folk_combat.gd")
 const Contact=preload("res://scripts/battle_contact.gd")
 const Collision=preload("res://scripts/battle_collision.gd")
 const Battlefield=preload("res://scripts/battlefield.gd")
@@ -87,9 +88,12 @@ func hostile_walls(battle: Dictionary,team: Variant) -> Array:
  walls_by_team[team]=result
  return result
 
+# Tactical speeds are metres per active second. Keep the existing cooldown,
+# morale and siege clock separate from travel and turning, including on replays.
+const COMBAT_RATE:=.5
 func step(battle: Dictionary,delta: float,technology: Variant=0,nav: Variant=null) -> void:
  if battle.get("result")!=null or delta<=0:return
- var dt:=delta*0.5
+ var dt:=delta*COMBAT_RATE
  walls_by_team.clear()
  detours_left=8
  var passable: Callable=Callable(nav,"is_open") if nav!=null else Callable()
@@ -102,7 +106,7 @@ func step(battle: Dictionary,delta: float,technology: Variant=0,nav: Variant=nul
  for unit in battle.squads:
   if alive(unit) and (unit.kind in SWORDS or unit.kind in ["bronze_catapult","catapult"]):unit.hasSiegeSupply=false
  Support.tick(battle,dt,nav)
- Tactics.update_morale(battle,dt);WallWalk.tick(battle,dt,nav);TowerGuards.tick(battle,dt);Formations.update(battle,dt);Battlefield.check_retreats(battle)
+ Tactics.update_morale(battle,dt);WallWalk.tick(battle,delta,nav);TowerGuards.tick(battle,delta);Formations.update(battle,dt);Battlefield.check_retreats(battle)
  var existing_fortress: Variant=battle.get("fortress")
  if existing_fortress is Dictionary and float(existing_fortress.hp)<=0 and not battle.get("fortressFallen",false):
   battle.fortressFallen=true
@@ -144,13 +148,13 @@ func step(battle: Dictionary,delta: float,technology: Variant=0,nav: Variant=nul
  var navigation: Dictionary={}
  if nav!=null:navigation={"open":Callable(nav,"is_open"),"nearest":Callable(nav,"nearest"),"reachable":Callable(nav,"reachable")}
  var arrival_goals:=arrivals.assign(orders,occupants,navigation)
- for unit in squads:move_anchor(unit,squads,battle,arrival_goals,dt,nav)
+ for unit in squads:move_anchor(unit,squads,battle,arrival_goals,delta,nav)
  var open: Callable=Callable(nav,"is_open") if nav!=null else func(_x,_z):return true
  var radius_of=func(p):return float(p.get("radius",0.34))
  fighters=agents.size()
  targeting.rebuild(agents)
  for index in agents.size():
-  move_fighter(agents[index],agents,squads,battle,bins,dt,technology,open,radius_of,nav)
+  move_fighter(agents[index],agents,squads,battle,bins,delta,technology,open,radius_of,nav)
   targeting.update_agent(index)
  if not battle.has("ballistaShots"):battle.ballistaShots=[]
  Resolution.finish_tick(battle,squads,dt)
@@ -235,7 +239,7 @@ func move_fighter(actor: Dictionary,agents: Array,squads: Array,battle: Dictiona
  if unit.kind in ["bronze_catapult","catapult"] and int(man.get("catapultReloadVersion",0))!=104:
   if float(man.get("cool",0))>0:man.cool=float(man.cool)*3
   man.catapultReloadVersion=104
- man.cool=maxf(0,float(man.get("cool",0))-dt);man.wasMoving=bool(man.get("moving",false));man.moving=false
+ man.cool=maxf(0,float(man.get("cool",0))-dt*COMBAT_RATE);man.wasMoving=bool(man.get("moving",false));man.moving=false
  var selected:=pick_target(actor,agents.size(),float(battle.elapsed))
  var enemy: Variant=selected.enemy;var best:=float(selected.best)
  var threat: Variant=selected.threat;var threat_distance:=float(selected.threat_distance)
@@ -259,8 +263,9 @@ func move_fighter(actor: Dictionary,agents: Array,squads: Array,battle: Dictiona
  if target==null:return
  var d:=Doctrine.distance(man,target);var desired:=atan2(float(target.x)-float(man.x),float(target.z)-float(man.z))
  var defensive: bool=Formations.FORMATIONS.get(unit.get("formation",""),{}).get("defensive",false) and not man.get("routing",false) and not unit.get("routing",false) and battle.get("pursuitStoppedTeam")!=unit.team
+ var start_heading:=float(man.get("heading",0))
  var heading: float=float(unit.get("formationFacing",unit.heading)) if defensive or (unit.get("orderedPost",false) and not man.get("routing",false) and not unit.get("routing",false)) else desired
- man.heading=Formations.turn(float(man.get("heading",0)),heading,dt,0.7 if defensive or unit.kind=="chariot" else 1.1 if Contact.troop_role(unit.kind)=="cavalry" else 2.0)
+ man.heading=Formations.turn(start_heading,heading,dt,0.7 if defensive or unit.kind=="chariot" else 1.1 if Contact.troop_role(unit.kind)=="cavalry" else 2.0)
  var facing:=absf(atan2(sin(desired-float(man.heading)),cos(desired-float(man.heading))))
  var ranged: bool=Tactics.is_bow(unit) and float(man.get("ammo",0))>0 and (unit.kind not in SWORDS or d>=3)
  if unit.kind=="stone_guard":man.weapon="stone" if ranged else "melee"
@@ -282,7 +287,7 @@ func move_fighter(actor: Dictionary,agents: Array,squads: Array,battle: Dictiona
   return
  var ready:=positioned and facing<(Strikes.HERO_AIM if unit.has("heroId") and not ranged and not defensive and not unit.get("orderedPost",false) else 1.2 if defensive else 1.65)
  var can_attack:=Formations.attack_ready(unit,man,battle,ready)
- man.fatigue=clampf(float(man.get("fatigue",0))+(0.22 if can_attack else -0.3)*dt,0,100)
+ man.fatigue=clampf(float(man.get("fatigue",0))+(0.22 if can_attack else -0.3)*dt*COMBAT_RATE,0,100)
  if can_attack:
   if float(man.cool)==0 and (enemy!=null or structure!=null):attack(actor,enemy,battle,stats,dt,technology,ranged,d,reach,target,structure)
   return
@@ -324,7 +329,17 @@ func move_fighter(actor: Dictionary,agents: Array,squads: Array,battle: Dictiona
   if detour:detours_left-=1
  if detour:goal=crowd.waypoint(man,goal,nearby(bins,man),open,radius_of,dt,3.0 if nav!=null else 1.0,crowd_tolerance)
  var old: Dictionary={"x":man.x,"z":man.z};remove_bin(bins,man);var length:=Doctrine.distance(man,goal)
- var step:=minf(length,float(stats.speed)*(1.1 if man.get("routing",false) else 1.0)*(1-float(man.fatigue)*0.0025)*dt)
+ var speed:=float(stats.speed)*(1.1 if man.get("routing",false) else 1.0)*(1-float(man.fatigue)*0.0025)
+ # A horse builds up speed on a straight run. Turning through a large
+ # angle slows the mount rather than letting it gallop sideways.
+ if Contact.troop_role(unit.kind)=="cavalry" and not man.get("dismounted",false):
+  var course:=atan2(float(goal.x)-float(man.x),float(goal.z)-float(man.z))
+  var turn:=absf(angle_difference(start_heading,course))
+  speed*=lerpf(1.,.28,smoothstep(.55,2.4,turn))
+  var previous:=float(man.get("rideSpeed",0.)) if man.wasMoving else 0.
+  speed=minf(speed,previous+dt*4.8)
+  man.rideSpeed=speed
+ var step:=minf(length,speed*dt)
  var peers:=touchable(bins,man,step*12.+.05)
  var fraction:=step/length if length!=0 else 0.0;var dx: float=(float(goal.x)-float(man.x))*fraction;var dz: float=(float(goal.z)-float(man.z))*fraction
  man.moving=Collision.constrain_step(man,{"x":float(man.x)+dx,"z":float(man.z)+dz},peers,open)
@@ -347,7 +362,9 @@ func move_fighter(actor: Dictionary,agents: Array,squads: Array,battle: Dictiona
  if man.moving:
   man.fatigue=minf(100,float(man.fatigue)+dt*(1.5 if unit.get("formation")=="charge" else 0.85))
   if unit.get("formation")=="charge" and not man.get("routing",false):man.chargeDistance=float(man.get("chargeDistance",0))+Doctrine.distance(old,man)
-  if not defensive:man.heading=Formations.turn(float(man.heading),atan2(float(man.x)-float(old.x),float(man.z)-float(old.z)),dt,0.75 if unit.kind=="chariot" else 2)
+  # Turn once from the previous bearing. Turning toward the enemy first
+  # cancelled the turn into a flank manoeuvre and made riders crab sideways.
+  if not defensive:man.heading=Formations.turn(start_heading,atan2(float(man.x)-float(old.x),float(man.z)-float(old.z)),dt,1.3 if unit.kind=="chariot" else 3.6)
   unit.moving=true
  insert_bin(bins,man)
  if State.outside(man):unit.x=man.x;unit.z=man.z;Battlefield.check_retreats(battle)
@@ -368,7 +385,8 @@ func attack(actor: Dictionary,enemy: Variant,battle: Dictionary,stats: Dictionar
  var amount:=float(stats.dmg)/(1 if unit.get("guardPost",false) and not unit.get("wallWalk",false) else State.soldier_count(unit))*(1.3 if unit.get("guardPost",false) else 1.0)*(1+tech*0.3)
  var projectile: Variant=null
  if ranged:
-  projectile="stone" if unit.kind in ["bronze_catapult","catapult","stone_guard"] else "arrow" if unit.kind in ARROWS else "bullet"
+  var throws_stone:bool=unit.kind in ["bronze_catapult","catapult","stone_guard"] or (unit.get("mythicKind")=="orc" and unit.kind=="slinger")
+  projectile="stone" if throws_stone else "arrow" if unit.kind in ARROWS else "bullet"
  unit.projectile=projectile;man.projectile=projectile
  if ranged:
   man.ammo=float(man.ammo)-1
@@ -384,6 +402,10 @@ func attack(actor: Dictionary,enemy: Variant,battle: Dictionary,stats: Dictionar
   amount=Tactics.tactical_damage(actor,enemy,amount,projectile)*Strikes.damage_factor(int(man.strikeHeavyV1))
   var reduction: float={"heavy_cavalry":0.75,"knight":0.8,"man_at_arms":0.83,"halberdier":0.92}.get(enemy.u.kind,1.0)
   amount*=reduction+(1-reduction)*(0.5 if unit.kind=="crossbowman" else 0.0)
+  if unit.get("mythicKind")=="orc" and not ranged:
+   man.duelStrike=FolkCombat.opponent(enemy.u,enemy.m)
+   man.duelNumber=int(man.get("duelNumber",0))+1
+   amount*=FolkCombat.counter(man.duelStrike)
   var role:=Contact.troop_role(enemy.u.kind)
   if unit.kind in ["halberdier","pikeman"] and role=="cavalry":amount*=1.7
   if unit.kind=="rocket_team" and role=="vehicle":amount*=1.8

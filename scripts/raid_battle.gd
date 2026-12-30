@@ -38,15 +38,54 @@ static func assault(state:Dictionary,cells:Array,factory:Callable)->Variant:
 	var age:=int(state.ages[0])
 	return create(state,cells,factory,{"id":"camp","camp":camp.id,"age":age},{"id":-1,"team":0},{"c":camp.c,"r":camp.r},{"pressure":strength,"support":0,"full":false})
 
+## In the atlas an explicit attack on an orc camp mobilises only its
+## present defenders. Their map health represents a band, as for army units.
+const FolkCombat=preload("res://scripts/folk_combat.gd")
+static func orc_bands(state:Dictionary,site:Dictionary)->Array:
+	var bands:Array=[]
+	var away:={}
+	for sortie:Dictionary in state.mythicWorld.raids:
+		if int(sortie.site)==int(site.id):away[int(sortie.get("member",0))]=true
+	for i in site.members.size():
+		var member:Dictionary=site.members[i]
+		if away.has(i) or float(member.hp)<=0.:continue
+		var band:=FolkCombat.band("orc",int(site.age),TEAM,i,FolkCombat.Contact.band_size("orc"),member.role=="stone_thrower")
+		band.hp=band.maxHp*clampf(float(member.hp)/maxf(1.,float(member.maxHp)),0.,1.)
+		bands.append(band)
+	return bands
+
+static func settle_orcs(state:Dictionary,battle:Dictionary)->void:
+	for site:Dictionary in state.mythicWorld.sites:
+		if int(site.id)!=int(battle.raid.raid.orcSite):continue
+		for squad:Dictionary in battle.squads:
+			if squad.get("mythicKind")!="orc" or int(squad.team)!=TEAM or squad.get("reserve",false):continue
+			var index:=int(squad.armyId)
+			if index<0 or index>=site.members.size():continue
+			var member:Dictionary=site.members[index]
+			member.hp=minf(member.hp,float(member.maxHp)*float(squad.hp)/maxf(1.,float(squad.maxHp)))
+		site.cleared=not site.members.any(func(m):return float(m.hp)>0.)
+		site.phase="defeated" if site.cleared else "idle"
+		site.cooldown=6.
+		site.erase("warnedArmy")
+		site.erase("warningUntil")
+		return
+
 static func create(state:Dictionary,cells:Array,factory:Callable,raid:Dictionary,town:Dictionary,site:Dictionary,guard:Dictionary)->Variant:
 	if state.get("battle")!=null or state.get("winner")!=null:return null
 	var present:Array=[]
 	for army:Dictionary in state.armies:
-		if int(army.team)==int(town.team) and army.get("embarked")==null and Raids.distance(site,army)<=1 and Encounter.army_has_units(state,army):present.append(army)
+		if int(army.team)!=int(town.team) or army.get("embarked")!=null:continue
+		if raid.has("orcSite"):
+			# Match the diagonal adjacency allowed by MythicRules.nearby_party.
+			if army.get("hiddenInBandV274",false):continue
+			if Vector2(site.c,site.r).distance_to(Vector2(army.c,army.r))>1.5:continue
+		elif Raids.distance(site,army)>1:continue
+		if Encounter.army_has_units(state,army):present.append(army)
 	if present.is_empty():return null
 	# Walls, towers and the watch hold off part of the band before the clash.
 	var strength:=maxi(1,int(guard.pressure)-int(guard.get("support",0)))
-	var band:=bandits(int(raid.get("age",0)),strength*Raids.MEN_PER_POINT)
+	var band:=orc_bands(state,site) if raid.has("orcSite") else bandits(int(raid.get("age",0)),strength*Raids.MEN_PER_POINT)
+	if band.is_empty():return null
 	var enemy:=0
 	for unit:Dictionary in band:enemy+=int(unit.menCount)
 	var cell:Dictionary=cells[int(site.r)*CampaignGrid.COLS+int(site.c)]
@@ -81,6 +120,7 @@ static func create(state:Dictionary,cells:Array,factory:Callable,raid:Dictionary
 static func expire(battle:Dictionary,team:int)->void:
 	if battle.get("result")!=null:return
 	var standing:={}
+	var raid:Dictionary=battle.get("raid",{}).get("raid",{})
 	for squad:Dictionary in battle.squads:
 		if Resolution.live(squad) and not squad.get("routing",false):standing[int(squad.team)]=true
 	var winner:int=team
@@ -88,13 +128,16 @@ static func expire(battle:Dictionary,team:int)->void:
 		if not standing.has(team):winner=TEAM
 		elif float(battle.get("elapsed",0))<LONGEST:return
 		# A camp that still stands at the end has held.
-		elif battle.get("raid",{}).get("raid",{}).has("camp"):winner=TEAM
+		elif raid.has("camp") or raid.has("orcSite"):winner=TEAM
 	battle.winnerTeam=winner
 	battle.result="victory" if winner==0 else "defeat"
 
 static func outcome(state:Dictionary,battle:Dictionary)->Array:
 	if not battle.has("raid") or battle.raid.get("settled",false):return []
 	battle.raid.settled=true
+	if battle.raid.raid.has("orcSite"):
+		settle_orcs(state,battle)
+		return []
 	if battle.raid.raid.has("camp"):
 		var won:bool=battle.get("winnerTeam")!=null and int(battle.winnerTeam)==0
 		for camp:Dictionary in state.get("landmarks",[]):

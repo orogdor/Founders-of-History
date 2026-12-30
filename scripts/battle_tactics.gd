@@ -113,9 +113,16 @@ const ARROWS=["slinger","archer","bronze_archer","iron_archer","crossbowman","ch
 const SPEARS=["spearman","bronze_spearman","halberdier","pikeman","javelinman"]
 static func tactical_stats(definition: Dictionary,u: Dictionary) -> Dictionary:
  var stats:=Army.unit_stats(definition,u)
+ if u.has("mythicDamage"):
+  # Different strides even where the formation uses the same infantry template.
+  stats.speed*=1.08 if u.mythicKind=="troll" else 1.18
+  if u.has("mythicRange"):stats.range=u.mythicRange
+  stats.dmg*=float(u.mythicDamage)/maxf(1.,float(definition.dmg))
  if u.get("guardPost",false) and u.kind in ["archer","bronze_archer","iron_archer","crossbowman"]:stats.range=float(stats.range)*1.25
  var formation: Dictionary=Formations.FORMATIONS.get(u.get("formation",""),Formations.FORMATIONS.line)
  stats.speed=float(stats.speed)*(1.0 if u.get("routing",false) else float(formation.speed))
+ if u.get("formation")=="charge" and not u.get("routing",false) and horse(u):
+  stats.speed=minf(8.5,float(stats.speed)*1.6)
  if u.kind=="cuirassier":stats.range=7.5
  if u.kind=="dragoon":stats.range=minf(float(stats.range),17);stats.speed=float(stats.speed)*0.92
  if u.kind=="chariot":

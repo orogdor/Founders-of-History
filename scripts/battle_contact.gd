@@ -12,7 +12,12 @@ static func troop_role(kind: String) -> String:
  if kind in ["catapult","battering_ram","siege_tower"]:return "siege"
  return "melee"
 
+static func band_size(kind:String) -> int:
+ return 6 if kind=="troll" else 14
+
 static func soldier_radius(unit: Dictionary) -> float:
+ if unit.get("mythicKind")=="troll":return .91
+ if unit.get("mythicKind")=="orc":return .49
  var kind: String=unit.kind;var role:=troop_role(kind)
  if kind=="bronze_catapult":return 1.05
  if kind=="chariot" or role=="vehicle":return 2.0
@@ -25,6 +30,8 @@ static func melee_reach(unit: Dictionary,man: Variant,target: Variant) -> float:
  var bodies: float=(0.34 if man_radius==null else float(man_radius))+(0.34 if target_radius==null else float(target_radius))
  var kind: String=unit.kind
  var weapon:=1.05 if kind in ["spearman","bronze_spearman","javelinman"] else (1.85 if kind in ["pikeman","halberdier"] else (0.55 if troop_role(kind)=="cavalry" else 0.38))
+ if unit.get("mythicKind")=="troll":weapon=.98
+ elif unit.get("mythicKind")=="orc":weapon=.62
  return bodies+weapon
 
 static func contact_goal(unit: Dictionary,target: Dictionary) -> Variant:

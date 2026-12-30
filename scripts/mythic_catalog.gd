@@ -35,4 +35,4 @@ static func appearance(seed: int, id: int, member: int) -> int:
 static func orc_stats(age: int, ranged := false) -> Dictionary:
 	var troops: Dictionary=preload("res://data/economy.json").data.troops
 	var base: Dictionary=troops.archer if ranged else troops.axeman if age==0 else troops.get("bronze_swordsman",troops.bronze_axeman) if age==1 else troops.infantry
-	return {"hp":float(base.hp),"damage":float(troops.archer.dmg)/3.0 if ranged else float(base.dmg)*2.0,"range":10.0 if ranged else 3.0,"role":"stone_thrower" if ranged else "melee"}
+	return {"hp":float(base.hp)*(1. if ranged else 1.45),"damage":float(troops.archer.dmg)/3.0 if ranged else float(base.dmg)*2.0,"range":10.0 if ranged else 3.0,"role":"stone_thrower" if ranged else "melee"}

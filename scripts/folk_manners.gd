@@ -29,6 +29,8 @@ static func shown(model: Node3D,clip: String,player: AnimationPlayer) -> String:
 	if not bool(model.get_meta("armed",false)):return clip
 	var family:=str(model.get_meta("arms",""))
 	if family.is_empty() or not ARMED.has(clip):return clip
+	if model.get_meta("kind","")=="orc" and clip in ["attack","cleave"] and model.has_meta("duel_target"):
+		return preload("res://scripts/folk_duel.gd").stroke(player,family,model.get_meta("duel_target"),int(model.get_meta("stroke",0)))
 	if model.get_meta("rank","")=="shaman" and clip in ["walk","march"] and player.has_animation("staff"):return "staff"
 	var list: Array=ARMED[clip];var ending: String=list[posmod(int(model.get_meta("stroke",0)),list.size())]
 	if clip=="brace" and not str((model.get_meta("loadout",{}) as Dictionary).get("shield","")).is_empty():ending="hold_wall"

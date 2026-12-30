@@ -1,6 +1,7 @@
 class_name BattleState
 extends RefCounted
 const Tactics=preload("res://scripts/battle_tactics.gd")
+const Catalog=preload("res://scripts/mythic_catalog.gd")
 const Contact=preload("res://scripts/battle_contact.gd")
 const Army=preload("res://scripts/army_experience.gd")
 const FIELD={"columns":3,"rows":3,"ring":1,"tileWidth":225,"tileDepth":195,"minX":-337.5,"maxX":337.5,"minZ":-292.5,"maxZ":292.5,"outerMinX":-562.5,"outerMaxX":562.5,"outerMinZ":-487.5,"outerMaxZ":487.5,"centerX":0,"centerZ":0}
@@ -8,6 +9,7 @@ const MAX_MEN:=500
 static func ranged(kind: String) -> bool:
  return Contact.troop_role(kind) in ["ranged","siege"]
 static func soldier_count(u: Dictionary) -> int:
+ if u.get("mythicKind") in ["orc","troll"]:return Contact.band_size(u.mythicKind)
  if u.kind in ["scout","militia","bronze_catapult","catapult"]:return 1
  return 24 if Contact.troop_role(u.kind) in ["melee","ranged"] else 12
 static func living(u: Dictionary) -> int:
@@ -44,6 +46,13 @@ static func create(cell: Dictionary,units: Array,state: Variant=null) -> Diction
    s.armyLevel=1
   if u.has("kitPattern"):s.kitPattern=u.kitPattern
   if u.has("kitIssue"):s.kitIssue=u.kitIssue
+  if u.get("mythicKind") in ["orc","troll"]:
+   s.mythicKind=u.mythicKind
+   s.mythicAge=int(u.get("mythicAge",0))
+   # Resolve the age profile once, outside the per-fighter movement loop.
+   var band:=Catalog.orc_stats(s.mythicAge,u.kind=="slinger") if u.mythicKind=="orc" else Catalog.entry("troll")
+   s.mythicDamage=band.damage
+   if u.kind=="slinger":s.mythicRange=band.range
   if u.has("menCount"):s.menCount=u.menCount
   if u.get("soldiers")!=null:s.soldiers=u.soldiers.duplicate(true)
   squads.append(s)
@@ -101,7 +110,7 @@ static func initialize_men(b: Dictionary,open: Callable=Callable()) -> bool:
     if float(man.hp)>0:alive+=1
   else:alive=mini(count,ceili(float(u.hp)/maximum-0.000000001))
   var mounted: bool=u.kind=="bronze_catapult" or Contact.troop_role(u.kind) in ["cavalry","vehicle"]
-  var spacing:=4.1 if mounted else 1.05;var c:=cos(float(u.get("heading",0)));var sn:=sin(float(u.get("heading",0)));var men: Array=[]
+  var spacing:=4.1 if mounted else maxf(1.05,Contact.soldier_radius(u)*2.5) if u.has("mythicKind") else 1.05;var c:=cos(float(u.get("heading",0)));var sn:=sin(float(u.get("heading",0)));var men: Array=[]
   for i in count:
    var hp: float=float(old[i].get("hp",0)) if old is Array and i<old.size() else (0.0 if old is Array else minf(maximum,maxf(0,float(u.hp)-i*maximum)) if i<alive else 0.0)
    var columns:=6 if count>=24 and not mounted else 4

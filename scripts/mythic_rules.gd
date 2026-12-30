@@ -144,6 +144,7 @@ static func new_site(kind: String,id: int,p: Vector2i,seed: int,player_age: int)
 	for i in count:
 		var stats: Dictionary=Catalog.orc_stats(site.age,i==count-1) if kind=="orc" else {"hp":spec.hp,"damage":spec.damage,"role":"melee"}
 		site.members.append({"variant":Catalog.appearance(seed,id,i),"hp":stats.hp,"maxHp":stats.hp,"damage":stats.damage,"role":stats.role})
+	if kind=="orc":site.orcHardiness=true
 	if kind=="dragon":site.loot={"gold":120,"iron":20}
 	elif kind=="stone_golem":site.loot={"stone":80,"gold":25}
 	return site
@@ -254,8 +255,13 @@ static func step(state: Dictionary,grid: Array,dt: float,now: float) -> void:
 			if float(b.get("assigned",0))>0 and int(b.mythicHerd)>=2 and int(b.mythicHerd)<MAX_HERD:
 				b.mythicBirth=float(b.get("mythicBirth",0))+dt
 				if float(b.mythicBirth)>=300:b.mythicBirth-=300;b.mythicHerd+=1
+	# A tactical assault owns this site's defenders until outcome settlement.
+	var battle:Variant=state.get("battle")
+	var held_site:Variant=null
+	if battle is Dictionary and battle.get("result")==null and battle.get("raid") is Dictionary:
+		held_site=battle.raid.raid.get("orcSite")
 	for site: Dictionary in data.sites:
-		if not alive(site):continue
+		if not alive(site) or held_site==site.id:continue
 		if site.has("truceUntil"):
 			for key:String in site.truceUntil.keys():
 				if now<float(site.truceUntil[key]):continue
@@ -332,14 +338,17 @@ static func ai_parley(state:Dictionary,site:Dictionary,now:float)->void:
 		if float(stock.get(metal,0.))<12.:continue
 		if Frontier.barter(state,site,team,now).get("ok",false):return
 
+const FolkCombat=preload("res://scripts/folk_combat.gd")
+
 static func advance_orcs(state: Dictionary,grid: Array,site: Dictionary,dt: float) -> void:
 	var player_age:=int(state.get("ages",[0])[0]);var age:=maxi(0,player_age-1)
-	if age!=int(site.age):
+	if age!=int(site.age) or not site.get("orcHardiness",false):
 		for member: Dictionary in site.members:
 			var stats:=Catalog.orc_stats(age,member.role=="stone_thrower")
 			member.hp=float(stats.hp)*clampf(float(member.hp)/maxf(1,float(member.maxHp)),0,1)
 			member.maxHp=stats.hp;member.damage=stats.damage
 		site.age=age
+		site.orcHardiness=true
 	if player_age>=1 and not site.settled and (not site.has("waterStore") or not Water.bank(grid,tile(site)).is_empty()) and (not site.has("waterStore") or not site.has("migration")):
 		if site.has("migration"):site.c=site.homeC;site.r=site.homeR
 		site.settled=true;site.phase="idle";site.erase("migration");site.homeC=site.c;site.homeR=site.r
@@ -416,8 +425,14 @@ static func territorial_encounter(state: Dictionary,site: Dictionary,radius: flo
 			if invite(state,site,int(army.team),now):return
 			event(state,site,Catalog.title(site)+": back away from the nest! Attack in 8 seconds.",int(army.team));return
 		var attack:=0.0;var counter:=0.0
-		for member: Dictionary in defenders:
-			if float(member.hp)>0:attack+=float(member.damage)
+		for i in defenders.size():
+			var member:Dictionary=defenders[i]
+			if float(member.hp)<=0:continue
+			var factor:=1.
+			if site.kind=="orc" and member.get("role")=="melee":
+				member.duelTarget=FolkCombat.opponent(units[i%units.size()])
+				factor=FolkCombat.counter(member.duelTarget)
+			attack+=float(member.damage)*factor
 		for unit: Dictionary in units:
 			counter+=float(Economy.DATA.data.troops.get(unit.kind,{}).get("dmg",3))
 		attack*=strength_scale(site.kind,now)
@@ -699,7 +714,9 @@ static func advance_raid(state: Dictionary,grid: Array,raid: Dictionary,dt: floa
 		if attack<=0:continue
 		var raider: Dictionary=site.members[int(raid.get("member",0))]
 		var counter:=float(raider.damage)*dt*.25/maxi(1,men.size())
-		for unit: Dictionary in men:unit.hp=maxf(0,float(unit.hp)-counter)
+		for unit: Dictionary in men:
+			var factor:=FolkCombat.counter(FolkCombat.opponent(unit)) if site.kind=="orc" and raider.get("role")=="melee" else 1.
+			unit.hp=maxf(0,float(unit.hp)-counter*factor)
 		raider.hp=maxf(0,float(raider.hp)-attack*dt*.25)
 		if float(raider.hp)<=0:
 			site.phase="idle" if alive(site) else "defeated"

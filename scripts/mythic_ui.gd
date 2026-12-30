@@ -344,4 +344,11 @@ func refresh_site() -> void:
 func act(action: String) -> void:
 	if host.paused or host.menu_open or host.simulation_paused:return
 	var result:=Rules.act(host.game,selected_id,action)
+	if action=="attack" and result.get("ok",false) and host.game.get("battle")==null:
+		var site:=Rules.site_by_id(host.game,selected_id)
+		if site.get("kind")=="orc" and host.has_method("start_raid_battle"):
+			if host.start_raid_battle({"orcSite":selected_id},{"team":0,"id":-1},site,{"pressure":1}):
+				inspector.hide()
+				host.open_field_battle_view(host.game.battle)
+				return
 	host.update_status(tr(str(result.get("error",result.get("text","")))));detail_stamp="";refresh_site()
