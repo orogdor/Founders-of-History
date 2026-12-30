@@ -6,7 +6,7 @@ import struct
 import tempfile
 from pathlib import Path
 
-SPACE = "prithivMLmods/TRELLIS.2-Text-to-3D"
+SPACE = "Upsampler/trellis-2"
 
 
 def inspect_glb(path):
@@ -40,13 +40,14 @@ def inspect_glb(path):
 
 def connect():
     from gradio_client import Client
-    client = Client(SPACE)
+    from huggingface_hub import get_token
+    client = Client(SPACE, token=get_token())
     endpoints = client.view_api(return_format="dict", print_info=False)["named_endpoints"]
-    params = endpoints["/generate_3d"]["parameters"]
+    params = endpoints["/image_to_glb"]["parameters"]
     keys = {item["parameter_name"] for item in params}
-    options = dict(image=None, resolution="1024", texture_size=2048, decimation_target=10000, seed=42)
+    options = dict(image=None, resolution="1024", texture_size=2048, decimation_target=24000, seed=42)
     required = {item["parameter_name"] for item in params if not item.get("parameter_has_default")}
-    if "image" not in keys or required - options.keys():
+    if not {"image", "decimation_target"} <= keys or required - options.keys():
         raise ValueError(f"Check changed endpoint before uploading: {params}")
     return client, {k: v for k, v in options.items() if k in keys}
 
@@ -54,7 +55,7 @@ def connect():
 def generate(connection, image, target):
     from gradio_client import handle_file
     client, options = connection
-    result = client.predict(**dict(options, image=handle_file(str(image))), api_name="/generate_3d")
+    result = client.predict(**dict(options, image=handle_file(str(image))), api_name="/image_to_glb")
     results = result if isinstance(result, (tuple, list)) else (result,)
     for value in results:
         if isinstance(value, dict):
