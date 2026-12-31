@@ -38,7 +38,6 @@ var dodge_request:=false
 var dodge_vector:=Vector2.ZERO
 var next_scan:=0.
 var next_target:=0.
-var next_step:=0.
 var signature:=""
 var third_signature:=""
 var location_key:=0
@@ -103,7 +102,7 @@ func open()->void:
 	live=true
 	location_key=0
 	combat.reset()
-	next_step=0.
+	w.bob=0.
 	w.enter()
 	game_time=float(host.game.time)
 	reset_area()
@@ -630,6 +629,7 @@ func update(dt:float,input:Vector2,running:bool)->void:
 		running=true
 		speed=1.28
 	elif fight.get("guarding",false) or aiming:speed*=.52
+	var previous_step:float=w.bob
 	var step_left:=minf(dt,.20)
 	while step_left>.00001:
 		var step_time:=minf(step_left,.026)
@@ -642,15 +642,12 @@ func update(dt:float,input:Vector2,running:bool)->void:
 			break
 	checkpoint()
 	var stride:=clampf(w.velocity.length()/4.,0.,1.5) if not w.airborne else 0.
-	if stride>.35:
-		next_step-=dt
-		if next_step<=0.:
-			sounds.play("step")
-			next_step=.29 if running else .47
+	if stride>.35 and floori(previous_step/TAU)!=floori(w.bob/TAU):
+		sounds.play("step")
 	host.camera.fov=lerpf(host.camera.fov,52. if aiming else 68.,1.-exp(-dt*12.))
 	arms.visible=w.ladder_route.is_empty()
 	arms.movement_pose(dt,input,w.yaw,w.airborne,w.vertical_speed,fight.get("rolled",false),combat.DODGE_TIME)
-	arms.animate(dt,stride,fight.get("guarding",false),aiming)
+	arms.animate(dt,stride,fight.get("guarding",false),aiming,w.bob)
 	if next_scan<=0.:scan()
 	if next_target<=0.:
 		foe=combat.target(w,p,stats)

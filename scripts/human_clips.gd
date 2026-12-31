@@ -1,7 +1,7 @@
 extends RefCounted
 ## Inimeste liigutused: mis klippi inimene mingis tegevuses, mingi tööriistaga ja mis kiirusel mängib.
-## Klipid on oma töö, kirjeldatud kaustas tools/human_moves (käed haaravad tööriista, jalad seisavad
-## maas) ja küpsetatud skriptiga tools/human_moves/bake.gd failidesse
+## Mängu võtmepoosid ja Kimodo liikumised ühendatakse enne käte ja jalgade asendi lahendamist.
+## Skript tools/human_moves/bake.gd salvestab valmis klipid failidesse
 ## assets/people/hc/animations/moves_{man,woman,child}.res. HumanMotion mängib neid mängu aja järgi.
 
 static var libraries: Dictionary={}

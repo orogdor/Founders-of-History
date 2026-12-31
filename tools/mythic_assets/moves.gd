@@ -53,6 +53,8 @@ func _initialize() -> void:run.call_deferred()
 func run() -> void:
 	var args:=OS.get_cmdline_user_args();var only:=args[1] if args.size()>1 else ""
 	var human: Node=(load("res://assets/people/hc/base/base_male.glb") as PackedScene).instantiate();man=Solver.new(human.find_children("*","Skeleton3D",true,false)[0])
+	if not Bake.Kimodo.read_layers():
+		push_error("Invalid Kimodo motion data");human.free();quit(1);return
 	var people:=Bake.collect("man")
 	for kind: String in (["orc","goblin","troll"] if args.is_empty() else [args[0]]):
 		var scene: Node3D=(load("res://assets/mythic/people/%s_body.glb"%kind) as PackedScene).instantiate();root.add_child(scene);skeleton=scene.find_children("*","Skeleton3D",true,false)[0];path=str(scene.get_path_to(skeleton))
@@ -65,6 +67,9 @@ func run() -> void:
 		for name: String in props:made[name]=[props[name],name]
 		var own:=Own.own(kind)
 		for name: String in own:made[name]=[own[name],""]
+		for name: String in made:
+			made[name][0]=made[name][0].duplicate()
+			made[name][0].guide=kind+"/"+name
 		for name: String in Own.ALIAS:
 			if made.has(name):continue
 			var spec: Dictionary=people[Own.ALIAS[name][0]].duplicate()
@@ -88,11 +93,14 @@ func run() -> void:
 		var worst: Array=[]
 		for name: String in made:
 			if only!="" and not name.contains(only):continue
+			if not Bake.Kimodo.layers.has(made[name][0].guide):
+				push_error("Missing Kimodo guide: "+name);scene.free();human.free();quit(1);return
 			folk.missed=0.;var clip:=bake(made[name][0],str(made[name][1]),name)
 			if library.has_animation(name):library.remove_animation(name)
 			library.add_animation(name,clip)
 			if folk.missed>.05*folk.size:worst.append("%s %.2f"%[name,folk.missed/folk.size])
-		ResourceSaver.save(library,file,ResourceSaver.FLAG_COMPRESS)
+		if ResourceSaver.save(library,file,ResourceSaver.FLAG_COMPRESS)!=OK:
+			push_error("Cannot save "+file);scene.free();human.free();quit(1);return
 		print("MOVES ",kind," clips ",library.get_animation_list().size()," KB ",FileAccess.get_file_as_bytes(file).size()/1024," leg %.2f arm %.2f size %.2f"%[folk.leg_k,folk.arm_k,folk.size])
 		if not worst.is_empty():print("  out of reach: ",", ".join(worst))
 		scene.free()
@@ -100,14 +108,16 @@ func run() -> void:
 
 func bake(spec: Dictionary,prop: String,name: String) -> Animation:
 	var moves:=Moves.new(spec,man);var clip:=Animation.new();clip.length=spec.len;var looped:=bool(spec.get("loop",true)) and name!="death"
+	clip.set_meta("motion_source",Bake.Kimodo.SOURCE)
 	clip.loop_mode=Animation.LOOP_LINEAR if looped else Animation.LOOP_NONE;folk.step=float(spec.get("step",1.))
 	var count:=maxi(6,int(ceil(float(spec.len)*RATE)));var bones: Array=[];var samples: Array=[];var places: Array=[]
+	var phases:=Bake.Kimodo.phases(moves,count)
 	for i in skeleton.get_bone_count():
 		var bone:=skeleton.get_bone_name(i)
 		if bone!="root" and not bone.contains("leaf"):bones.append(i)
 	if prop!="" and rig!=null:rig.select(skeleton.owner if skeleton.owner!=null else skeleton.get_parent(),WorkPose.KITS.get(prop,"shoulder" if prop=="lift" and rig.unit>1.2 else "logs"))
 	for k in count+1:
-		var t:=float(k)/count;var p: Dictionary=moves.pose(t)
+		var t:=phases[k];var p: Dictionary=Bake.Kimodo.pose(moves,t)
 		if spec.get("lying",false):p.lying=true
 		folk.solve(p)
 		if prop!="":
@@ -121,6 +131,7 @@ func bake(spec: Dictionary,prop: String,name: String) -> Animation:
 		for b in bones:row.append(folk.local_rotation(b))
 		samples.append(row);places.append(folk.pelvis_position())
 	if prop!="":rig.stop()
+	Bake.Kimodo.stabilize(samples,moves,Bake.Kimodo.limb_tracks(skeleton,bones),phases)
 	for i in bones.size():
 		var track:=clip.add_track(Animation.TYPE_ROTATION_3D);clip.track_set_path(track,NodePath(path+":"+skeleton.get_bone_name(bones[i])));var kept:=-1
 		for k in count+1:
@@ -128,10 +139,10 @@ func bake(spec: Dictionary,prop: String,name: String) -> Animation:
 			if not needed:
 				var next: Quaternion=samples[k+1][i]
 				for j in range(kept+1,k+1):
-					if (samples[kept][i] as Quaternion).slerp(next,float(j-kept)/(k+1-kept)).angle_to(samples[j][i])>.006:needed=true;break
-			if needed:clip.rotation_track_insert_key(track,clip.length*k/count,samples[k][i]);kept=k
+					if (samples[kept][i] as Quaternion).slerp(next,(phases[j]-phases[kept])/(phases[k+1]-phases[kept])).angle_to(samples[j][i])>.006:needed=true;break
+			if needed:clip.rotation_track_insert_key(track,clip.length*phases[k],samples[k][i]);kept=k
 	var track:=clip.add_track(Animation.TYPE_POSITION_3D);clip.track_set_path(track,NodePath(path+":pelvis"))
-	for k in count+1:clip.position_track_insert_key(track,clip.length*k/count,places[k])
+	for k in count+1:clip.position_track_insert_key(track,clip.length*phases[k],places[k])
 	return clip
 func show_pose() -> void:
 	for i in skeleton.get_bone_count():

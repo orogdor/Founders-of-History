@@ -605,7 +605,12 @@ func animate_arms(key: String,man: Dictionary,unit: Dictionary,hurt: bool) -> bo
    if stamp=="ready":blend=.16
    elif clip.contains("_attack_") or clip.contains("_guard_"):blend=.075
   player.play(clip,blend)
-  if melee_phase<0. and (foot_melee and clip.contains("_attack_") or clip.contains("_power_")) and since>0.0:
+  # New carriers can appear halfway through an attack. During the
+  # initial blend, compensate elapsed time even on sub-40 ms polls.
+  # A later LOD switch joins the retimed strike directly.
+  if melee_phase>=0.:
+   player.seek(minf(since if since<=blend else melee_phase,player.current_animation_length),false)
+  elif (foot_melee and clip.contains("_attack_") or clip.contains("_power_")) and since>0.0:
    player.seek(minf(since,.08),false)
   # korduv ootepoos algab igal sõduril eri kohast (rivi ei liigu ühes taktis)
   if looping:player.seek(Moves.phase_of(Humans.stable_hash(key),player.current_animation_length),false)

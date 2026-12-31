@@ -93,6 +93,35 @@ func builders()->void:
 	street.newcomers=1
 	street.update_builder(city,1.15,1)
 	check(street.builder_people.size()==2 and street.builder_people[1]==body,"Returning builders keep the others in place")
+	b.moving=false
+	b.working=true
+	b.action="build"
+	preload("res://scripts/builder_sim.gd").face_site(b,{"x":8.,"z":-3.})
+	street.update_builder(city,1.20,1)
+	check(gait.current_action!="build","Turn towards the site before swinging the hammer")
+	for frame in 20:street.update_builder(city,1.25+frame*.05,1)
+	check(gait.current_action=="build" and absf(angle_difference(body.rotation.y,PI))<.01,"Resume building after the turn")
+	# A stationary simulation target at a door still causes a visible
+	# sidestep. The animation must cover that step before starting work.
+	var nav:=LocalNavigation.new(-112,-97,225,195,func(_x,_z):return true)
+	var plans=preload("res://scripts/building_proportions.gd")
+	var hall:={"type":"hall","x":0.,"z":0.,"team":0,"hp":100.,"ready":true,"houseDesignV354":plans.fresh("hall",0)}
+	city.world={"workers":{}}
+	city.economy={"cargo":[],"buildings":[hall]}
+	nav.rebuild([hall],[])
+	var worker:={"x":0.,"z":9.,"workerKey":"builder:12:3","moving":true}
+	city.builderAgents=[worker]
+	street.newcomers=1
+	street.update_workers(city,3.,1,nav,city)
+	worker.moving=false
+	worker.working=true
+	worker.action="build"
+	preload("res://scripts/builder_sim.gd").face_site(worker,hall)
+	street.update_workers(city,3.05,1,nav,city)
+	var stepper:HumanMotion=street.builder_motions[0]
+	check(absf(street.builder_person.position.x)>.02 and stepper.state_moving and stepper.current_action!="build","Step away from the door before working")
+	for frame in 44:street.update_workers(city,3.10+frame*.05,1,nav,city)
+	check(not stepper.state_moving and stepper.current_action=="build","Plant feet when clear of the doorway")
 	street.free()
 
 func workshop()->void:

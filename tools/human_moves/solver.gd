@@ -271,7 +271,10 @@ func solve_arm(p: Dictionary,s: String,chest: int,forced: Vector3,forced_axis: V
 	var line:=l0.normalized()
 	var part:=Vector3(rel.x,rel.y,rel.z).dot(line)
 	var angle:=2.0*atan2(part,rel.w);angle=wrapf(angle,-PI,PI)
-	turn[lower]=plain*Basis(line,angle*0.55)
+	# A wrapped half-angle jumps by 198 degrees when the palm rolls
+	# through +/- PI. Return the twist smoothly to neutral at that seam.
+	var share:=0.55*(1.0-smoothstep(1.65,PI,absf(angle)))
+	turn[lower]=plain*Basis(line,angle*share)
 	at[lower]=elbow;at[hand]=end;turn[hand]=hand_turn
 	miss[s]=wrist-end if (wrist-end).length()>0.002 and not free else Vector3.ZERO
 	fingers(p,s)

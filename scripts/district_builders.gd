@@ -592,7 +592,7 @@ static func tick(state: Dictionary,parent: Dictionary,dt: float,context_at: Call
   var nav:Variant=nav_for.call(ctx,worker)
   if not nav.move(worker,BuilderSim.work_spot(job,worker,nav),dt,3.0,true):worker.status="Going to the building site";continue
   worker.status="Building";worker.working=true;worker.action="build";worker.builderArrived=true
-  worker.heading=atan2(float(job.x)-float(worker.x),float(job.z)-float(worker.z))
+  BuilderSim.face_site(worker,job)
   var age:=clampi(int(state.ages[parent.team]),0,6);var strength:float=[1.0,1.2,1.4,1.7,1.95,2.25,2.6][age]
   var rate:=Shifts.RECIPE_RATE if parent.get("residentLife",{}).has("workPhases") else 1.
   var work:=dt*share*rate*Bonuses.national(state,int(parent.team))*strength*preload("res://scripts/extra_hands.gd").speed(job)

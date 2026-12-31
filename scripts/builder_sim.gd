@@ -235,8 +235,7 @@ static func tick_worker(state: Dictionary,city: Dictionary,worker: Dictionary,jo
 	worker.materialLoad=0.0;worker.carried=0.0;worker.status="Going to the building site"
 	if not nav.move(worker,work_spot(job,worker,nav),dt,3.0,true):return false
 	worker.status="Building";worker.working=true;worker.action="build";worker.builderArrived=true
-	# ehitaja vaatab ehitatava hoone poole, mitte sinna, kust ta tuli
-	worker.heading=atan2(float(job.x)-float(worker.x),float(job.z)-float(worker.z));worker.buildSite={"x":float(job.x),"z":float(job.z)}
+	face_site(worker,job)
 	var age: int=clampi(int(state.ages[city.team]),0,6);var strength: float=[1.0,1.2,1.4,1.7,1.95,2.25,2.6][age]
 	var rate:=Shifts.RECIPE_RATE if city.get("residentLife",{}).has("workPhases") else 1.
 	var work:=dt*share*rate*Bonuses.national(state,city.team)*strength*preload("res://scripts/extra_hands.gd").speed(job)
@@ -250,6 +249,14 @@ static func tick_worker(state: Dictionary,city: Dictionary,worker: Dictionary,jo
 	if job.progress+0.00000001<float(job.get("buildTimeV1757",definition.time))*Econ.tempo_factor(state):return false
 	job.ready=true;job.status="Finished";city.economy.realms[city.team].log.append({"time":floori(city.economy.time),"text":"Finished: "+definition.name})
 	return true
+
+## The displayed worker can be a few steps behind the simulation.
+## Keep the actual target so a turn ends facing the work, also across districts.
+static func face_site(worker: Dictionary,job: Dictionary) -> void:
+	var site: Dictionary=worker.get("buildSite",{})
+	if site.get("x")!=job.x or site.get("z")!=job.z:
+		worker.buildSite={"x":float(job.x),"z":float(job.z)}
+	worker.heading=atan2(float(job.x)-float(worker.x),float(job.z)-float(worker.z))
 
 ## Iga ehitaja oma koht ehitusplatsi ümber (ees keskel, eesnurgad, küljed, taga), et nad ei seisaks
 ## kõik ukse ees üksteise sees. Kui kohta ei leidu, jääb uks.

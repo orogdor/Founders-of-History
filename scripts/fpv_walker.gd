@@ -521,7 +521,7 @@ func step(dt: float,input: Vector2,run: bool,factor:=1.) -> void:
 	var speed:=1.66*(5.6 if run else 2.4)*factor
 	var forward:=Vector3(-sin(yaw),0,-cos(yaw));var side:=Vector3(cos(yaw),0,-sin(yaw))
 	var want:=forward*input.y*speed+side*input.x*speed
-	velocity=velocity.lerp(want,1.0-exp(-dt*(2.0 if airborne else 12.0)));moving=velocity.length_squared()>0.04
+	velocity=velocity.lerp(want,1.0-exp(-dt*(2.0 if airborne else 12.0)))
 	var nx:=pos.x+velocity.x*dt;var nz:=pos.z+velocity.z*dt
 	if not blocked(nx,pos.z):pos.x=nx
 	else:velocity.x=0
@@ -530,7 +530,12 @@ func step(dt: float,input: Vector2,run: bool,factor:=1.) -> void:
 	var ground: float=ground_height(pos.x,pos.z)
 	vertical_speed-=1.66*9.5*dt;pos.y+=vertical_speed*dt
 	if pos.y<=ground:pos.y=ground;vertical_speed=0;airborne=false
-	if moving and not airborne:bob+=dt*(13.0 if run else 8.5)
+	# The first-person map uses 1.66 world units per metre. Both hands
+	# and footfalls follow the actual displacement after collision checks.
+	moving=velocity.length_squared()>0.04
+	if moving and not airborne:
+		var cycle:=1.66*Motion.Clips.stride("jog_armed" if run else "walk")
+		bob=fposmod(bob+TAU*2.*velocity.length()*dt/cycle,TAU*2.)
 	# The middle of the scene follows a few steps behind the border, so that walking along
 	# the border does not switch the tiles back and forth.
 	var dc:=1 if pos.x>112.5+BORDER_SLACK else -1 if pos.x< -112.5-BORDER_SLACK else 0

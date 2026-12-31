@@ -1,6 +1,7 @@
 extends Node3D
 ## A camera child, driven only by the player controller's simulation clock.
 ## Changing the view, pose or weapon mesh never decides a hit or spends gear.
+const BodyMotion=preload("res://scripts/first_person_motion.gd")
 const Arsenal=preload("res://scripts/weapon_arsenal.gd")
 const Heritage=preload("res://scripts/heritage_arms.gd")
 const Shot=preload("res://scripts/player_arms_shot.gd")
@@ -247,7 +248,7 @@ func use_item(id: String="") -> void:
 	_supply_id=id if id in ["ration","salve","bandage"] else ""
 	if _supply_id!="" and _supply!=null:_supply.mesh=Parts.provision(_supply_id)
 
-func animate(dt: float,movement: float,guard: bool,aim: bool) -> void:
+func animate(dt: float,movement: float,guard: bool,aim: bool,step_phase: float=-1.0) -> void:
 	if _rig==null:return
 	dt=maxf(dt,0.)
 	if _shot!=null:_shot.advance(dt)
@@ -260,7 +261,7 @@ func animate(dt: float,movement: float,guard: bool,aim: bool) -> void:
 	_pace=lerpf(_pace,clampf(movement,0.,1.5),1.-exp(-dt*12.))
 	_guard=lerpf(_guard,1. if guard else 0.,1.-exp(-dt*18.))
 	_aim=lerpf(_aim,1. if aim else 0.,1.-exp(-dt*15.))
-	_step+=dt*8.6*_pace
+	_step=step_phase if step_phase>=0.0 else fposmod(_step+dt*8.6*_pace,TAU*2.)
 	# Keep the gear between the camera near plane and nearby world objects.
 	# Compensate for the aiming zoom without changing the combat camera.
 	var camera:=get_parent() as Camera3D
@@ -268,7 +269,9 @@ func animate(dt: float,movement: float,guard: bool,aim: bool) -> void:
 	if camera!=null:focal=tan(deg_to_rad(camera.fov*.5))/tan(deg_to_rad(34.))
 	scale=CARRY*Vector3(focal,focal,1.)
 	var bob:=_pace*(1.-_aim*.92)
-	_rig.position=Vector3(.016*bob*sin(_step*.5),.008*bob*cos(_step)+.004*sin(_time*2.15),0)
+	_rig.position=BodyMotion.carry(_step/(2.*TAU),_pace)*bob
+	_rig.position+=BodyMotion.strike(_style,_reverse,_phase)*(1.-_using)
+	_rig.position.y+=.004*sin(_time*2.15)
 	_rig.position.y-=.03*_pain+(.19 if _supply_id=="" else .07)*sin(PI*_using)
 	var roll:=sin(PI*_roll_time)
 	var run:=smoothstep(.88,1.46,_pace)*(1.-_aim)*(1.-_guard)*smoothstep(.45,1.,_phase)

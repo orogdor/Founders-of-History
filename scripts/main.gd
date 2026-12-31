@@ -4282,9 +4282,9 @@ func move_people_in(view:Node,parent:Dictionary,site:Dictionary,delta:float) -> 
 	# scheduled_cities also uses the focused interval for an inspected town.
 	view.sim_step=FOCUSED_ECONOMY_STEP if view==detail_root or is_same(parent,focused_town) else background_economy_interval
 	if aside.live():view.newcomers=1
-	view.update_builder(shown,elapsed,age);view.update_trainer(shown,elapsed,age)
+	view.update_trainer(shown,elapsed,age)
 	view.update_civic_patrol(parent,site,float(game.time),delta,age,nav)
-	view.update_workers(site,elapsed,age,nav);view.update_building_animations(elapsed)
+	view.update_workers(site,elapsed,age,nav,shown);view.update_building_animations(elapsed)
 
 func show_exchange(city:Dictionary,runtime:Dictionary) -> void:
 	if detail_mode and elapsed>=float(runtime.get("nextExchangeDisplay",0)):
@@ -6165,10 +6165,9 @@ func update_active_city_people(frame_delta: float) -> void:
 		displayed=city.duplicate();displayed.builderAgents=[]
 		for worker in city.get("builderAgents",[]):
 			if int(worker.c)==int(city.c) and int(worker.r)==int(city.r):displayed.builderAgents.append(worker)
-	detail_root.update_builder(displayed,elapsed,age)
 	detail_root.update_trainer(city,elapsed,age)
 	detail_root.update_civic_patrol(city,city,float(game.time),frame_delta,age,nav)
-	detail_root.update_workers(city,elapsed,age,nav)
+	detail_root.update_workers(city,elapsed,age,nav,displayed)
 	detail_root.update_wildlife(city,elapsed,frame_delta,nav)
 	detail_root.update_building_animations(elapsed)
 

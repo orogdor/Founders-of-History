@@ -1720,7 +1720,7 @@ func clear_area(x: float,z: float,size: Variant) -> void:
 ## each frame instead of a whole crew at once.
 var newcomers:=1000000
 
-func update_builder(city: Dictionary,time: float,age:=0) -> void:
+func update_builder(city: Dictionary,time: float,age:=0,nav=null) -> void:
 	var agents: Array=city.get("builderAgents",[])
 	# The visible list is filtered by district. When one builder crosses
 	# the border, the remaining people keep their rigs and stride phase.
@@ -1764,6 +1764,10 @@ func update_builder(city: Dictionary,time: float,age:=0) -> void:
 			continue
 		var shown:=smooth_point(builder_keys[i],Vector2(worker.x,worker.z),time)
 		person.position=Vector3(shown.x,display_height(shown.x,shown.y),shown.y)
+		# Measure the visible path, including the final sidestep out of
+		# the doorway. Otherwise the worker hammers while sliding sideways.
+		if nav!=null:
+			shown=place_visible_person(person,shown,builder_keys[i],nav,time,not worker.get("moving",false))
 		person.rotation.y=float(worker.get("heading",0))
 		var action: String="carry" if maxf(float(worker.get("carried",0)),float(worker.get("materialLoad",0)))>0 else (str(worker.get("action","")) if worker.get("working",false) else "")
 		Humans.set_era(person,age)
@@ -1771,7 +1775,15 @@ func update_builder(city: Dictionary,time: float,age:=0) -> void:
 		if person.has_meta("job_load"):person.get_meta("job_load").visible=action=="carry"
 		var motion: HumanMotion=builder_motions[i]
 		var distance:=motion.distance_at(shown)
-		motion.apply(person,time,walking_to_stop(motion,time,distance,worker),action,1.0,distance,step_support)
+		var walking:=walking_to_stop(motion,time,distance,worker)
+		if action=="build" and worker.has("buildSite"):
+			var to_site:=Vector2(worker.buildSite.x,worker.buildSite.z)-shown
+			if to_site.length_squared()>0.01:
+				person.rotation.y=atan2(to_site.x,to_site.y)
+			# Finish the approach and turn before starting a hammer stroke.
+			if walking or (motion.visual_yaw!=null and absf(angle_difference(float(motion.visual_yaw),person.rotation.y))>0.6):
+				action=""
+		motion.apply(person,time,walking,action,1.0,distance,step_support)
 		if person.visible and motion.impact:Feedback.work_sound(self,person.position,"chop")   # vasar puidul
 
 var shipyard_work=preload("res://scripts/shipyard_work.gd").new()
@@ -2566,13 +2578,17 @@ func retire_worker(key:Variant)->void:
 	worker_motions.erase(key)
 	smooth_points.erase(str(key))
 
-func update_workers(city: Dictionary,time: float,age:=0,nav=null) -> void:
+func update_workers(city: Dictionary,time: float,age:=0,nav=null,crew:Dictionary={}) -> void:
 	port_view.update(self,city,time,age,nav)
 	people_spacing.cells.clear()
 	people_spacing.bind_doors(city.economy.get("buildings",[]),nav)
-	for i in builder_people.size():
-		var person := builder_people[i]
-		if person.visible: place_visible_person(person,Vector2(person.position.x,person.position.z),"builder:"+str(i),nav,time,not builder_motions[i].state_moving)
+	if not crew.is_empty():
+		update_builder(crew,time,age,nav)
+	else:
+		# Standalone views may already have populated their builders.
+		for i in builder_people.size():
+			var person := builder_people[i]
+			if person.visible: place_visible_person(person,Vector2(person.position.x,person.position.z),"builder:"+str(i),nav,time,not builder_motions[i].state_moving)
 	if trainer_person!=null and trainer_person.visible:
 		place_visible_person(trainer_person,Vector2(trainer_person.position.x,trainer_person.position.z),"trainer",nav,time,not trainer_motion.state_moving)
 	var workers: Dictionary=city.world.get("workers",{})
