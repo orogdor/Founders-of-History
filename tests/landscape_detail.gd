@@ -60,8 +60,10 @@ func grass()->void:
 	cover.set_local_trails([[Vector2(0,0),Vector2(10,0),1.,4],[Vector2(0,20),Vector2(10,20),1.,1]])
 	cover.set_areas([{"x":40.,"z":0.,"rx":5.,"rz":5.}])
 	check(cover.grass_left(Vector2(5,0))==0.,"Grass grows through a paved street")
-	var worn:=cover.grass_left(Vector2(5,20))
-	check(worn>0. and worn<1.,"A footway is neither bare nor untouched")
+	# Even lightly used footways keep their grass clear, including the tuft margin.
+	check(cover.grass_left(Vector2(5,20))==0.,"Grass grows through a footway")
+	check(cover.grass_left(Vector2(5,21.1))==0.,"Grass grows over a footway edge")
+	check(cover.grass_left(Vector2(5,21.5))==1.,"Grass outside a footway was cleared")
 	check(cover.grass_left(Vector2(5,8))==1.,"Open ground lost its grass")
 	check(cover.grass_left(Vector2(42,2))==0.,"Grass grows through a house plot")
 	check(cover.blocked(Vector2(5,20),.1),"The strewn plants still keep off the footway")
